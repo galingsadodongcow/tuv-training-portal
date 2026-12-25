@@ -1,4 +1,28 @@
-import type { Inquiry, OrderLine, QuotationLine } from './types'
+import type { Inquiry, LeadChannel, OrderLine, QuotationLine } from './types'
+
+export const LEAD_CHANNELS: Record<LeadChannel, string> = {
+  webshop: 'Webshop',
+  shared_mailbox: 'Shared mailbox',
+  referral: 'Personal referral',
+  social_media: 'Social media',
+}
+
+export function isLeadChannel(value: string): value is LeadChannel {
+  return Object.hasOwn(LEAD_CHANNELS, value)
+}
+
+export function isSapCustomerNumber(value: string): boolean {
+  return /^[0-9]{5,10}$/.test(value)
+}
+
+export function isUnassignedLead(inquiry: Inquiry): boolean {
+  return inquiry.status === 'new' && inquiry.owner_id === null
+}
+
+// Ownership is part of the quotation key, so it is fixed once a quotation exists.
+export function canReassignInquiry(inquiry: Inquiry): boolean {
+  return inquiry.status === 'new' || inquiry.status === 'qualified'
+}
 
 export function quotationTotals(lines: QuotationLine[], discountPercent: number) {
   const subtotal = lines.reduce((sum, line) => sum + Number(line.unit_price) * line.participant_count, 0)

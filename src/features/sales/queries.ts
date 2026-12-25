@@ -4,9 +4,9 @@ import type { CommercialWorkspace } from './types'
 export async function getCommercialWorkspace(): Promise<CommercialWorkspace> {
   const supabase = await createClient()
   const results = await Promise.all([
-    supabase.from('customers').select('id, name, email_domain, industry, address, status').order('name'),
+    supabase.from('customers').select('id, name, email_domain, industry, address, sap_customer_number, status').order('name'),
     supabase.from('contacts').select('id, customer_id, full_name, job_title, email, phone, is_active').order('full_name'),
-    supabase.from('inquiries').select('id, inquiry_number, customer_id, contact_id, course_id, owner_id, status, requirement_summary, participant_estimate, next_action, follow_up_on, created_at').order('created_at', { ascending: false }),
+    supabase.from('inquiries').select('id, inquiry_number, customer_id, contact_id, course_id, owner_id, channel, status, requirement_summary, participant_estimate, next_action, follow_up_on, created_at').order('created_at', { ascending: false }),
     supabase.from('quotations').select('id, quotation_number, inquiry_id, customer_id, contact_id, owner_id, status, discount_percent, approval_status, approved_by, approved_at, issued_at, valid_until, created_at').order('created_at', { ascending: false }),
     supabase.from('quotation_lines').select('id, quotation_id, course_id, learning_type, participant_count, unit_price, currency, delivery_intent, session_id'),
     supabase.from('orders').select('id, order_number, quotation_id, inquiry_id, customer_id, contact_id, sales_owner_id, operations_owner_id, operations_target_id, status, requested_start_date, delivery_notes, operations_note, handoff_sent_at, reviewed_at, created_at').order('created_at', { ascending: false }),

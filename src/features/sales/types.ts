@@ -1,4 +1,5 @@
 export type InquiryStatus = 'new' | 'qualified' | 'quoted' | 'won' | 'lost'
+export type LeadChannel = 'webshop' | 'shared_mailbox' | 'referral' | 'social_media'
 export type QuotationStatus = 'draft' | 'sent' | 'accepted' | 'declined' | 'expired'
 export type ApprovalStatus = 'not_required' | 'pending' | 'approved' | 'rejected'
 export type OrderStatus = 'draft' | 'pending_operations' | 'returned' | 'with_operations' | 'fulfillment' | 'completed' | 'cancelled'
@@ -11,6 +12,7 @@ export interface Customer {
   email_domain: string | null
   industry: string | null
   address: string | null
+  sap_customer_number: string | null
   status: 'active' | 'archived'
 }
 
@@ -30,7 +32,8 @@ export interface Inquiry {
   customer_id: string
   contact_id: string | null
   course_id: string | null
-  owner_id: string
+  owner_id: string | null
+  channel: LeadChannel | null
   status: InquiryStatus
   requirement_summary: string
   participant_estimate: number | null

@@ -106,6 +106,10 @@ export function canApproveDiscount(profile: Profile): boolean {
   return profile.role === 'administrator' || (profile.role === 'sales' && profile.is_sales_supervisor)
 }
 
+export function canAssignLeads(profile: Profile): boolean {
+  return profile.role === 'administrator' || (profile.role === 'sales' && profile.is_sales_supervisor)
+}
+
 export function canViewOverview(role: Role): boolean {
   return role === 'administrator' || role === 'manager' || role === 'auditor'
 }
@@ -122,6 +126,7 @@ export function capabilitiesForProfile(profile: Profile): RoleCapability[] {
   return [
     { area: 'Training catalogue', access: canManageTraining(profile.role) ? 'manage' : 'view', detail: canManageTraining(profile.role) ? 'Create and maintain courses, prices, trainers, and venues.' : 'Use active catalogue facts in permitted workflows.' },
     { area: 'Sales pipeline', access: canWriteSales(profile) ? 'manage' : canViewSales(profile.role) ? 'view' : 'none', detail: canWriteSales(profile) ? 'Own inquiries, quotes, orders, and operations handoff.' : 'No commercial write authority.' },
+    { area: 'Lead assignment', access: canAssignLeads(profile) ? 'manage' : 'none', detail: canAssignLeads(profile) ? 'Assign new and qualified leads to the Sales team.' : 'Cannot assign leads to others.' },
     { area: 'Discount exception', access: canApproveDiscount(profile) ? 'approve' : 'none', detail: canApproveDiscount(profile) ? 'Approve controlled discount exceptions.' : 'Cannot approve pricing exceptions.' },
     { area: 'Training delivery', access: canManageDelivery(profile.role) ? 'manage' : canViewDelivery(profile.role) ? 'view' : 'none', detail: canManageDelivery(profile.role) ? 'Schedule, register, record outcomes, and issue certificates.' : 'Read-only, database-scoped delivery evidence.' },
     { area: 'Customers', access: canViewCustomers(profile.role) ? 'view' : 'none', detail: canViewCustomers(profile.role) ? 'See customer records permitted by database scope.' : 'No customer access.' },
