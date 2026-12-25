@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import './globals.css'
 
 const siteUrl = new URL(
-  process.env.NEXT_PUBLIC_SITE_URL ?? 'https://academy-portal-alan.alanfilart.chatgpt.site',
+  process.env.NEXT_PUBLIC_SITE_URL ?? 'https://tuv-training-portal.netlify.app',
 )
 const title = 'Academy Portal'
 const description = 'Sales, training, and fulfilment in one place'
