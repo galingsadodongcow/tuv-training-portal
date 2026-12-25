@@ -136,8 +136,8 @@ tbody tr:hover { background: #fbfcfc; }
 .row-actions, .status-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .row-actions { margin-top: 7px; }
 .workflow-status { display: inline-flex; padding: 4px 8px; border-radius: 999px; background: #edf1f3; color: #536571; font-size: 0.69rem; font-weight: 750; text-transform: capitalize; white-space: nowrap; }
-.status-active, .status-accepted, .status-approved, .status-completed, .status-won { background: var(--success-bg); color: var(--success); }
-.status-pending, .status-pending_operations, .status-qualified, .status-quoted, .status-sent, .status-fulfillment { background: #fff6dc; color: #7a5700; }
+.status-active, .status-signed, .status-accepted, .status-approved, .status-completed, .status-won { background: var(--success-bg); color: var(--success); }
+.status-pending, .status-pending_approval, .status-pending_operations, .status-qualified, .status-quoted, .status-sent, .status-fulfillment { background: #fff6dc; color: #7a5700; }
 .status-rejected, .status-returned, .status-lost, .status-cancelled { background: var(--danger-bg); color: var(--danger); }
 .status-with_operations { background: var(--blue-soft); color: var(--blue); }
 .status-scheduled, .status-open, .status-registered, .status-confirmed, .status-eligible, .status-present { background: var(--blue-soft); color: var(--blue); }

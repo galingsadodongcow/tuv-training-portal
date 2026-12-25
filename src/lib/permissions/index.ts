@@ -1,6 +1,6 @@
 import type { Profile, Role } from '@/types/auth'
 
-export type WorkArea = 'administration' | 'my-work' | 'sales' | 'customers' | 'training' | 'participants' | 'overview' | 'audit'
+export type WorkArea = 'administration' | 'my-work' | 'sales' | 'customers' | 'training' | 'participants' | 'overview' | 'audit' | 'pnl'
 
 export interface NavigationItem {
   href: `/${string}`
@@ -22,6 +22,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
     { href: '/sales', label: 'Sales', area: 'sales' },
     { href: '/customers', label: 'Customers', area: 'customers' },
+    { href: '/pnl', label: 'PnL', area: 'pnl' },
     { href: '/overview', label: 'Reports', area: 'overview' },
     { href: '/audit', label: 'Audit trail', area: 'audit' },
   ],
@@ -29,6 +30,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
     { href: '/my-work', label: 'My Work', area: 'my-work' },
     { href: '/training', label: 'Training calendar', area: 'training' },
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
+    { href: '/pnl', label: 'PnL', area: 'pnl' },
     { href: '/overview', label: 'Delivery reports', area: 'overview' },
     { href: '/customers', label: 'Customers', area: 'customers' },
     { href: '/administration', label: 'Training setup', area: 'administration' },
@@ -42,11 +44,13 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
   ],
   manager: [
     { href: '/overview', label: 'Management reports', area: 'overview' },
+    { href: '/pnl', label: 'PnL', area: 'pnl' },
     { href: '/training', label: 'Training calendar', area: 'training' },
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
   ],
   auditor: [
     { href: '/overview', label: 'Reports', area: 'overview' },
+    { href: '/pnl', label: 'PnL', area: 'pnl' },
     { href: '/audit', label: 'Audit trail', area: 'audit' },
     { href: '/training', label: 'Training calendar', area: 'training' },
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
@@ -77,7 +81,7 @@ export function navigationForProfile(profile: Profile): NavigationItem[] {
   const navigation = navigationForRole(profile.role)
   if (profile.role === 'sales' && profile.is_sales_supervisor) {
     const salesIndex = navigation.findIndex((item) => item.area === 'sales')
-    return [...navigation.slice(0, salesIndex + 1), { href: '/overview', label: 'Team reports', area: 'overview' }, ...navigation.slice(salesIndex + 1)]
+    return [...navigation.slice(0, salesIndex + 1), { href: '/overview', label: 'Team reports', area: 'overview' }, { href: '/pnl', label: 'PnL', area: 'pnl' }, ...navigation.slice(salesIndex + 1)]
   }
   return navigation
 }
@@ -110,6 +114,22 @@ export function canAssignLeads(profile: Profile): boolean {
   return profile.role === 'administrator' || (profile.role === 'sales' && profile.is_sales_supervisor)
 }
 
+export function canConfirmRevenue(profile: Profile): boolean {
+  return profile.role === 'administrator' || (profile.role === 'sales' && profile.is_sales_supervisor)
+}
+
+export function canConfirmCosts(profile: Profile): boolean {
+  return profile.role === 'administrator' || profile.role === 'operations'
+}
+
+export function canSignPnl(profile: Profile): boolean {
+  return profile.role === 'manager'
+}
+
+export function canViewPnl(profile: Profile): boolean {
+  return profile.role !== 'sales' || profile.is_sales_supervisor
+}
+
 export function canViewOverview(role: Role): boolean {
   return role === 'administrator' || role === 'manager' || role === 'auditor'
 }
@@ -130,6 +150,7 @@ export function capabilitiesForProfile(profile: Profile): RoleCapability[] {
     { area: 'Discount exception', access: canApproveDiscount(profile) ? 'approve' : 'none', detail: canApproveDiscount(profile) ? 'Approve controlled discount exceptions.' : 'Cannot approve pricing exceptions.' },
     { area: 'Training delivery', access: canManageDelivery(profile.role) ? 'manage' : canViewDelivery(profile.role) ? 'view' : 'none', detail: canManageDelivery(profile.role) ? 'Schedule, register, record outcomes, and issue certificates.' : 'Read-only, database-scoped delivery evidence.' },
     { area: 'Customers', access: canViewCustomers(profile.role) ? 'view' : 'none', detail: canViewCustomers(profile.role) ? 'See customer records permitted by database scope.' : 'No customer access.' },
+    { area: 'Session PnL', access: canSignPnl(profile) ? 'approve' : canConfirmRevenue(profile) || canConfirmCosts(profile) ? 'manage' : canViewPnl(profile) ? 'view' : 'none', detail: canSignPnl(profile) ? 'Sign or return session PnL.' : canConfirmCosts(profile) && canConfirmRevenue(profile) ? 'Confirm session revenue and costs.' : canConfirmCosts(profile) ? 'Confirm session costs.' : canConfirmRevenue(profile) ? 'Confirm session revenue.' : canViewPnl(profile) ? 'Read session PnL.' : 'No access to costs or margin.' },
     { area: 'Reporting', access: canViewReporting(profile) ? 'view' : 'none', detail: canViewReporting(profile) ? 'See the role-appropriate reporting scope.' : 'No management reporting access.' },
   ]
 }

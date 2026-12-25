@@ -14,6 +14,10 @@ import {
   navigationForProfile,
   navigationForRole,
   canAssignLeads,
+  canConfirmCosts,
+  canConfirmRevenue,
+  canSignPnl,
+  canViewPnl,
   capabilitiesForProfile,
 } from './index'
 import type { Profile } from '@/types/auth'
@@ -71,6 +75,19 @@ describe('permissions', () => {
     expect(canAssignLeads(profile('sales'))).toBe(false)
     expect(canAssignLeads(profile('operations'))).toBe(false)
     expect(canAssignLeads(profile('manager'))).toBe(false)
+  })
+
+  it('separates PnL confirmation from sign-off and hides margin from sales reps', () => {
+    const profile = (role: Profile['role'], is_sales_supervisor = false): Profile => ({ id: role, full_name: role, role, is_active: true, is_sales_supervisor })
+    expect(canSignPnl(profile('manager'))).toBe(true)
+    expect(canSignPnl(profile('administrator'))).toBe(false)
+    expect(canConfirmCosts(profile('operations'))).toBe(true)
+    expect(canConfirmRevenue(profile('operations'))).toBe(false)
+    expect(canConfirmRevenue(profile('sales', true))).toBe(true)
+    expect(canConfirmRevenue(profile('manager'))).toBe(false)
+    expect(canViewPnl(profile('sales'))).toBe(false)
+    expect(navigationForProfile(profile('sales')).some((item) => item.area === 'pnl')).toBe(false)
+    expect(navigationForProfile(profile('sales', true)).some((item) => item.area === 'pnl')).toBe(true)
   })
 
   it('describes each role with backend-aligned workflow capabilities', () => {
