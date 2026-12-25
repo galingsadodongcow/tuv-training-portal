@@ -62,8 +62,9 @@ selects `academy_v2` explicitly in every Supabase client.
 
 ## Web deployment
 
-Initial target: Netlify with Node.js 22 and the standard Next.js adapter. Build
-command is `pnpm build`; publish behavior is supplied by the adapter. Configure
+Initial target: Netlify with Node.js 22 and the standard Next.js adapter.
+`netlify.toml` sets the build command to `pnpm build:next`. Do not use `pnpm build`
+there: its vinext output has no Netlify server, so every page returns 404. Configure
 the two public Supabase variables in the deployment environment. Preview deploys
 must point to staging, never production.
 

@@ -1,0 +1,11 @@
+# Netlify needs the standard Next.js build. `pnpm build` (vinext) targets a
+# different host and gives Netlify no server, so every page returns 404.
+[build]
+  command = "pnpm build:next"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
