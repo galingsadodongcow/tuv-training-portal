@@ -3,8 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canApproveDiscount, canWriteSales } from '@/lib/permissions'
+import { canApproveDiscount, canAssignLeads, canWriteSales } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
+import { isLeadChannel, isSapCustomerNumber } from './rules'
 
 type NoticeKind = 'message' | 'error'
 
@@ -46,9 +47,13 @@ export async function createCustomerAction(formData: FormData) {
   const name = value(formData, 'name')
   if (name.length < 2 || name.length > 160) finish('/customers', 'error', 'Enter a customer name between 2 and 160 characters.')
 
+  const sapNumber = optional(formData, 'sap_customer_number')
+  if (sapNumber && !isSapCustomerNumber(sapNumber)) finish('/customers', 'error', 'Enter an SAP customer number of 5 to 10 digits.')
+
   const supabase = await createClient()
   const { data, error } = await supabase.from('customers').insert({
     name,
+    sap_customer_number: sapNumber,
     email_domain: optional(formData, 'email_domain')?.toLowerCase(),
     industry: optional(formData, 'industry'),
     address: optional(formData, 'address'),
@@ -57,6 +62,22 @@ export async function createCustomerAction(formData: FormData) {
   if (error || !data) finish('/customers', 'error', databaseMessage(error?.code))
   revalidatePath('/customers')
   finish(`/customers/${data.id}`, 'message', 'Customer created. Add the primary contact next.')
+}
+
+export async function updateSapNumberAction(formData: FormData) {
+  const customerId = value(formData, 'customer_id')
+  const returnPath = `/customers/${customerId}`
+  await requireCommercialWriter(returnPath)
+  const sapNumber = value(formData, 'sap_customer_number')
+  if (!isSapCustomerNumber(sapNumber)) finish(returnPath, 'error', 'Enter an SAP customer number of 5 to 10 digits.')
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('customers').update({ sap_customer_number: sapNumber }).eq('id', customerId).select('id')
+  if (error?.code === '23505') finish(returnPath, 'error', 'Another customer already uses this SAP customer number.')
+  if (error || !data?.length) finish(returnPath, 'error', databaseMessage(error?.code))
+  revalidatePath('/customers')
+  revalidatePath(returnPath)
+  finish(returnPath, 'message', 'SAP customer number saved.')
 }
 
 export async function createContactAction(formData: FormData) {
@@ -91,14 +112,18 @@ export async function createInquiryAction(formData: FormData) {
   const participantEstimate = optional(formData, 'participant_estimate')
   if (!customerId || summary.length < 5) finish('/sales', 'error', 'Choose a customer and describe the training requirement.')
 
-  const requestedOwner = value(formData, 'owner_id')
-  const ownerId = canApproveDiscount(profile) && requestedOwner ? requestedOwner : profile.id
+  const channel = value(formData, 'channel')
+  if (!isLeadChannel(channel)) finish('/sales', 'error', 'Choose the channel this lead came from.')
+
+  // Supervisors and administrators may leave a lead unassigned; everyone else owns what they record.
+  const ownerId = canAssignLeads(profile) ? optional(formData, 'owner_id') : profile.id
   const supabase = await createClient()
   const { error } = await supabase.from('inquiries').insert({
     customer_id: customerId,
     contact_id: optional(formData, 'contact_id'),
     course_id: optional(formData, 'course_id'),
     owner_id: ownerId,
+    channel,
     requirement_summary: summary,
     participant_estimate: participantEstimate ? positiveInteger(participantEstimate) : null,
     next_action: optional(formData, 'next_action'),
@@ -107,7 +132,22 @@ export async function createInquiryAction(formData: FormData) {
   if (error) finish('/sales', 'error', databaseMessage(error.code))
   revalidatePath('/sales')
   revalidatePath('/my-work')
-  finish('/sales', 'message', 'Inquiry recorded in the pipeline.')
+  finish('/sales', 'message', ownerId ? 'Inquiry recorded in the pipeline.' : 'Lead recorded. Assign a Sales owner next.')
+}
+
+export async function assignInquiryAction(formData: FormData) {
+  const profile = await requireCommercialWriter('/sales')
+  if (!canAssignLeads(profile)) finish('/sales', 'error', 'Sales Supervisor access is required to assign leads.')
+  const inquiryId = value(formData, 'inquiry_id')
+  const ownerId = value(formData, 'owner_id')
+  if (!inquiryId || !ownerId) finish('/sales', 'error', 'Choose a Sales owner.')
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('assign_inquiry', { p_inquiry_id: inquiryId, p_owner_id: ownerId })
+  if (error) finish('/sales', 'error', databaseMessage(error.code, error.message))
+  revalidatePath('/sales')
+  revalidatePath('/my-work')
+  finish('/sales', 'message', 'Lead assigned.')
 }
 
 export async function qualifyInquiryAction(formData: FormData) {

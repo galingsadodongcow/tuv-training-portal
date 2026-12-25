@@ -18,6 +18,8 @@ rate, access, audit payload, and unnecessary participant/contact fields.
 | Certificate issue/revoke | Issue/revoke | Issue | Read own/team | Read status | Read status |
 | Customers/contacts | Repair/CRUD | Fulfilment-context read | Own/team CRUD + dedupe search | Read | Masked read |
 | Inquiries | Repair/CRUD | — | Own/team CRUD | Read | Read |
+| Lead assignment | Assign | — | Supervisor assigns; others own what they record | Read | Read |
+| SAP customer number | Edit, audited | Read | Edit, audited | Read | Read |
 | Quotes/lines | Repair/CRUD | — | Own/team CRUD/issue/convert; Supervisor approves >10% discounts | Read | Read |
 | Orders/lines before handoff | Repair/CRUD | Read pending | Own/team CRUD/send | Read | Read |
 | Accept/return order | Override, audited | Execute | — | — | — |

@@ -63,12 +63,18 @@ entry opens the authoritative session record.
 
 ### Lead to order
 
+Every lead records its channel: webshop, shared mailbox, personal referral, or social
+media. A Sales Supervisor or Administrator can record a lead without an owner and assign it
+later. Ownership is fixed once a quotation exists.
+
 Sales searches for a customer before creating one, records an inquiry and next
 action, optionally creates a quote, and converts the inquiry or accepted quote
 to an order without re-entering customer, owner, course, quantity, or pricing.
 Commercial line snapshots do not change when catalogue data changes later.
 
 ### Sales-to-Operations handoff
+
+The customer needs an SAP customer number before an order can leave Sales.
 
 Sales prepares an order and selects **Send to Operations**. A database transaction
 locks and validates the order, then records actor/time and makes Operations

@@ -55,9 +55,9 @@ erDiagram
 | `session_schedule_blocks` | Dated trainer/venue/room reservations | Active while parent session is active | ordered blocks; qualification/blackout/resource conflict validation |
 | `session_reservations` | Commercial seats held by an order line | Confirmed/Partial/Waitlisted/Released | confirmed + waitlisted = requested unless released; one line/session |
 | `participants` | Roster, waitlist, transfer, attendance, assessment, certificate evidence; Operations | Registered/Waitlisted/Confirmed/Transferred/Cancelled/Completed/No show | unique session identity; atomic capacity promotion; masked oversight reads; RPC-only writes |
-| `customers` | Authoritative company record; Sales | Active/Archived/Merged | normalized identity search; own/team write; fulfilment-safe read |
+| `customers` | Authoritative company record; Sales | Active/Archived/Merged | normalized identity search; unique SAP customer number, required before handoff; own/team write; fulfilment-safe read |
 | `contacts` | Customer people; Sales | Active/inactive | belongs to one customer; contact method required when used |
-| `inquiries` | Training opportunity; Sales | New/Qualified/Quoted/Won/Lost | owner/customer required; loss reason for Lost; own/team write |
+| `inquiries` | Training opportunity; Sales | New/Qualified/Quoted/Won/Lost | customer required; channel recorded; owner required after New, assigned by `assign_inquiry`; loss reason for Lost; own/team write |
 | `quotations` | Commercial offer header; Sales | Draft/Sent/Accepted/Declined/Expired | customer/owner/number; cannot send empty; terminal facts retained |
 | `quotation_lines` | Course/quantity/price snapshot; Sales | Inherits quote | positive seats, nonnegative price; immutable outside Draft |
 | `orders` | Commitment, owner, lifecycle, handoff facts; Sales then Operations | Draft/Ready for Handoff/With Operations/Fulfilment/Completed/Cancelled | unique number; atomic handoff facts; field-specific authority |

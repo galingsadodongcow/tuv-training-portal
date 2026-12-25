@@ -13,6 +13,7 @@ import {
   homePath,
   navigationForProfile,
   navigationForRole,
+  canAssignLeads,
   capabilitiesForProfile,
 } from './index'
 import type { Profile } from '@/types/auth'
@@ -61,6 +62,15 @@ describe('permissions', () => {
     expect(canViewReporting({ ...base, is_sales_supervisor: true })).toBe(true)
     expect(navigationForProfile({ ...base, is_sales_supervisor: true }).find((item) => item.area === 'overview')?.label).toBe('Team reports')
     expect(canViewReporting({ ...base, role: 'operations', is_sales_supervisor: false })).toBe(true)
+  })
+
+  it('lets only administrators and sales supervisors assign leads', () => {
+    const profile = (role: Profile['role'], is_sales_supervisor = false): Profile => ({ id: role, full_name: role, role, is_active: true, is_sales_supervisor })
+    expect(canAssignLeads(profile('administrator'))).toBe(true)
+    expect(canAssignLeads(profile('sales', true))).toBe(true)
+    expect(canAssignLeads(profile('sales'))).toBe(false)
+    expect(canAssignLeads(profile('operations'))).toBe(false)
+    expect(canAssignLeads(profile('manager'))).toBe(false)
   })
 
   it('describes each role with backend-aligned workflow capabilities', () => {
