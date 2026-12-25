@@ -5,17 +5,20 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { MetricCard } from '@/components/ui/MetricCard'
 import { getRecentAuditEvents } from '@/features/access/queries'
 import { getBidRequests } from '@/features/bids/queries'
+import { getEvaluations } from '@/features/evaluations/queries'
+import { formatRating } from '@/features/evaluations/rules'
 import { isDateKey } from '@/features/delivery/calendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { displaySessionNumber, formatSessionDate } from '@/features/delivery/rules'
 import { buildManagementReport, buildSimulationReport } from '@/features/reporting/derive'
 import { DeliveryVolumeChart, OutcomeChart, PipelineChart } from '@/features/reporting/ReportCharts'
+import { channelPerformance, feedbackSummary, pnlSummary } from '@/features/reporting/scorecard'
 import type { ReportingFilters, ReportingMode } from '@/features/reporting/types'
 import { getSessionPnls } from '@/features/pnl/queries'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { getTrainingCatalogue } from '@/features/training/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canApproveBids, canSignPnl, canViewReporting } from '@/lib/permissions'
+import { canApproveBids, canSignPnl, canViewEvaluations, canViewPnl, canViewReporting } from '@/lib/permissions'
 
 const dateTime = (value: string) => new Intl.DateTimeFormat('en-PH', {
   dateStyle: 'medium',
@@ -56,16 +59,20 @@ export default async function OverviewPage({
   if (!profile?.is_active) redirect('/')
   if (!canViewReporting(profile)) redirect('/')
 
-  const [catalogue, commercial, delivery, query, auditEvents, pnls, bids] = await Promise.all([
+  const [catalogue, commercial, delivery, query, auditEvents, pnls, bids, feedback] = await Promise.all([
     getTrainingCatalogue(),
     getCommercialWorkspace(),
     getDeliveryWorkspace(),
     searchParams,
     profile.role === 'administrator' || profile.role === 'auditor' ? getRecentAuditEvents() : Promise.resolve([]),
-    canSignPnl(profile) ? getSessionPnls() : Promise.resolve([]),
+    canViewPnl(profile) ? getSessionPnls() : Promise.resolve([]),
     canApproveBids(profile) ? getBidRequests() : Promise.resolve([]),
+    canViewEvaluations(profile.role) ? getEvaluations() : Promise.resolve(null),
   ])
-  const pnlsForSignOff = pnls.filter((item) => item.status === 'pending_approval').length
+  const pnlsForSignOff = canSignPnl(profile) ? pnls.filter((item) => item.status === 'pending_approval').length : 0
+  const channels = channelPerformance(commercial.inquiries)
+  const pnlTotals = pnlSummary(pnls)
+  const satisfaction = feedback ? feedbackSummary(feedback.responses) : null
   const bidsForApproval = bids.filter((item) => item.status === 'pending_approval').length
   const mode: ReportingMode = query.mode === 'simulation' ? 'simulation' : 'live'
   const availableCurrencies = Array.from(new Set(commercial.orderLines.map((line) => line.currency))).sort()
@@ -159,6 +166,22 @@ export default async function OverviewPage({
         <div className="section-heading"><div><h2 id="course-performance-title">Course performance</h2><p>Volume, seat usage, outcome closure, and certificates by course.</p></div></div>
         {report.courses.length ? <div className="table-wrap"><table><thead><tr><th>Course</th><th>Sessions</th><th>Enrollment</th><th>Utilization</th><th>Outcomes complete</th><th>Certificates</th></tr></thead><tbody>{report.courses.map((row) => <tr key={row.id}><td><span className="code">{row.code}</span><span className="cell-title">{row.title}</span></td><td>{row.sessions}</td><td>{row.enrolled}/{row.capacity}</td><td>{row.utilization === null ? '—' : formatPercent(row.utilization)}</td><td>{row.completedOutcomes}</td><td>{row.certificates}</td></tr>)}</tbody></table></div> : <EmptyState>No course delivery activity is available.</EmptyState>}
       </section>
+
+      {mode === 'live' ? (
+        <section className="workspace-section" aria-labelledby="scorecard-title">
+          <div className="section-heading"><div><h2 id="scorecard-title">Channels, PnL and participant feedback</h2><p>All dates and all records your role sees. The filters above do not change this section.</p></div></div>
+          <h3 className="report-subheading">Leads by channel</h3>
+          {channels.some((row) => row.leads) ? <div className="table-wrap"><table><thead><tr><th>Channel</th><th>Leads</th><th>Open</th><th>Won</th><th>Lost</th><th>Conversion</th></tr></thead><tbody>{channels.map((row) => <tr key={row.key}><td className="cell-strong">{row.label}</td><td>{row.leads}</td><td>{row.open}</td><td>{row.won}</td><td>{row.lost}</td><td>{row.conversion === null ? '—' : formatPercent(row.conversion)}</td></tr>)}</tbody></table></div> : <EmptyState>No leads are recorded yet.</EmptyState>}
+          {canViewPnl(profile) ? <>
+            <h3 className="report-subheading">Signed session PnL</h3>
+            {pnlTotals.some((row) => row.signed || row.waiting) ? <div className="table-wrap"><table><thead><tr><th>Currency</th><th>Signed sessions</th><th>Revenue</th><th>Costs</th><th>Margin</th><th>Margin %</th><th>Waiting for sign-off</th></tr></thead><tbody>{pnlTotals.map((row) => <tr key={row.currency}><td className="code">{row.currency}</td><td>{row.signed}</td><td>{formatMoney(row.revenue, row.currency)}</td><td>{formatMoney(row.cost, row.currency)}</td><td>{formatMoney(row.margin, row.currency)}</td><td>{row.marginPercent === null ? '—' : formatPercent(row.marginPercent)}</td><td>{row.waiting ? <Link className="table-link" href="/pnl">{row.waiting}</Link> : 0}</td></tr>)}</tbody></table></div> : <EmptyState>No session PnL is signed or waiting for sign-off yet.</EmptyState>}
+          </> : null}
+          {satisfaction ? <>
+            <h3 className="report-subheading">Participant feedback</h3>
+            {satisfaction.responses ? <dl className="report-coverage-grid"><div><dt>Survey answers</dt><dd>{satisfaction.responses}</dd></div><div><dt>Sessions with answers</dt><dd>{satisfaction.sessions}</dd></div><div><dt>Course content</dt><dd>{formatRating(satisfaction.course)}</dd></div><div><dt>Trainer</dt><dd>{formatRating(satisfaction.trainer)}</dd></div><div><dt>Materials</dt><dd>{formatRating(satisfaction.materials)}</dd></div><div><dt>Venue or online setup</dt><dd>{formatRating(satisfaction.logistics)}</dd></div><div><dt>Net Promoter Score</dt><dd>{satisfaction.nps}</dd></div></dl> : <EmptyState>No participant has answered a survey yet.</EmptyState>}
+          </> : null}
+        </section>
+      ) : null}
 
       <section className="report-detail-grid">
         <article className="workspace-section">
