@@ -60,6 +60,9 @@ erDiagram
 | `bid_requests` | Customer RFQ/RFP, priced response, approval, and outcome | Received/Drafting/Pending approval/Approved/Submitted/Won/Lost/No bid | one per inquiry; owner and customer come from the inquiry; versioned; RPC-only writes |
 | `session_evaluations` | Survey link and Operations evaluation | Survey Open/Closed; completed when evaluated | one per session; RPC-only writes |
 | `survey_responses` | Anonymous participant answers | — | no participant link; at most one per held seat; written only through the token function |
+| `course_webshop` | Manual PIMCore product record | Live/Not live | one per course; RPC-only writes |
+| `session_webshop` | Manual Docebo listing record | Live/Not live | one per session; keeps the listed start time to detect reschedules |
+| `marketing_requests` | Sales and Operations requests to Marketing | New/In progress/Done/Declined/Cancelled | versioned; RPC-only writes |
 | `customers` | Authoritative company record; Sales | Active/Archived/Merged | normalized identity search; unique SAP customer number, required before handoff; own/team write; fulfilment-safe read |
 | `contacts` | Customer people; Sales | Active/inactive | belongs to one customer; contact method required when used |
 | `inquiries` | Training opportunity; Sales | New/Qualified/Quoted/Won/Lost | customer required; channel recorded; owner required after New, assigned by `assign_inquiry`; loss reason for Lost; own/team write |
@@ -146,7 +149,7 @@ This inventory covers major tables found in the base schema and later migrations
 | `trainer_availability` | Recreate | `trainer_unavailability`, explicit blackout exceptions |
 | `session_trainer` | Merge | One trainer on `sessions`; co-trainer deferred |
 | `venue` | Recreate | `venues` |
-| `webshop_product` | Eliminate | No web shop integration |
+| `webshop_product` | Reduced | `course_webshop` records the PIMCore product by hand; no integration |
 | `staging_calendar` | Eliminate | Separate ETL, not app schema |
 | `staging_order_booking` | Eliminate | Separate ETL, not app schema |
 | `schema_migrations` | Eliminate | Supabase migration history owns this concern |

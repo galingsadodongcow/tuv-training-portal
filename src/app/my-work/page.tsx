@@ -12,23 +12,26 @@ import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { displaySessionNumber, formatSessionDate, hasIncompleteOutcome } from '@/features/delivery/rules'
 import { getEvaluations } from '@/features/evaluations/queries'
 import { EVALUATION_LABELS, evaluationState } from '@/features/evaluations/rules'
+import { getMarketingWorkspace } from '@/features/marketing/queries'
+import { displayRequestNumber, isOpenRequest, WEBSHOP_GAP_LABELS, webshopRows } from '@/features/marketing/rules'
 import { getSessionPnls } from '@/features/pnl/queries'
 import { catalogueMetrics, operationsReadiness } from '@/features/workspaces/derive'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canApproveDiscount, canAssignLeads, canConfirmCosts, canConfirmRevenue, canViewMyWork, canViewPnl, canWriteSales } from '@/lib/permissions'
+import { canApproveDiscount, canAssignLeads, canConfirmCosts, canConfirmRevenue, canManageMarketing, canViewMyWork, canViewPnl, canWriteSales } from '@/lib/permissions'
 
 export default async function MyWorkPage() {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
   if (!canViewMyWork(profile.role)) redirect('/')
   const isOperations = profile.role === 'operations' || profile.role === 'administrator'
-  const [workspace, catalogue, delivery, pnls, bids, evaluationData] = await Promise.all([
+  const [workspace, catalogue, delivery, pnls, bids, evaluationData, marketing] = await Promise.all([
     getCommercialWorkspace(),
     isOperations ? getTrainingCatalogue() : Promise.resolve(null),
     isOperations || canViewPnl(profile) ? getDeliveryWorkspace() : Promise.resolve(null),
     canViewPnl(profile) ? getSessionPnls() : Promise.resolve([]),
     canWriteSales(profile) ? getBidRequests() : Promise.resolve([]),
     isOperations ? getEvaluations() : Promise.resolve(null),
+    canManageMarketing(profile.role) ? getMarketingWorkspace() : Promise.resolve(null),
   ])
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
   const pendingHandoffs = isOperations ? workspace.orders.filter((item) => item.status === 'pending_operations') : []
@@ -57,10 +60,12 @@ export default async function MyWorkPage() {
     const state = evaluationState(evaluationData.evaluations.find((item) => item.session_id === session.id), today)
     return state === 'completed' ? [] : [{ session, state }]
   }) : []
+  const webshopActions = marketing && delivery ? webshopRows(delivery.sessions, marketing, new Date()).filter((row) => row.gaps.length) : []
+  const marketingRequests = marketing ? marketing.requests.filter(isOpenRequest) : []
   const deliveryExceptions = isOperations && delivery ? delivery.sessions.filter((session) => session.status === 'in_progress' && delivery.participants.some((participant) => participant.session_id === session.id && hasIncompleteOutcome(participant))) : []
   const deliveryWaitlist = isOperations && delivery ? delivery.participants.filter((item) => item.status === 'waitlisted') : []
   const catalogueSummary = catalogue ? catalogueMetrics(catalogue) : null
-  const totalActions = pendingHandoffs.length + returnedOrders.length + overdueFollowUps.length + unassignedLeads.length + pnlActions.length + bidActions.length + evaluationActions.length + approvalQueue.length + readiness.length + deliveryExceptions.length + deliveryWaitlist.length
+  const totalActions = pendingHandoffs.length + returnedOrders.length + overdueFollowUps.length + unassignedLeads.length + pnlActions.length + bidActions.length + evaluationActions.length + webshopActions.length + marketingRequests.length + approvalQueue.length + readiness.length + deliveryExceptions.length + deliveryWaitlist.length
   const customerName = new Map(workspace.customers.map((item) => [item.id, item.name]))
   const profileName = new Map(workspace.profiles.map((item) => [item.id, item.full_name]))
 
@@ -83,6 +88,8 @@ export default async function MyWorkPage() {
       {delivery && (deliveryExceptions.length || deliveryWaitlist.length) ? <section className="workspace-section" aria-labelledby="delivery-actions-title"><div className="section-heading"><div><h2 id="delivery-actions-title">Delivery actions</h2><p>Live participant and outcome exceptions derived from session records.</p></div></div><div className="table-wrap"><table><thead><tr><th>Attention</th><th>Session</th><th>Record</th><th>Required action</th></tr></thead><tbody>{deliveryExceptions.map((session) => <tr key={session.id}><td><span className="attention attention-blocked">Outcomes</span></td><td><Link className="code table-link" href={`/training/sessions/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td><td>{formatSessionDate(session.starts_at)}</td><td>Finish attendance and assessment before completion.</td></tr>)}{deliveryWaitlist.map((participant) => { const session = delivery.sessions.find((item) => item.id === participant.session_id); return <tr key={participant.id}><td><span className="attention attention-risk">Waitlist</span></td><td>{session ? <Link className="code table-link" href={`/training/sessions/${session.id}`}>{displaySessionNumber(session.session_number)}</Link> : '—'}</td><td>{participant.full_name}</td><td>Monitor capacity or transfer to another course session.</td></tr> })}</tbody></table></div></section> : null}
 
       {pnlActions.length ? <section className="workspace-section" aria-labelledby="pnl-actions-title"><div className="section-heading"><div><h2 id="pnl-actions-title">PnL to confirm</h2><p>Completed sessions need confirmed figures before a manager signs.</p></div></div><div className="table-wrap"><table><thead><tr><th>Session</th><th>Date</th><th>Required action</th></tr></thead><tbody>{pnlActions.map(({ session, missing, reason }) => <tr key={session.id}><td><Link className="code table-link" href={`/pnl/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td><td>{formatSessionDate(session.starts_at)}</td><td>Confirm {missing}{reason ? <span className="cell-subtitle">Returned: {reason}</span> : null}</td></tr>)}</tbody></table></div></section> : null}
+
+      {webshopActions.length || marketingRequests.length ? <section className="workspace-section" aria-labelledby="marketing-actions-title"><div className="section-heading"><div><h2 id="marketing-actions-title">Marketing actions</h2><p>Webshop gaps and open requests from Sales and Operations.</p></div></div><div className="table-wrap"><table><thead><tr><th>Record</th><th>Date</th><th>Required action</th></tr></thead><tbody>{webshopActions.map(({ session, gaps }) => <tr key={session.id}><td><Link className="code table-link" href="/marketing#webshop-title">{displaySessionNumber(session.session_number)}</Link></td><td>{formatSessionDate(session.starts_at)}</td><td>{gaps.map((gap) => WEBSHOP_GAP_LABELS[gap]).join('. ')}</td></tr>)}{marketingRequests.map((request) => <tr key={request.id}><td><Link className="code table-link" href="/marketing#requests-title">{displayRequestNumber(request.request_number)}</Link></td><td>{request.needed_by}</td><td>{request.title}</td></tr>)}</tbody></table></div></section> : null}
 
       {evaluationActions.length ? <section className="workspace-section" aria-labelledby="evaluation-actions-title"><div className="section-heading"><div><h2 id="evaluation-actions-title">Evaluations to complete</h2><p>Completed sessions need a participant survey and an evaluation.</p></div></div><div className="table-wrap"><table><thead><tr><th>Session</th><th>Date</th><th>Survey</th><th>Next step</th></tr></thead><tbody>{evaluationActions.map(({ session, state }) => <tr key={session.id}><td><Link className="code table-link" href={`/evaluations/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td><td>{formatSessionDate(session.starts_at)}</td><td>{EVALUATION_LABELS[state]}</td><td>{state === 'not_started' ? 'Open the survey' : state === 'collecting' ? 'Wait for answers, then evaluate' : 'Record the evaluation'}</td></tr>)}</tbody></table></div></section> : null}
 
