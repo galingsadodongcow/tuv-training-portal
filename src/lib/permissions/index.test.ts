@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   canApproveDiscount,
   canManageDelivery,
+  canManageMarketing,
+  canRequestMarketing,
   canManageTraining,
   canViewCustomers,
   canViewMyWork,
@@ -43,7 +45,7 @@ describe('permissions', () => {
   })
 
   it('keeps role navigation small and authority-aligned', () => {
-    expect(navigationForRole('sales').map((item) => item.href)).toEqual(['/my-work', '/sales', '/rfq', '/training', '/participants', '/customers'])
+    expect(navigationForRole('sales').map((item) => item.href)).toEqual(['/my-work', '/sales', '/rfq', '/training', '/participants', '/customers', '/marketing'])
     expect(canViewMyWork('operations')).toBe(true)
     expect(canViewMyWork('sales')).toBe(true)
     expect(canViewSales('sales')).toBe(true)
@@ -108,6 +110,13 @@ describe('permissions', () => {
     expect(canViewEvaluations('manager')).toBe(true)
     expect(canViewEvaluations('sales')).toBe(false)
     expect(navigationForRole('sales').some((item) => item.area === 'evaluations')).toBe(false)
+  })
+
+  it('lets sales and operations ask marketing, which administrators run', () => {
+    expect(canManageMarketing('administrator')).toBe(true)
+    expect(canManageMarketing('operations')).toBe(false)
+    expect(canRequestMarketing('sales')).toBe(true)
+    expect(canRequestMarketing('manager')).toBe(false)
   })
 
   it('describes each role with backend-aligned workflow capabilities', () => {

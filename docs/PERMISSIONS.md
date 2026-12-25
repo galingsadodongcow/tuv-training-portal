@@ -28,6 +28,8 @@ rate, access, audit payload, and unnecessary participant/contact fields.
 | Session PnL | Confirm revenue and costs | Confirm costs | Supervisor confirms revenue; reps have no access | Sign or return | Read |
 | RFQ and RFP | Record, prepare, submit | — | Own/team record, prepare, submit, close | Approve or return | Read |
 | Surveys and evaluations | Run and record | Run and record | — | Read | Read |
+| Webshop readiness | Record | Read | Read | Read | Read |
+| Marketing requests | Answer all | Send, read own | Send, read own | Read | Read |
 | Audit events | Read/export | Own action receipt | Own action receipt | Summary | Read/export |
 | Sensitive rate/margin | Only if required | Only if required | Never | Approved summary only | Policy-specific |
 

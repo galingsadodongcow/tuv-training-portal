@@ -104,6 +104,14 @@ link needs no account. Answers carry no name and only a date, and stop at one pe
 Operations then records a summary and follow-up, which closes the survey. Operations,
 Managers, and Auditors read results. Sales does not. The portal sends no email itself.
 
+### Marketing workspace
+
+Administrators run marketing. They record by hand whether each course has a live PIMCore
+product and each published public session has a live Docebo listing. The portal compares
+these records with the calendar and flags missing listings, changed dates, and cancelled
+sessions that still sell. It does not connect to either system. Sales and Operations send
+Marketing requests with a needed-by date and follow their status.
+
 ### Customer 360
 
 One customer record contains contacts, inquiries, quotes, orders, and training
