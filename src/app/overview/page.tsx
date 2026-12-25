@@ -10,10 +10,11 @@ import { displaySessionNumber, formatSessionDate } from '@/features/delivery/rul
 import { buildManagementReport, buildSimulationReport } from '@/features/reporting/derive'
 import { DeliveryVolumeChart, OutcomeChart, PipelineChart } from '@/features/reporting/ReportCharts'
 import type { ReportingFilters, ReportingMode } from '@/features/reporting/types'
+import { getSessionPnls } from '@/features/pnl/queries'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { getTrainingCatalogue } from '@/features/training/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canViewReporting } from '@/lib/permissions'
+import { canSignPnl, canViewReporting } from '@/lib/permissions'
 
 const dateTime = (value: string) => new Intl.DateTimeFormat('en-PH', {
   dateStyle: 'medium',
@@ -54,13 +55,15 @@ export default async function OverviewPage({
   if (!profile?.is_active) redirect('/')
   if (!canViewReporting(profile)) redirect('/')
 
-  const [catalogue, commercial, delivery, query, auditEvents] = await Promise.all([
+  const [catalogue, commercial, delivery, query, auditEvents, pnls] = await Promise.all([
     getTrainingCatalogue(),
     getCommercialWorkspace(),
     getDeliveryWorkspace(),
     searchParams,
     profile.role === 'administrator' || profile.role === 'auditor' ? getRecentAuditEvents() : Promise.resolve([]),
+    canSignPnl(profile) ? getSessionPnls() : Promise.resolve([]),
   ])
+  const pnlsForSignOff = pnls.filter((item) => item.status === 'pending_approval').length
   const mode: ReportingMode = query.mode === 'simulation' ? 'simulation' : 'live'
   const availableCurrencies = Array.from(new Set(commercial.orderLines.map((line) => line.currency))).sort()
   const filters: ReportingFilters = {
@@ -92,6 +95,8 @@ export default async function OverviewPage({
           <Link href="/overview?mode=simulation" className={mode === 'simulation' ? 'active' : ''} aria-current={mode === 'simulation' ? 'page' : undefined}>Simulation</Link>
         </nav>
       </div>
+
+      {pnlsForSignOff ? <div className="alert" role="status"><Link className="table-link" href="/pnl">{pnlsForSignOff} session PnL {pnlsForSignOff === 1 ? 'waits' : 'wait'} for your sign-off</Link></div> : null}
 
       <div className={`report-scope-banner ${mode === 'simulation' ? 'report-scope-simulation' : ''}`}>
         <div>

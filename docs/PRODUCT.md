@@ -82,6 +82,13 @@ responsible. Operations accepts or returns it with a required correction reason.
 Returned work is derived into the Sales owner's My Work queue; there is no second
 task or notification record to reconcile.
 
+### Session PnL
+
+A Sales Supervisor confirms revenue, starting from confirmed order seats. Operations
+confirms trainer, venue, materials, and other costs. One Manager, the Business Owner or
+the Operations Manager, signs or returns the PnL with a reason. Signed figures are locked
+until a Manager returns them. SAP remains the financial system of record.
+
 ### Customer 360
 
 One customer record contains contacts, inquiries, quotes, orders, and training

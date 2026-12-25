@@ -20,6 +20,7 @@ erDiagram
   VENUES o|--o{ SESSIONS : hosts
   VENUES ||--o{ VENUE_ROOMS : contains
   TRAINERS ||--o{ TRAINER_UNAVAILABILITY : blocks
+  SESSIONS ||--o| SESSION_PNL : closes_with
   SESSIONS ||--|{ SESSION_SCHEDULE_BLOCKS : schedules
   VENUE_ROOMS o|--o{ SESSION_SCHEDULE_BLOCKS : reserves
   CUSTOMERS ||--o{ CONTACTS : has
@@ -55,6 +56,7 @@ erDiagram
 | `session_schedule_blocks` | Dated trainer/venue/room reservations | Active while parent session is active | ordered blocks; qualification/blackout/resource conflict validation |
 | `session_reservations` | Commercial seats held by an order line | Confirmed/Partial/Waitlisted/Released | confirmed + waitlisted = requested unless released; one line/session |
 | `participants` | Roster, waitlist, transfer, attendance, assessment, certificate evidence; Operations | Registered/Waitlisted/Confirmed/Transferred/Cancelled/Completed/No show | unique session identity; atomic capacity promotion; masked oversight reads; RPC-only writes |
+| `session_pnl` | Session revenue, four cost groups, and sign-off | Draft/Pending approval/Returned/Signed | one row per session; both teams confirm before sign-off; versioned; RPC-only writes; hidden from sales reps |
 | `customers` | Authoritative company record; Sales | Active/Archived/Merged | normalized identity search; unique SAP customer number, required before handoff; own/team write; fulfilment-safe read |
 | `contacts` | Customer people; Sales | Active/inactive | belongs to one customer; contact method required when used |
 | `inquiries` | Training opportunity; Sales | New/Qualified/Quoted/Won/Lost | customer required; channel recorded; owner required after New, assigned by `assign_inquiry`; loss reason for Lost; own/team write |
