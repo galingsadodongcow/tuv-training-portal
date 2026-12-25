@@ -27,6 +27,7 @@ rate, access, audit payload, and unnecessary participant/contact fields.
 | Complete/cancel session | Override, audited | Execute | — | Optional approval only | — |
 | Session PnL | Confirm revenue and costs | Confirm costs | Supervisor confirms revenue; reps have no access | Sign or return | Read |
 | RFQ and RFP | Record, prepare, submit | — | Own/team record, prepare, submit, close | Approve or return | Read |
+| Surveys and evaluations | Run and record | Run and record | — | Read | Read |
 | Audit events | Read/export | Own action receipt | Own action receipt | Summary | Read/export |
 | Sensitive rate/margin | Only if required | Only if required | Never | Approved summary only | Policy-specific |
 
@@ -38,7 +39,7 @@ participant, and audit records each viewer contributes to the calculations.
 ## Policy rules
 
 1. Missing or inactive profiles receive no business access.
-2. Anonymous users receive no table or function access.
+2. Anonymous users receive no table access. They execute only `get_survey` and `submit_survey_response`, and both need a survey token.
 3. Manager and Auditor have no ordinary insert, update, or delete policy. A Manager signs session PnL and approves RFQ/RFP responses only through validated functions.
 4. Sales cannot change ownership to escape scope; update policies repeat scope in `WITH CHECK`.
 5. Operations cannot edit commercial snapshot amounts unless an explicit action permits it.

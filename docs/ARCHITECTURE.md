@@ -84,7 +84,7 @@ Folders are added with their slice, not pre-created.
 
 - Supabase Auth establishes identity; an active `profiles` row establishes authority.
 - Role/scope values live in protected application data/app metadata, never user metadata.
-- Every exposed table has RLS and explicit grants. Anonymous business access is absent.
+- Every exposed table has RLS and explicit grants. Anonymous access is limited to the two survey functions, which need an unguessable token.
 - Read/insert/update policies are separate and updates use both `USING` and `WITH CHECK`.
 - Internal RLS helpers live in an unexposed `private` schema, use a fixed search path, and return only caller-specific authority.
 - Security-definer workflow functions lock rows, validate identity/role/scope/state, write audit evidence, and expose narrow results.

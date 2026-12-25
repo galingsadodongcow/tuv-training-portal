@@ -21,7 +21,10 @@ export async function updateSession(request: NextRequest) {
   const { data } = await supabase.auth.getClaims()
   const isPublic = request.nextUrl.pathname === '/login' || request.nextUrl.pathname === '/reset-password'
 
-  if (!data?.claims && !isPublic) {
+  // Participants open surveys without an account; staff may open the same link while signed in.
+  const isSurvey = request.nextUrl.pathname.startsWith('/survey/')
+
+  if (!data?.claims && !isPublic && !isSurvey) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     url.search = ''

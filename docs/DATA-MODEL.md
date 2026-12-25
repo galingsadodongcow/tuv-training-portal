@@ -58,6 +58,8 @@ erDiagram
 | `participants` | Roster, waitlist, transfer, attendance, assessment, certificate evidence; Operations | Registered/Waitlisted/Confirmed/Transferred/Cancelled/Completed/No show | unique session identity; atomic capacity promotion; masked oversight reads; RPC-only writes |
 | `session_pnl` | Session revenue, four cost groups, and sign-off | Draft/Pending approval/Returned/Signed | one row per session; both teams confirm before sign-off; versioned; RPC-only writes; hidden from sales reps |
 | `bid_requests` | Customer RFQ/RFP, priced response, approval, and outcome | Received/Drafting/Pending approval/Approved/Submitted/Won/Lost/No bid | one per inquiry; owner and customer come from the inquiry; versioned; RPC-only writes |
+| `session_evaluations` | Survey link and Operations evaluation | Survey Open/Closed; completed when evaluated | one per session; RPC-only writes |
+| `survey_responses` | Anonymous participant answers | — | no participant link; at most one per held seat; written only through the token function |
 | `customers` | Authoritative company record; Sales | Active/Archived/Merged | normalized identity search; unique SAP customer number, required before handoff; own/team write; fulfilment-safe read |
 | `contacts` | Customer people; Sales | Active/inactive | belongs to one customer; contact method required when used |
 | `inquiries` | Training opportunity; Sales | New/Qualified/Quoted/Won/Lost | customer required; channel recorded; owner required after New, assigned by `assign_inquiry`; loss reason for Lost; own/team write |
@@ -154,7 +156,7 @@ This inventory covers major tables found in the base schema and later migrations
 | `attachment` | Defer | Storage need unproven |
 | `message_template` + `comms_log` | Eliminate | No outbound communications platform |
 | `sla_policy` | Eliminate | Dates derive My Work; no SLA engine |
-| `feedback` + `complaint` | Defer | Outside launch workflow spine |
+| `feedback` + `complaint` | Partly delivered | Feedback is `survey_responses`; complaints stay deferred |
 | `saved_view` | Eliminate | Fixed defaults, no personalization data |
 | notification/task tables | Eliminate | My Work is derived from source facts |
 
