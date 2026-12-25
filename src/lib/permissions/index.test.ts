@@ -16,7 +16,9 @@ import {
   canAssignLeads,
   canConfirmCosts,
   canConfirmRevenue,
+  canApproveBids,
   canSignPnl,
+  canViewBids,
   canViewPnl,
   capabilitiesForProfile,
 } from './index'
@@ -40,7 +42,7 @@ describe('permissions', () => {
   })
 
   it('keeps role navigation small and authority-aligned', () => {
-    expect(navigationForRole('sales').map((item) => item.href)).toEqual(['/my-work', '/sales', '/training', '/participants', '/customers'])
+    expect(navigationForRole('sales').map((item) => item.href)).toEqual(['/my-work', '/sales', '/rfq', '/training', '/participants', '/customers'])
     expect(canViewMyWork('operations')).toBe(true)
     expect(canViewMyWork('sales')).toBe(true)
     expect(canViewSales('sales')).toBe(true)
@@ -88,6 +90,16 @@ describe('permissions', () => {
     expect(canViewPnl(profile('sales'))).toBe(false)
     expect(navigationForProfile(profile('sales')).some((item) => item.area === 'pnl')).toBe(false)
     expect(navigationForProfile(profile('sales', true)).some((item) => item.area === 'pnl')).toBe(true)
+  })
+
+  it('keeps RFQ approval with managers and requests away from operations', () => {
+    const profile = (role: Profile['role']): Profile => ({ id: role, full_name: role, role, is_active: true, is_sales_supervisor: false })
+    expect(canApproveBids(profile('manager'))).toBe(true)
+    expect(canApproveBids(profile('administrator'))).toBe(false)
+    expect(canApproveBids(profile('sales'))).toBe(false)
+    expect(canViewBids('operations')).toBe(false)
+    expect(navigationForProfile(profile('operations')).some((item) => item.area === 'rfq')).toBe(false)
+    expect(navigationForProfile(profile('sales')).some((item) => item.area === 'rfq')).toBe(true)
   })
 
   it('describes each role with backend-aligned workflow capabilities', () => {

@@ -1,6 +1,6 @@
 import type { Profile, Role } from '@/types/auth'
 
-export type WorkArea = 'administration' | 'my-work' | 'sales' | 'customers' | 'training' | 'participants' | 'overview' | 'audit' | 'pnl'
+export type WorkArea = 'administration' | 'my-work' | 'sales' | 'customers' | 'training' | 'participants' | 'overview' | 'audit' | 'pnl' | 'rfq'
 
 export interface NavigationItem {
   href: `/${string}`
@@ -21,6 +21,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
     { href: '/training', label: 'Training calendar', area: 'training' },
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
     { href: '/sales', label: 'Sales', area: 'sales' },
+    { href: '/rfq', label: 'RFQ and RFP', area: 'rfq' },
     { href: '/customers', label: 'Customers', area: 'customers' },
     { href: '/pnl', label: 'PnL', area: 'pnl' },
     { href: '/overview', label: 'Reports', area: 'overview' },
@@ -38,6 +39,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
   sales: [
     { href: '/my-work', label: 'My Work', area: 'my-work' },
     { href: '/sales', label: 'Sales', area: 'sales' },
+    { href: '/rfq', label: 'RFQ and RFP', area: 'rfq' },
     { href: '/training', label: 'Training calendar', area: 'training' },
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
     { href: '/customers', label: 'Customers', area: 'customers' },
@@ -45,12 +47,14 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
   manager: [
     { href: '/overview', label: 'Management reports', area: 'overview' },
     { href: '/pnl', label: 'PnL', area: 'pnl' },
+    { href: '/rfq', label: 'RFQ and RFP', area: 'rfq' },
     { href: '/training', label: 'Training calendar', area: 'training' },
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
   ],
   auditor: [
     { href: '/overview', label: 'Reports', area: 'overview' },
     { href: '/pnl', label: 'PnL', area: 'pnl' },
+    { href: '/rfq', label: 'RFQ and RFP', area: 'rfq' },
     { href: '/audit', label: 'Audit trail', area: 'audit' },
     { href: '/training', label: 'Training calendar', area: 'training' },
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
@@ -130,6 +134,14 @@ export function canViewPnl(profile: Profile): boolean {
   return profile.role !== 'sales' || profile.is_sales_supervisor
 }
 
+export function canApproveBids(profile: Profile): boolean {
+  return profile.role === 'manager'
+}
+
+export function canViewBids(role: Role): boolean {
+  return role !== 'operations'
+}
+
 export function canViewOverview(role: Role): boolean {
   return role === 'administrator' || role === 'manager' || role === 'auditor'
 }
@@ -151,6 +163,7 @@ export function capabilitiesForProfile(profile: Profile): RoleCapability[] {
     { area: 'Training delivery', access: canManageDelivery(profile.role) ? 'manage' : canViewDelivery(profile.role) ? 'view' : 'none', detail: canManageDelivery(profile.role) ? 'Schedule, register, record outcomes, and issue certificates.' : 'Read-only, database-scoped delivery evidence.' },
     { area: 'Customers', access: canViewCustomers(profile.role) ? 'view' : 'none', detail: canViewCustomers(profile.role) ? 'See customer records permitted by database scope.' : 'No customer access.' },
     { area: 'Session PnL', access: canSignPnl(profile) ? 'approve' : canConfirmRevenue(profile) || canConfirmCosts(profile) ? 'manage' : canViewPnl(profile) ? 'view' : 'none', detail: canSignPnl(profile) ? 'Sign or return session PnL.' : canConfirmCosts(profile) && canConfirmRevenue(profile) ? 'Confirm session revenue and costs.' : canConfirmCosts(profile) ? 'Confirm session costs.' : canConfirmRevenue(profile) ? 'Confirm session revenue.' : canViewPnl(profile) ? 'Read session PnL.' : 'No access to costs or margin.' },
+    { area: 'RFQ and RFP', access: canApproveBids(profile) ? 'approve' : canWriteSales(profile) ? 'manage' : canViewBids(profile.role) ? 'view' : 'none', detail: canApproveBids(profile) ? 'Approve or return responses before submission.' : canWriteSales(profile) ? 'Record requests, prepare responses, and record outcomes.' : canViewBids(profile.role) ? 'Read requests and responses.' : 'No access to customer requests.' },
     { area: 'Reporting', access: canViewReporting(profile) ? 'view' : 'none', detail: canViewReporting(profile) ? 'See the role-appropriate reporting scope.' : 'No management reporting access.' },
   ]
 }

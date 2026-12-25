@@ -4,6 +4,7 @@ import { AppShell } from '@/components/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { MetricCard } from '@/components/ui/MetricCard'
 import { getRecentAuditEvents } from '@/features/access/queries'
+import { getBidRequests } from '@/features/bids/queries'
 import { isDateKey } from '@/features/delivery/calendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { displaySessionNumber, formatSessionDate } from '@/features/delivery/rules'
@@ -14,7 +15,7 @@ import { getSessionPnls } from '@/features/pnl/queries'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { getTrainingCatalogue } from '@/features/training/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canSignPnl, canViewReporting } from '@/lib/permissions'
+import { canApproveBids, canSignPnl, canViewReporting } from '@/lib/permissions'
 
 const dateTime = (value: string) => new Intl.DateTimeFormat('en-PH', {
   dateStyle: 'medium',
@@ -55,15 +56,17 @@ export default async function OverviewPage({
   if (!profile?.is_active) redirect('/')
   if (!canViewReporting(profile)) redirect('/')
 
-  const [catalogue, commercial, delivery, query, auditEvents, pnls] = await Promise.all([
+  const [catalogue, commercial, delivery, query, auditEvents, pnls, bids] = await Promise.all([
     getTrainingCatalogue(),
     getCommercialWorkspace(),
     getDeliveryWorkspace(),
     searchParams,
     profile.role === 'administrator' || profile.role === 'auditor' ? getRecentAuditEvents() : Promise.resolve([]),
     canSignPnl(profile) ? getSessionPnls() : Promise.resolve([]),
+    canApproveBids(profile) ? getBidRequests() : Promise.resolve([]),
   ])
   const pnlsForSignOff = pnls.filter((item) => item.status === 'pending_approval').length
+  const bidsForApproval = bids.filter((item) => item.status === 'pending_approval').length
   const mode: ReportingMode = query.mode === 'simulation' ? 'simulation' : 'live'
   const availableCurrencies = Array.from(new Set(commercial.orderLines.map((line) => line.currency))).sort()
   const filters: ReportingFilters = {
@@ -97,6 +100,7 @@ export default async function OverviewPage({
       </div>
 
       {pnlsForSignOff ? <div className="alert" role="status"><Link className="table-link" href="/pnl">{pnlsForSignOff} session PnL {pnlsForSignOff === 1 ? 'waits' : 'wait'} for your sign-off</Link></div> : null}
+      {bidsForApproval ? <div className="alert" role="status"><Link className="table-link" href="/rfq">{bidsForApproval} RFQ or RFP {bidsForApproval === 1 ? 'response waits' : 'responses wait'} for your approval</Link></div> : null}
 
       <div className={`report-scope-banner ${mode === 'simulation' ? 'report-scope-simulation' : ''}`}>
         <div>

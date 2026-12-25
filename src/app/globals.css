@@ -85,7 +85,7 @@ details .field { margin-top: 12px; }
 .nav-link { display: block; padding: 10px 12px; border-radius: 7px; color: #344653; font-size: 0.88rem; font-weight: 650; text-decoration: none; }
 .nav-link-active { background: white; color: var(--navy); box-shadow: 0 1px 2px rgba(16, 42, 61, 0.08); }
 .sidebar-note { margin: 22px 10px 0; color: #71818d; font-size: 0.75rem; line-height: 1.55; }
-.main-content { width: 100%; max-width: 1450px; padding: 34px clamp(22px, 4vw, 56px) 70px; }
+.main-content { width: 100%; min-width: 0; max-width: 1450px; padding: 34px clamp(22px, 4vw, 56px) 70px; }
 
 .page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 22px; }
 .page-heading > div > p:last-child { max-width: 700px; margin: 0; color: var(--muted); }
@@ -137,7 +137,7 @@ tbody tr:hover { background: #fbfcfc; }
 .row-actions { margin-top: 7px; }
 .workflow-status { display: inline-flex; padding: 4px 8px; border-radius: 999px; background: #edf1f3; color: #536571; font-size: 0.69rem; font-weight: 750; text-transform: capitalize; white-space: nowrap; }
 .status-active, .status-signed, .status-accepted, .status-approved, .status-completed, .status-won { background: var(--success-bg); color: var(--success); }
-.status-pending, .status-pending_approval, .status-pending_operations, .status-qualified, .status-quoted, .status-sent, .status-fulfillment { background: #fff6dc; color: #7a5700; }
+.status-pending, .status-pending_approval, .status-pending_operations, .status-qualified, .status-quoted, .status-sent, .status-submitted, .status-fulfillment { background: #fff6dc; color: #7a5700; }
 .status-rejected, .status-returned, .status-lost, .status-cancelled { background: var(--danger-bg); color: var(--danger); }
 .status-with_operations { background: var(--blue-soft); color: var(--blue); }
 .status-scheduled, .status-open, .status-registered, .status-confirmed, .status-eligible, .status-present { background: var(--blue-soft); color: var(--blue); }
@@ -146,7 +146,7 @@ tbody tr:hover { background: #fbfcfc; }
 .status-issued, .status-passed, .status-not_required { background: var(--success-bg); color: var(--success); }
 .status-go, .status-published, .status-confirmed { background: var(--success-bg); color: var(--success); }
 .status-no_go, .status-closed, .status-released { background: var(--danger-bg); color: var(--danger); }
-.status-draft, .status-partial { background: #fff6dc; color: #7a5700; }
+.status-draft, .status-drafting, .status-partial { background: #fff6dc; color: #7a5700; }
 .session-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .session-card { display: grid; gap: 9px; min-height: 190px; padding: 18px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfc; color: inherit; text-decoration: none; transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease; }
 .session-card:hover { border-color: #b7c8d2; box-shadow: 0 8px 22px rgba(16, 42, 61, 0.07); transform: translateY(-1px); }
@@ -334,8 +334,8 @@ a.timeline-item:hover { border-color: #b9c8d1; background: #fafcfc; }
   .workspace-section { padding: 18px 14px; }
   .page-heading { display: block; }
   .summary-chip { display: inline-flex; margin-top: 14px; }
-  .field-grid { grid-template-columns: 1fr; }
-  .field-grid-three { grid-template-columns: 1fr; }
+  .field-grid { grid-template-columns: minmax(0, 1fr); }
+  .field-grid-three { grid-template-columns: minmax(0, 1fr); }
   .field-wide { grid-column: auto; }
   .auth-card, .message-card { padding: 25px 22px; }
   .metric-grid { grid-template-columns: 1fr; }
