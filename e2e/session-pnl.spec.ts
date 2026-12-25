@@ -40,6 +40,14 @@ test('both teams confirm figures, a manager returns and then signs the PnL', asy
     await expect(operations.getByRole('status')).toContainText('ready for sign-off')
   }
 
+  // An interrupted earlier run can leave this session submitted. Start from an open PnL.
+  await manager.goto(path)
+  if (await manager.getByRole('button', { name: 'Return PnL' }).count()) {
+    await manager.locator('textarea[name="reason"]').fill('Reset before the test run')
+    await manager.getByRole('button', { name: 'Return PnL' }).click()
+    await expect(manager.getByText('PnL returned to Sales and Operations.')).toBeVisible()
+  }
+
   // Neither team sees the other team's form, and the manager cannot sign early.
   await confirmRevenue('100000')
   await expect(sales.getByRole('button', { name: 'Confirm costs' })).toHaveCount(0)
