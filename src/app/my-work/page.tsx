@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { MetricCard } from '@/components/ui/MetricCard'
+import { getBidRequests } from '@/features/bids/queries'
+import { displayBidNumber, dueLabel, salesNextStep } from '@/features/bids/rules'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber, isOverdueInquiry, isUnassignedLead, LEAD_CHANNELS } from '@/features/sales/rules'
 import { getTrainingCatalogue } from '@/features/training/queries'
@@ -11,18 +13,19 @@ import { displaySessionNumber, formatSessionDate, hasIncompleteOutcome } from '@
 import { getSessionPnls } from '@/features/pnl/queries'
 import { catalogueMetrics, operationsReadiness } from '@/features/workspaces/derive'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canApproveDiscount, canAssignLeads, canConfirmCosts, canConfirmRevenue, canViewMyWork, canViewPnl } from '@/lib/permissions'
+import { canApproveDiscount, canAssignLeads, canConfirmCosts, canConfirmRevenue, canViewMyWork, canViewPnl, canWriteSales } from '@/lib/permissions'
 
 export default async function MyWorkPage() {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
   if (!canViewMyWork(profile.role)) redirect('/')
   const isOperations = profile.role === 'operations' || profile.role === 'administrator'
-  const [workspace, catalogue, delivery, pnls] = await Promise.all([
+  const [workspace, catalogue, delivery, pnls, bids] = await Promise.all([
     getCommercialWorkspace(),
     isOperations ? getTrainingCatalogue() : Promise.resolve(null),
     isOperations || canViewPnl(profile) ? getDeliveryWorkspace() : Promise.resolve(null),
     canViewPnl(profile) ? getSessionPnls() : Promise.resolve([]),
+    canWriteSales(profile) ? getBidRequests() : Promise.resolve([]),
   ])
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
   const pendingHandoffs = isOperations ? workspace.orders.filter((item) => item.status === 'pending_operations') : []
@@ -42,10 +45,15 @@ export default async function MyWorkPage() {
     ].filter(Boolean)
     return missing.length ? [{ session, missing: missing.join(' and '), reason: pnl?.return_reason }] : []
   })
+  const inquiryById = new Map(workspace.inquiries.map((item) => [item.id, item]))
+  const bidActions = bids.flatMap((bid) => {
+    const nextStep = salesNextStep(bid)
+    return nextStep ? [{ bid, nextStep, due: dueLabel(bid, today), customerId: inquiryById.get(bid.inquiry_id)?.customer_id }] : []
+  })
   const deliveryExceptions = isOperations && delivery ? delivery.sessions.filter((session) => session.status === 'in_progress' && delivery.participants.some((participant) => participant.session_id === session.id && hasIncompleteOutcome(participant))) : []
   const deliveryWaitlist = isOperations && delivery ? delivery.participants.filter((item) => item.status === 'waitlisted') : []
   const catalogueSummary = catalogue ? catalogueMetrics(catalogue) : null
-  const totalActions = pendingHandoffs.length + returnedOrders.length + overdueFollowUps.length + unassignedLeads.length + pnlActions.length + approvalQueue.length + readiness.length + deliveryExceptions.length + deliveryWaitlist.length
+  const totalActions = pendingHandoffs.length + returnedOrders.length + overdueFollowUps.length + unassignedLeads.length + pnlActions.length + bidActions.length + approvalQueue.length + readiness.length + deliveryExceptions.length + deliveryWaitlist.length
   const customerName = new Map(workspace.customers.map((item) => [item.id, item.name]))
   const profileName = new Map(workspace.profiles.map((item) => [item.id, item.full_name]))
 
@@ -68,6 +76,8 @@ export default async function MyWorkPage() {
       {delivery && (deliveryExceptions.length || deliveryWaitlist.length) ? <section className="workspace-section" aria-labelledby="delivery-actions-title"><div className="section-heading"><div><h2 id="delivery-actions-title">Delivery actions</h2><p>Live participant and outcome exceptions derived from session records.</p></div></div><div className="table-wrap"><table><thead><tr><th>Attention</th><th>Session</th><th>Record</th><th>Required action</th></tr></thead><tbody>{deliveryExceptions.map((session) => <tr key={session.id}><td><span className="attention attention-blocked">Outcomes</span></td><td><Link className="code table-link" href={`/training/sessions/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td><td>{formatSessionDate(session.starts_at)}</td><td>Finish attendance and assessment before completion.</td></tr>)}{deliveryWaitlist.map((participant) => { const session = delivery.sessions.find((item) => item.id === participant.session_id); return <tr key={participant.id}><td><span className="attention attention-risk">Waitlist</span></td><td>{session ? <Link className="code table-link" href={`/training/sessions/${session.id}`}>{displaySessionNumber(session.session_number)}</Link> : '—'}</td><td>{participant.full_name}</td><td>Monitor capacity or transfer to another course session.</td></tr> })}</tbody></table></div></section> : null}
 
       {pnlActions.length ? <section className="workspace-section" aria-labelledby="pnl-actions-title"><div className="section-heading"><div><h2 id="pnl-actions-title">PnL to confirm</h2><p>Completed sessions need confirmed figures before a manager signs.</p></div></div><div className="table-wrap"><table><thead><tr><th>Session</th><th>Date</th><th>Required action</th></tr></thead><tbody>{pnlActions.map(({ session, missing, reason }) => <tr key={session.id}><td><Link className="code table-link" href={`/pnl/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td><td>{formatSessionDate(session.starts_at)}</td><td>Confirm {missing}{reason ? <span className="cell-subtitle">Returned: {reason}</span> : null}</td></tr>)}</tbody></table></div></section> : null}
+
+      {bidActions.length ? <section className="workspace-section" aria-labelledby="bid-actions-title"><div className="section-heading"><div><h2 id="bid-actions-title">RFQ and RFP responses</h2><p>Requests that wait for Sales, earliest due date first.</p></div></div><div className="table-wrap"><table><thead><tr><th>Request</th><th>Customer</th><th>Due</th><th>Required action</th></tr></thead><tbody>{bidActions.map(({ bid, nextStep, due, customerId }) => <tr key={bid.id}><td><Link className="code table-link" href={`/rfq/${bid.id}`}>{displayBidNumber(bid)}</Link></td><td>{customerId ? customerName.get(customerId) : '—'}</td><td>{bid.due_on}{due ? <span className="cell-subtitle">{due.urgent ? <strong>{due.text}</strong> : due.text}</span> : null}</td><td>{nextStep}{bid.status === 'drafting' && bid.return_reason ? <span className="cell-subtitle">Returned: {bid.return_reason}</span> : null}</td></tr>)}</tbody></table></div></section> : null}
 
       {profile.role === 'sales' || profile.role === 'administrator' ? <section className="workspace-section" aria-labelledby="sales-actions-title"><div className="section-heading"><div><h2 id="sales-actions-title">Commercial actions</h2><p>Returned orders and overdue follow-ups remain until their source records are corrected.</p></div></div>{!returnedOrders.length && !overdueFollowUps.length ? <EmptyState>No returned orders or overdue follow-ups.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Attention</th><th>Record</th><th>Customer</th><th>Required action</th></tr></thead><tbody>{returnedOrders.map((order) => <tr key={order.id}><td><span className="attention attention-blocked">Returned</span></td><td><Link className="code table-link" href={`/sales/orders/${order.id}`}>{displayNumber('ORD', order.order_number)}</Link></td><td>{customerName.get(order.customer_id)}</td><td>{order.operations_note ?? 'Correct and resend the handoff.'}</td></tr>)}{overdueFollowUps.map((inquiry) => <tr key={inquiry.id}><td><span className="attention attention-risk">Overdue</span></td><td className="code">{displayNumber('INQ', inquiry.inquiry_number)}</td><td>{customerName.get(inquiry.customer_id)}</td><td>{inquiry.next_action ?? 'Record the next commercial action.'}</td></tr>)}</tbody></table></div>}</section> : null}
 

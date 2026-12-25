@@ -89,6 +89,14 @@ confirms trainer, venue, materials, and other costs. One Manager, the Business O
 the Operations Manager, signs or returns the PnL with a reason. Signed figures are locked
 until a Manager returns them. SAP remains the financial system of record.
 
+### RFQ and RFP
+
+Sales records a customer's RFQ or RFP against an inquiry, which supplies the customer and
+Sales owner. Sales prepares the scope, amount, and document link. One Manager approves or
+returns the response, then Sales submits it and records Won or Lost. Changing an approved
+response reopens it and needs a new approval. A won request continues to a quotation; a
+lost or declined request closes its inquiry. Documents stay in the company file store.
+
 ### Customer 360
 
 One customer record contains contacts, inquiries, quotes, orders, and training
