@@ -137,7 +137,7 @@ tbody tr:hover { background: #fbfcfc; }
 .row-actions { margin-top: 7px; }
 .workflow-status { display: inline-flex; padding: 4px 8px; border-radius: 999px; background: #edf1f3; color: #536571; font-size: 0.69rem; font-weight: 750; text-transform: capitalize; white-space: nowrap; }
 .status-active, .status-signed, .status-accepted, .status-approved, .status-completed, .status-won { background: var(--success-bg); color: var(--success); }
-.status-pending, .status-pending_approval, .status-pending_operations, .status-qualified, .status-quoted, .status-sent, .status-submitted, .status-fulfillment { background: #fff6dc; color: #7a5700; }
+.status-pending, .status-pending_approval, .status-pending_operations, .status-qualified, .status-quoted, .status-sent, .status-submitted, .status-collecting, .status-to_evaluate, .status-fulfillment { background: #fff6dc; color: #7a5700; }
 .status-rejected, .status-returned, .status-lost, .status-cancelled { background: var(--danger-bg); color: var(--danger); }
 .status-with_operations { background: var(--blue-soft); color: var(--blue); }
 .status-scheduled, .status-open, .status-registered, .status-confirmed, .status-eligible, .status-present { background: var(--blue-soft); color: var(--blue); }
@@ -303,6 +303,17 @@ a.report-follow-up:hover { border-color: #b7c8d2; background: #fafcfc; }
 a.timeline-item:hover { border-color: #b9c8d1; background: #fafcfc; }
 .empty-state { padding: 36px 20px; color: var(--muted); font-size: 0.88rem; text-align: center; }
 .loading-state { padding: 18px 22px; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--muted); }
+
+.survey-card { width: min(100%, 620px); }
+.survey-scale { margin: 0; padding: 0; border: 0; min-width: 0; }
+.survey-scale legend { padding: 0; margin-bottom: 8px; color: #334452; font-size: 0.9rem; font-weight: 680; }
+.survey-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 6px; }
+.survey-options label { position: relative; cursor: pointer; }
+.survey-options input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.survey-options span { display: grid; place-items: center; min-height: 44px; border: 1px solid #82919b; border-radius: 8px; font-weight: 680; }
+.survey-options input:checked + span { border-color: var(--success); background: var(--success); color: #fff; }
+.survey-options input:focus-visible + span { outline: 3px solid #1a6f8a; outline-offset: 2px; }
+.survey-ends { display: flex; justify-content: space-between; margin: 6px 0 0; color: var(--muted); font-size: 0.8rem; }
 
 @media (max-width: 980px) {
   .shell-body { grid-template-columns: 1fr; }

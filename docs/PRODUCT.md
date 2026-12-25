@@ -97,6 +97,13 @@ returns the response, then Sales submits it and records Won or Lost. Changing an
 response reopens it and needs a new approval. A won request continues to a quotation; a
 lost or declined request closes its inquiry. Documents stay in the company file store.
 
+### Participant survey and evaluation
+
+Operations opens a survey once a session starts and sends its link to the participants. The
+link needs no account. Answers carry no name and only a date, and stop at one per held seat.
+Operations then records a summary and follow-up, which closes the survey. Operations,
+Managers, and Auditors read results. Sales does not. The portal sends no email itself.
+
 ### Customer 360
 
 One customer record contains contacts, inquiries, quotes, orders, and training
@@ -160,7 +167,7 @@ database records. Neither mode sends reminders or other communications.
 | Search/command palette/recent searches | Remove | Contextual search | Explicitly unnecessary |
 | Communications/notifications/SLA tasks | Remove | Derived My Work | Avoid synchronized duplicate state |
 | E-learning | Defer | None in launch | Portal is not an LMS |
-| Quality/feedback/complaints | Defer | None in launch | Not in the approved workflow spine |
+| Quality/feedback/complaints | Partly delivered | Participant survey and evaluation | Complaints stay deferred |
 | Certificates/assessments | Keep focused | Session participant outcome | Eligibility and issuance are auditable |
 | Rollover/calendar year | Remove | Date filters | No copied annual configuration |
 | Saved views/themes/density | Remove | Fixed useful defaults | Personalization has no v1 outcome |

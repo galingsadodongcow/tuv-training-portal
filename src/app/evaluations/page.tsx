@@ -1,0 +1,55 @@
+import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { AppShell } from '@/components/AppShell'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { MetricCard } from '@/components/ui/MetricCard'
+import { currentManilaDate } from '@/features/delivery/calendar'
+import { getDeliveryWorkspace } from '@/features/delivery/queries'
+import { displaySessionNumber, formatSessionDate } from '@/features/delivery/rules'
+import { getEvaluations } from '@/features/evaluations/queries'
+import { averageRating, EVALUATION_LABELS, evaluationState, formatRating, netPromoterScore, surveySeats } from '@/features/evaluations/rules'
+import { getCurrentProfile } from '@/lib/auth/profile'
+import { canViewEvaluations } from '@/lib/permissions'
+
+export default async function EvaluationsPage() {
+  const profile = await getCurrentProfile()
+  if (!profile?.is_active || !canViewEvaluations(profile.role)) redirect('/')
+  const [delivery, { evaluations, responses }] = await Promise.all([getDeliveryWorkspace(), getEvaluations()])
+  const today = currentManilaDate()
+  const evaluationBySession = new Map(evaluations.map((item) => [item.session_id, item]))
+  const courseName = new Map(delivery.courses.map((item) => [item.id, `${item.code} · ${item.title}`]))
+  const trainerName = new Map(delivery.trainers.map((item) => [item.id, item.name]))
+  const rows = delivery.sessions
+    .filter((session) => ['in_progress', 'completed'].includes(session.status) || evaluationBySession.has(session.id))
+    .sort((a, b) => b.starts_at.localeCompare(a.starts_at))
+    .map((session) => ({
+      session,
+      state: evaluationState(evaluationBySession.get(session.id), today),
+      answers: responses.filter((item) => item.session_id === session.id),
+    }))
+  const pending = rows.filter(({ session, state }) => session.status === 'completed' && state !== 'completed').length
+  const nps = netPromoterScore(responses)
+
+  return (
+    <AppShell profile={profile} active="evaluations">
+      <div className="page-heading"><div><p className="eyebrow">Evaluations</p><h1>Participant surveys and evaluations</h1><p>Participants answer without a login. Operations reviews the answers and records the evaluation.</p></div><div className="summary-chip">{pending} to complete</div></div>
+      <section className="metric-grid" aria-label="Evaluation summary">
+        <MetricCard label="Course rating" value={formatRating(averageRating(responses, 'course_rating'))} detail={`${responses.length} answers`} />
+        <MetricCard label="Trainer rating" value={formatRating(averageRating(responses, 'trainer_rating'))} detail="All surveyed sessions" />
+        <MetricCard label="Recommendation score" value={nps === null ? '—' : nps} detail="NPS, from -100 to 100" />
+        <MetricCard label="Evaluations" value={rows.filter(({ state }) => state === 'completed').length} detail="Completed" />
+      </section>
+      <section className="workspace-section" aria-labelledby="evaluation-sessions"><div className="section-heading"><div><h2 id="evaluation-sessions">Sessions</h2><p>A session appears here once it starts.</p></div></div>
+        {rows.length ? <div className="table-wrap"><table><thead><tr><th>Session</th><th>Course / trainer</th><th>Date</th><th>Answers</th><th>Course</th><th>Trainer</th><th>Status</th></tr></thead><tbody>{rows.map(({ session, state, answers }) => <tr key={session.id}>
+          <td><Link className="code table-link" href={`/evaluations/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td>
+          <td><span className="cell-title">{courseName.get(session.course_id)}</span><span className="cell-subtitle">{trainerName.get(session.trainer_id)}</span></td>
+          <td>{formatSessionDate(session.starts_at)}</td>
+          <td>{answers.length} of {surveySeats(delivery.participants, session.id)}</td>
+          <td>{formatRating(averageRating(answers, 'course_rating'))}</td>
+          <td>{formatRating(averageRating(answers, 'trainer_rating'))}</td>
+          <td><span className={`workflow-status status-${state}`}>{EVALUATION_LABELS[state]}</span></td>
+        </tr>)}</tbody></table></div> : <EmptyState>No session has started yet.</EmptyState>}
+      </section>
+    </AppShell>
+  )
+}

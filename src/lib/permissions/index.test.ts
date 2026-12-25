@@ -19,6 +19,7 @@ import {
   canApproveBids,
   canSignPnl,
   canViewBids,
+  canViewEvaluations,
   canViewPnl,
   capabilitiesForProfile,
 } from './index'
@@ -100,6 +101,13 @@ describe('permissions', () => {
     expect(canViewBids('operations')).toBe(false)
     expect(navigationForProfile(profile('operations')).some((item) => item.area === 'rfq')).toBe(false)
     expect(navigationForProfile(profile('sales')).some((item) => item.area === 'rfq')).toBe(true)
+  })
+
+  it('keeps survey answers with operations and oversight roles', () => {
+    expect(canViewEvaluations('operations')).toBe(true)
+    expect(canViewEvaluations('manager')).toBe(true)
+    expect(canViewEvaluations('sales')).toBe(false)
+    expect(navigationForRole('sales').some((item) => item.area === 'evaluations')).toBe(false)
   })
 
   it('describes each role with backend-aligned workflow capabilities', () => {
