@@ -14,6 +14,8 @@ const PATHS: Record<WorkArea, string[]> = {
   overview: ['M3 20h18', 'M4 16l5-5 4 3 7-8', 'M15.5 6H20v4.5'],
   audit: ['M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z', 'M8.5 12l2.5 2.5 4.5-5'],
   administration: ['M4 7h9', 'M17 7h3', 'M4 17h3', 'M11 17h9', 'M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', 'M9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z'],
+  // A list with a check mark: records to put right.
+  'data-quality': ['M4 5h11', 'M4 11h7', 'M4 17h7', 'M14 15.5l2.5 2.5 4.5-5.5'],
   marketing: ['M4 10v4h3l8 4V6l-8 4z', 'M18 9.5a3.5 3.5 0 0 1 0 5', 'M7 14l1.5 5h2.5L9.5 14'],
 }
 
