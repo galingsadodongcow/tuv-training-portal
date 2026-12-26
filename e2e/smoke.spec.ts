@@ -7,7 +7,7 @@ test.describe('unauthenticated access', () => {
   test('the root route redirects to the login page', async ({ page }) => {
     await page.goto('/')
     await expect(page).toHaveURL(/\/login$/)
-    await expect(page.getByRole('heading', { name: 'Sign in to Academy Portal' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Sign in to TÜV Rheinland Academy Portal' })).toBeVisible()
   })
 
   test('the login page renders the sign-in form', async ({ page }) => {
