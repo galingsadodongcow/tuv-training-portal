@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { daysBetween, dueText, enrollment, marketingTab, matchesRequestView, planWeeks, seatCounts, type MarketingRow } from './workspace'
+import { daysBetween, dueText, enrollment, marketingTab, matchesEnrollmentView, matchesRequestView, matchesWebshopView, planWeeks, seatCounts, type EnrollmentState, type MarketingRow } from './workspace'
 import type { MarketingRequest } from './types'
 
 const session = { capacity: 12, minimum_participants: 5 }
@@ -91,5 +91,34 @@ describe('planWeeks', () => {
       ['2027-03-15', '2027-03-21', 0, 0],
       ['2027-03-22', '2027-03-28', 1, 1],
     ])
+  })
+})
+
+describe('figures and the lists they open', () => {
+  const row = (id: number, part: Partial<MarketingRow> & { state?: EnrollmentState }) => ({
+    session: { id: `s${id}`, session_number: id }, dateKey: '2027-01-10', days: 10, code: `C-${id}`, title: `Course ${id}`, venue: 'Venue', doceboId: null, pimcoreId: null,
+    sellable: true, gaps: [], missing: [], enrollment: { state: part.state ?? 'minimum_reached' }, ...part,
+  }) as unknown as MarketingRow
+  const rows = [
+    row(1, { state: 'full' }),
+    row(2, { state: 'waitlist', gaps: ['listing'] }),
+    row(3, { state: 'below_minimum', gaps: ['listing'], days: 40, dateKey: '2027-02-09' }),
+    row(4, { sellable: false, gaps: ['remove'], days: -2 }),
+  ]
+
+  it('keeps fully booked and waitlist apart', () => {
+    expect(rows.filter((item) => matchesEnrollmentView(item, { within: 14, state: 'full' })).map((item) => item.session.id)).toEqual(['s1'])
+    expect(rows.filter((item) => matchesEnrollmentView(item, { within: 14, state: 'waitlist' })).map((item) => item.session.id)).toEqual(['s2'])
+  })
+
+  it('keeps the time window on the Docebo listing figure', () => {
+    expect(rows.filter((item) => matchesWebshopView(item, { gap: 'listing', within: 14 })).map((item) => item.session.id)).toEqual(['s2'])
+    expect(rows.filter((item) => matchesWebshopView(item, { gap: 'listing' })).map((item) => item.session.id)).toEqual(['s2', 's3'])
+  })
+
+  it('leaves a session that is no longer on sale out of enrollment and inside webshop work', () => {
+    expect(rows.filter((item) => matchesEnrollmentView(item, {})).length).toBe(3)
+    expect(rows.filter((item) => matchesWebshopView(item, { gap: 'any' })).length).toBe(3)
+    expect(rows.filter((item) => matchesWebshopView(item, { gap: 'ready' })).map((item) => item.session.id)).toEqual(['s1'])
   })
 })

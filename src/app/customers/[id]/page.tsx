@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { currentManilaDate } from '@/features/delivery/calendar'
+import { currentManilaDate, manilaDateKey } from '@/features/delivery/calendar'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { ActionForm } from '@/components/ui/ActionForm'
@@ -21,7 +21,7 @@ import { canViewCustomers, canWriteSales } from '@/lib/permissions'
 export const metadata = { title: 'Customer' }
 
 const words = (value: string) => value.replaceAll('_', ' ')
-const day = (value: string | null | undefined) => value ? value.slice(0, 10) : '—'
+const day = (value: string | null | undefined) => value ? manilaDateKey(value) : '—'
 
 export default async function CustomerPage({
   params,

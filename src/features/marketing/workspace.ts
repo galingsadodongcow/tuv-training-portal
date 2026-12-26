@@ -154,6 +154,38 @@ export function matchesRow(row: MarketingRow, search: string): boolean {
   return [`ses-${String(row.session.session_number).padStart(5, '0')}`, row.code, row.title, row.venue, row.doceboId, row.pimcoreId].some((value) => value?.toLowerCase().includes(needle))
 }
 
+const WEBSHOP_GAPS: WebshopGap[] = ['listing', 'product', 'dates', 'remove']
+const MISSING_FACTS: MissingFact[] = ['url', 'seminar', 'price']
+
+export interface WebshopView { search?: string; month?: string; within?: number; gap?: string }
+
+/**
+ * The one rule for the Webshop list. Every figure that opens this list counts with the same rule
+ * and the same values, so a figure and its list always agree.
+ */
+export function matchesWebshopView(row: MarketingRow, view: WebshopView): boolean {
+  if (!matchesRow(row, view.search ?? '')) return false
+  if (view.month && !row.dateKey.startsWith(view.month)) return false
+  if (view.within && !(row.sellable && row.days <= view.within)) return false
+  const gap = view.gap ?? ''
+  if (!gap) return true
+  if (gap === 'any') return row.gaps.length > 0
+  if (gap === 'ready') return row.sellable && row.gaps.length === 0
+  if (WEBSHOP_GAPS.includes(gap as WebshopGap)) return row.gaps.includes(gap as WebshopGap)
+  if (MISSING_FACTS.includes(gap as MissingFact)) return row.missing.includes(gap as MissingFact)
+  return true
+}
+
+export interface EnrollmentView { search?: string; within?: number; state?: EnrollmentState | '' }
+
+/** The one rule for the Enrollment list. Sessions on sale only. Fully booked and waitlist are separate states. */
+export function matchesEnrollmentView(row: MarketingRow, view: EnrollmentView): boolean {
+  if (!row.sellable) return false
+  if (!matchesRow(row, view.search ?? '')) return false
+  if (view.within && row.days > view.within) return false
+  return !view.state || row.enrollment.state === view.state
+}
+
 export const REQUEST_VIEWS = ['open', 'new', 'in_progress', 'overdue', 'done', 'declined', 'cancelled', 'all'] as const
 export type RequestView = (typeof REQUEST_VIEWS)[number]
 

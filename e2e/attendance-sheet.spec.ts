@@ -99,7 +99,14 @@ test('the participants list sorts, searches as you type and keeps its state in t
   await page.getByRole('columnheader', { name: 'Participant' }).getByRole('link').click()
   await expect(page).toHaveURL(/sort=name&dir=desc/)
   await expect(page.getByRole('columnheader', { name: 'Participant' })).toHaveAttribute('aria-sort', 'descending')
-  await expect(names.first()).toHaveText(ascending[ascending.length - 1])
+  // The list holds more than one page once other tests add people, so the check reads the order on the page itself.
+  const order = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' })
+  await expect(async () => {
+    const descending = await names.allInnerTexts()
+    expect(descending).toEqual([...descending].sort((a, b) => order(b, a)))
+    expect(order(descending[0], ascending[ascending.length - 1])).toBeGreaterThanOrEqual(0)
+  }).toPass()
+  expect([...ascending].sort(order)).toEqual(ascending)
 
   // Typing filters the list without a button, and the field keeps the focus.
   const search = page.getByRole('searchbox', { name: 'Search' })
