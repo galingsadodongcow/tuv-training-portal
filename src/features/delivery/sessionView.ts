@@ -1,0 +1,117 @@
+import { sessionDateKey } from './calendar'
+import { displaySessionNumber, sessionSeatSummary } from './rules'
+import type { DeliveryCourse, DeliveryScheduleBlock, DeliverySession, DeliveryWorkspace } from './types'
+
+/** Everything the calendar, list and side panel show about one session, worked out once. */
+export interface SessionView {
+  session: DeliverySession
+  course: DeliveryCourse | undefined
+  number: string
+  title: string
+  mode: string
+  offering: string
+  goLabel: string
+  seats: { occupied: number; waitlisted: number; available: number }
+  trainerName: string | null
+  venueName: string
+  roomName: string | null
+  customerName: string | null
+  blocks: Pick<DeliveryScheduleBlock, 'starts_at' | 'ends_at' | 'trainer_id' | 'venue_id' | 'room_id'>[]
+  /** Calendar days in Manila time, sorted, each once. */
+  days: string[]
+  issues: string[]
+}
+
+const MODE_LABEL: Record<string, string> = { classroom: 'Classroom', virtual: 'Online', onsite: 'Onsite', e_learning: 'E-learning' }
+const OFFERING_LABEL: Record<string, string> = { public: 'Public', private: 'Private', internal: 'Internal' }
+const GO_LABEL: Record<string, string> = { go: 'Go', no_go: 'No-Go', pending: 'Go/No-Go pending' }
+
+export function modeLabel(value: string): string {
+  return MODE_LABEL[value] ?? value
+}
+
+export function offeringLabel(value: string): string {
+  return OFFERING_LABEL[value] ?? value
+}
+
+function isOpenForPlanning(session: DeliverySession): boolean {
+  return session.status === 'scheduled' || session.status === 'open'
+}
+
+export function buildSessionViews(workspace: DeliveryWorkspace, sessions: DeliverySession[]): SessionView[] {
+  const courseById = new Map(workspace.courses.map((item) => [item.id, item]))
+  const trainerName = new Map(workspace.trainers.map((item) => [item.id, item.name]))
+  const venueName = new Map(workspace.venues.map((item) => [item.id, item.name]))
+  const roomName = new Map(workspace.rooms.map((item) => [item.id, item.name]))
+  const customerName = new Map(workspace.customers.map((item) => [item.id, item.name]))
+  const orderCustomer = new Map(workspace.orders.map((item) => [item.id, item.customer_id]))
+  const blocksBySession = Map.groupBy(workspace.scheduleBlocks, (item) => item.session_id)
+  const participantsBySession = Map.groupBy(workspace.participants, (item) => item.session_id)
+  const reservationsBySession = Map.groupBy(workspace.reservations, (item) => item.session_id)
+
+  return sessions.map((session) => {
+    const course = courseById.get(session.course_id)
+    const ownBlocks = blocksBySession.get(session.id)
+    const blocks = ownBlocks?.length ? ownBlocks : [{ starts_at: session.starts_at, ends_at: session.ends_at, trainer_id: session.trainer_id, venue_id: session.venue_id, room_id: session.room_id }]
+    const seats = sessionSeatSummary(session, participantsBySession.get(session.id) ?? [], reservationsBySession.get(session.id) ?? [])
+    const issues: string[] = []
+    if (isOpenForPlanning(session)) {
+      if (!session.trainer_id) issues.push('No trainer assigned')
+      if (seats.occupied < session.minimum_participants) issues.push(`Below minimum: ${seats.occupied} of ${session.minimum_participants}`)
+      if (session.go_status === 'pending') issues.push('Go/No-Go not decided')
+      if (session.offering_type === 'public' && session.publication_status === 'draft') issues.push('Not published')
+    }
+    if (seats.waitlisted) issues.push(`${seats.waitlisted} on the waitlist`)
+    return {
+      session,
+      course,
+      number: displaySessionNumber(session.session_number),
+      title: course?.title ?? 'Course unavailable',
+      mode: modeLabel(session.learning_type),
+      offering: offeringLabel(session.offering_type),
+      goLabel: GO_LABEL[session.go_status] ?? session.go_status,
+      seats,
+      trainerName: session.trainer_id ? trainerName.get(session.trainer_id) ?? null : null,
+      venueName: venueName.get(session.venue_id) ?? 'Venue unavailable',
+      roomName: session.room_id ? roomName.get(session.room_id) ?? null : null,
+      customerName: session.order_id ? customerName.get(orderCustomer.get(session.order_id) ?? '') ?? null : null,
+      blocks,
+      days: Array.from(new Set(blocks.map(sessionDateKey))).sort(),
+      issues,
+    }
+  })
+}
+
+/** True when every word of the search appears in the course, session number, customer, trainer or venue. */
+export function matchesSearch(view: SessionView, query: string): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return true
+  const haystack = [view.title, view.course?.code, view.number, view.customerName, view.trainerName, view.venueName].filter(Boolean).join(' ').toLowerCase()
+  return words.every((word) => haystack.includes(word))
+}
+
+export interface TrainerClash {
+  trainerId: string
+  day: string
+  sessionNumber: string
+}
+
+/**
+ * Other sessions that already hold a trainer at the times of this session.
+ * It reads the same schedule blocks the database checks, so it can warn before a save.
+ * The database stays the final check.
+ */
+export function trainerClashes(target: SessionView, all: SessionView[]): Map<string, TrainerClash> {
+  const clashes = new Map<string, TrainerClash>()
+  for (const other of all) {
+    if (other.session.id === target.session.id || other.session.status === 'cancelled') continue
+    for (const block of other.blocks) {
+      if (!block.trainer_id || clashes.has(block.trainer_id)) continue
+      const start = new Date(block.starts_at).getTime()
+      const end = new Date(block.ends_at).getTime()
+      const overlap = target.blocks.some((own) => new Date(own.starts_at).getTime() < end && start < new Date(own.ends_at).getTime())
+      if (overlap) clashes.set(block.trainer_id, { trainerId: block.trainer_id, day: sessionDateKey(block), sessionNumber: other.number })
+    }
+  }
+  return clashes
+}
