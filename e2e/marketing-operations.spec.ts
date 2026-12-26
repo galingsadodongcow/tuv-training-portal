@@ -213,7 +213,7 @@ test('a listing is verified only with evidence, and a discrepancy stays open unt
   await expect(row()).toContainText('Pending publication')
 })
 
-test('an export file is read, reviewed, recorded and rolled back, and the reconciliation groups the gaps', async ({ browser }) => {
+test('an export file is read, reviewed, recorded and rolled back, and the reconciliation groups the gaps', async ({ browser, browserName }) => {
   const marketing = await signedInPage(browser, ADMIN)
   await marketing.goto('/marketing/reconciliation')
   const classes = marketing.getByRole('navigation', { name: 'Sessions by class' })
@@ -239,9 +239,20 @@ test('an export file is read, reviewed, recorded and rolled back, and the reconc
   await expect(results.getByRole('link', { name: /^1 no portal record found/ })).toBeVisible()
   await expect(results.getByRole('link', { name: /^1 repeated in the file/ })).toBeVisible()
   await expect(results.getByRole('link', { name: /^1 row not usable/ })).toBeVisible()
-  const download = marketing.waitForEvent('download')
-  await marketing.getByRole('link', { name: 'Download 3 rows not recorded' }).click()
-  expect((await download).suggestedFilename()).toMatch(/^IMP-\d{5}-not-recorded\.csv$/)
+  // The file itself: its name, and the three rows that were left out.
+  const reportLink = marketing.getByRole('link', { name: 'Download 3 rows not recorded' })
+  const report = await marketing.request.get((await reportLink.getAttribute('href'))!)
+  expect(report.status()).toBe(200)
+  expect(report.headers()['content-disposition']).toMatch(/^attachment; filename="IMP-\d{5}-not-recorded\.csv"$/)
+  const reportText = await report.text()
+  expect(reportText).toContain('ZZ-NOT-A-COURSE')
+  expect(reportText.trim().split('\r\n')).toHaveLength(4)
+  // WebKit under Playwright on Linux receives the file (200, attachment) and raises no download event, so the click is checked on the other engines.
+  if (browserName !== 'webkit') {
+    const download = marketing.waitForEvent('download')
+    await reportLink.click()
+    expect((await download).suggestedFilename()).toMatch(/^IMP-\d{5}-not-recorded\.csv$/)
+  }
 
   await marketing.getByRole('button', { name: 'Record 1 matched row' }).click()
   await saved(marketing, '1 record recorded from the file.')
