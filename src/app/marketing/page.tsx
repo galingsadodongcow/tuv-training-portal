@@ -40,13 +40,13 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
 
   const requestTable = (items: MarketingRequest[]) => <div className="table-wrap"><table><thead><tr><th>Request</th><th>What</th><th>From</th><th>Needed by</th><th>Status</th></tr></thead><tbody>{items.map((request) => <tr key={request.id}>
     <td className="code">{displayRequestNumber(request.request_number)}</td>
-    <td><span className="cell-title">{request.title}</span><span className="cell-subtitle">{MARKETING_KINDS[request.kind]}{request.details ? ` · ${request.details}` : ''}</span>{request.response_note ? <span className="cell-subtitle"><strong>Marketing:</strong> {request.response_note}</span> : null}</td>
+    <td><span className="cell-title">{request.title}</span><span className="cell-subtitle">{MARKETING_KINDS[request.kind]}{request.details ? ` · ${request.details}` : ''}</span>{request.session_id ? <span className="cell-subtitle"><Link className="table-link" href={`/training/sessions/${request.session_id}`}>Open the session</Link></span> : null}{request.response_note ? <span className="cell-subtitle"><strong>Marketing:</strong> {request.response_note}</span> : null}</td>
     <td>{names.get(request.requested_by) ?? '—'}</td>
     <td>{request.needed_by}{isOpenRequest(request) && request.needed_by < today ? <span className="cell-subtitle"><strong>Overdue</strong></span> : null}</td>
     <td><span className={`workflow-status status-${request.status}`}>{MARKETING_STATUS_LABELS[request.status]}</span>
       {mayManage && request.status === 'new' ? step(request, 'in_progress', 'Start') : null}
       {mayManage && isOpenRequest(request) ? <details><summary>Finish or decline</summary>{step(request, 'done', 'Mark as done', 'optional')}{step(request, 'declined', 'Decline', 'required')}</details> : null}
-      {request.status === 'new' && request.requested_by === profile.id ? step(request, 'cancelled', 'Cancel request') : null}
+      {request.status === 'new' && request.requested_by === profile.id && !request.session_id ? step(request, 'cancelled', 'Cancel request') : null}
     </td>
   </tr>)}</tbody></table></div>
 
@@ -80,7 +80,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
         <td><form action={saveProductAction} className="row-actions"><input type="hidden" name="course_id" value={course.id} /><input name="pimcore_id" maxLength={80} placeholder="PIMCore ID" aria-label={`PIMCore ID for ${course.code}`} defaultValue={product?.pimcore_id ?? ''} /><Button className="button-small" type="submit" name="is_live" value="true">{product?.is_live ? 'Save ID' : 'Mark live'}</Button>{product?.is_live ? <Button className="button-quiet button-small" type="submit" name="is_live" value="false">Mark not live</Button> : null}</form></td>
       </tr> })}</tbody></table></div></section> : null}
 
-      <section className="workspace-section" aria-labelledby="requests-title"><div className="section-heading"><div><h2 id="requests-title">Open requests</h2><p>{mayManage || !mayRequest ? 'Requests from Sales and Operations, earliest date first.' : 'Requests you sent to Marketing.'}</p></div></div>{open.length ? requestTable(open) : <EmptyState>No open requests.</EmptyState>}</section>
+      <section className="workspace-section" aria-labelledby="requests-title"><div className="section-heading"><div><h2 id="requests-title">Open requests</h2><p>{mayManage || !mayRequest ? 'Requests from Sales and Operations, and session changes to copy to Docebo or PIMCore.' : 'Requests you sent to Marketing.'}</p></div></div>{open.length ? requestTable(open) : <EmptyState>No open requests.</EmptyState>}</section>
 
       {mayRequest ? <section className="workspace-section" aria-labelledby="new-request"><div className="section-heading"><div><h2 id="new-request">Ask Marketing for support</h2><p>Describe the result you need and the date.</p></div></div>
         <form action={createRequestAction} className="workflow-form"><div className="field-grid field-grid-three">
