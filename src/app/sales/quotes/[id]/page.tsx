@@ -1,3 +1,4 @@
+import { BackToCustomer } from '@/features/customers/CustomerReturn'
 import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
@@ -60,6 +61,7 @@ export default async function QuotationPage({
   return (
     <AppShell profile={profile} active={canEdit ? 'sales' : 'overview'}>
       <div className="breadcrumb">{canEdit ? <Link href="/sales?tab=quotations">Quotations</Link> : <Link href="/overview">Management reports</Link>}<span>/</span><span>{displayNumber('Q', quotation.quotation_number)}</span></div>
+      <BackToCustomer customerId={quotation.customer_id} />
       <div className="page-heading"><div><p className="eyebrow">Quotation</p><h1>{displayNumber('Q', quotation.quotation_number)} · {customer?.name}</h1><p>Owned by {owner?.full_name ?? 'Sales'}{contact ? ` · Contact: ${contact.full_name}` : ''}</p></div><div className="status-cluster"><span className={`workflow-status status-${quotation.approval_status}`}>{quotation.approval_status.replace('_', ' ')}</span><span className={`workflow-status status-${quotation.status}`}>{quotation.status}</span></div></div>
       <Notice message={notice.message} error={notice.error} />
       <NextStepBar step={quotationNextStep(quotation, { lineCount: lines.length, hasOrder: Boolean(order) })} />

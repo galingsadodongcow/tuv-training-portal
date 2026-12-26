@@ -675,3 +675,11 @@ th[aria-sort] .sort-mark { color: var(--navy); }
   .cell-clip { display: block; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .stack-table .row-actions { flex-wrap: nowrap; }
 }
+
+/* Wave 4: customers */
+.back-link { margin: -8px 0 14px; font-size: var(--text-sm); }
+.back-link a { color: var(--blue); font-weight: 700; }
+.summary-item-urgent { border-color: var(--danger); color: var(--danger); }
+.cell-warning { color: var(--danger); font-weight: 700; }
+.check-field { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-weight: 700; }
+.check-field input { width: 18px; height: 18px; }

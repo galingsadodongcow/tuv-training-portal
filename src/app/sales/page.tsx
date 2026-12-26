@@ -21,7 +21,7 @@ const TABS = [
   { key: 'orders', label: 'Orders', note: 'The order status shows who holds the order.' },
 ] as const
 
-type Search = { message?: string; error?: string; tab?: string; new?: string; q?: string; owner?: string; status?: string; sort?: string; dir?: string; page?: string }
+type Search = { message?: string; error?: string; tab?: string; new?: string; customer?: string; q?: string; owner?: string; status?: string; sort?: string; dir?: string; page?: string }
 
 export default async function SalesPage({ searchParams }: { searchParams: Promise<Search> }) {
   const profile = await getCurrentProfile()
@@ -29,7 +29,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   if (!canViewSales(profile.role)) redirect('/')
 
   const [workspace, imports, params] = await Promise.all([getCommercialWorkspace(), getMailboxImportKinds(), searchParams])
-  const { message, error, tab: askedTab, new: askedNew, ...query } = params
+  const { message, error, tab: askedTab, new: askedNew, customer: askedCustomer, ...query } = params
+  // "New inquiry" on a customer page opens the form with that customer chosen.
+  const forCustomer = workspace.customers.find((item) => item.id === askedCustomer && item.status === 'active')
   const tab = TABS.find((item) => item.key === askedTab) ?? TABS[0]
   const mayWrite = canWriteSales(profile)
   const showNew = mayWrite && askedNew === '1'
@@ -57,8 +59,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
           <ActionForm name="sales-1" action={createInquiryAction} className="workflow-form">
             <div className="field-grid field-grid-three">
               <label className="field"><span>Channel</span><select name="channel" required defaultValue=""><option value="" disabled>Choose channel</option>{Object.entries(LEAD_CHANNELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-              <label className="field"><span>Customer</span><select name="customer_id" required defaultValue=""><option value="" disabled>Choose customer</option>{workspace.customers.filter((item) => item.status === 'active').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-              <label className="field"><span>Contact <small>optional</small></span><select name="contact_id" defaultValue=""><option value="">Not selected</option>{workspace.contacts.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{customerName.get(item.customer_id)} · {item.full_name}</option>)}</select></label>
+              <label className="field"><span>Customer</span><select name="customer_id" required defaultValue={forCustomer?.id ?? ''}><option value="" disabled>Choose customer</option>{workspace.customers.filter((item) => item.status === 'active').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label className="field"><span>Contact <small>optional</small></span><select name="contact_id" defaultValue=""><option value="">Not selected</option>{workspace.contacts.filter((item) => item.is_active && (!forCustomer || item.customer_id === forCustomer.id)).map((item) => <option key={item.id} value={item.id}>{customerName.get(item.customer_id)} · {item.full_name}</option>)}</select></label>
               <label className="field"><span>Primary course <small>optional</small></span><select name="course_id" defaultValue=""><option value="">To be confirmed</option>{workspace.courses.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.title}</option>)}</select></label>
               <label className="field field-wide"><span>Training requirement</span><textarea name="requirement_summary" rows={3} minLength={5} maxLength={1000} required /></label>
               <label className="field"><span>Participant estimate</span><input name="participant_estimate" type="number" min="1" step="1" /></label>

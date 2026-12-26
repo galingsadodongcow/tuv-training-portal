@@ -1,3 +1,4 @@
+import { BackToCustomer } from '@/features/customers/CustomerReturn'
 import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
@@ -39,6 +40,7 @@ export default async function LeadPage({ params, searchParams }: {
 
   return <AppShell profile={profile} active="leads">
     <div className="breadcrumb"><Link href="/leads">Leads</Link><span>/</span><span>{displayNumber('INQ', inquiry.inquiry_number)}</span></div>
+    <BackToCustomer customerId={inquiry.customer_id} />
     <div className="page-heading"><div><p className="eyebrow">{isOrder ? 'Webshop order' : record ? 'Online enquiry' : 'Lead'}</p><h1>{displayNumber('INQ', inquiry.inquiry_number)} · {customer?.name}</h1><p>{inquiry.channel ? LEAD_CHANNELS[inquiry.channel] : 'Channel not recorded'}</p></div><span className={`workflow-status status-${inquiry.status}`}>{inquiry.status}</span></div>
     <Notice message={notice.message} error={notice.error} />
     <NextStepBar step={leadNextStep(inquiry, { isOrder, hasQuotation: Boolean(quotation) })} />

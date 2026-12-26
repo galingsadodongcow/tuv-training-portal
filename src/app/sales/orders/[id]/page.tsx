@@ -1,3 +1,4 @@
+import { BackToCustomer } from '@/features/customers/CustomerReturn'
 import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
@@ -47,6 +48,7 @@ export default async function OrderPage({
   return (
     <AppShell profile={profile} active={activeArea}>
       <div className="breadcrumb"><Link href={profile.role === 'operations' ? '/my-work' : '/sales?tab=orders'}>{profile.role === 'operations' ? 'My Work' : 'Orders'}</Link><span>/</span><span>{displayNumber('ORD', order.order_number)}</span></div>
+      <BackToCustomer customerId={order.customer_id} />
       <div className="page-heading"><div><p className="eyebrow">Order</p><h1>{displayNumber('ORD', order.order_number)} · {customer?.name}</h1><p>Sales owner: {salesOwner?.full_name ?? '—'} · Operations owner: {operationsOwner?.full_name ?? 'Not accepted'}</p></div><span className={`workflow-status status-${order.status}`}>{order.status.replaceAll('_', ' ')}</span></div>
       <Notice message={notice.message} error={notice.error} />
       <NextStepBar step={orderNextStep(order)} />
