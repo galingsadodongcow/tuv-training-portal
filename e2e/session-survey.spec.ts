@@ -28,6 +28,8 @@ test('a participant answers without an account and only operations and managers 
   const href = await operations.getByRole('link', { name: 'SES-00001' }).first().getAttribute('href')
   const sessionId = href?.split('/').pop()
   await operations.goto(`/training/sessions/${sessionId}`)
+  // Pages stream in behind a loading screen, so wait for the controls before reading them.
+  await expect(operations.getByRole('heading', { name: 'Session controls' })).toBeVisible()
   const start = operations.getByRole('button', { name: 'Start session' })
   if (await start.count()) {
     await start.click()
@@ -36,6 +38,7 @@ test('a participant answers without an account and only operations and managers 
 
   const path = `/evaluations/${sessionId}`
   await operations.goto(path)
+  await expect(operations.getByRole('heading', { level: 1 })).toBeVisible()
   const closeSurvey = operations.getByRole('button', { name: 'Close survey' })
   if (!await closeSurvey.count()) {
     await operations.locator('input[name="closes_on"]').fill(inTwoWeeks())
