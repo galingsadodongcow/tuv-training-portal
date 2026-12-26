@@ -4,6 +4,9 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canApproveDiscount, canAssignLeads, canTakeLeads, canWriteSales } from '@/lib/permissions'
+import { customerReturnPath } from '@/features/customers/customer360'
+import { findLookalikes, domainKey } from '@/features/customers/customerList'
+import { fetchAll } from '@/lib/supabase/fetchAll'
 import { createClient } from '@/lib/supabase/server'
 import { isLeadChannel, isSapCustomerNumber } from './rules'
 
@@ -43,37 +46,54 @@ function databaseMessage(code?: string, message?: string): string {
 }
 
 export async function createCustomerAction(formData: FormData) {
-  const profile = await requireCommercialWriter('/customers')
+  // Problems return to the open form, with the typed name as the search.
   const name = value(formData, 'name')
-  if (name.length < 2 || name.length > 160) finish('/customers', 'error', 'Enter a customer name between 2 and 160 characters.')
+  const back = `/customers?new=1${name ? `&q=${encodeURIComponent(name)}` : ''}`
+  const profile = await requireCommercialWriter(back)
+  if (name.length < 2 || name.length > 160) finish(back, 'error', 'Enter a customer name between 2 and 160 characters.')
 
   const sapNumber = optional(formData, 'sap_customer_number')
-  if (sapNumber && !isSapCustomerNumber(sapNumber)) finish('/customers', 'error', 'Enter an SAP customer number of 5 to 10 digits.')
+  if (sapNumber && !isSapCustomerNumber(sapNumber)) finish(back, 'error', 'Enter an SAP customer number of 5 to 10 digits.')
+  const emailDomain = domainKey(optional(formData, 'email_domain')) || null
 
   const supabase = await createClient()
+  const existing = await fetchAll((from, to) => supabase.from('customers').select('id, name, email_domain, sap_customer_number').order('id').range(from, to))
+  if (existing.error) finish(back, 'error', 'The customer directory could not be checked. Try again.')
+  const lookalikes = findLookalikes({ name, email_domain: emailDomain, sap_customer_number: sapNumber }, existing.data)
+  const sameSap = lookalikes.find((item) => item.reason === 'sap')
+  if (sameSap) finish(back, 'error', `${sameSap.name} already uses this SAP customer number.`)
+  const sameDomain = lookalikes.find((item) => item.reason === 'domain')
+  if (sameDomain) finish(back, 'error', `${sameDomain.name} already uses this email domain.`)
+  // A similar name is a warning: the person confirms that this is another company.
+  if (lookalikes.length && value(formData, 'confirm_different') !== 'yes') {
+    finish(`${back}&check=1`, 'error', `${lookalikes.length === 1 ? 'One company looks' : `${lookalikes.length} companies look`} like this one. Open the existing record, or confirm that this is a different company and save again.`)
+  }
+
   const { data, error } = await supabase.from('customers').insert({
     name,
     sap_customer_number: sapNumber,
-    email_domain: optional(formData, 'email_domain')?.toLowerCase(),
+    email_domain: emailDomain,
     industry: optional(formData, 'industry'),
     address: optional(formData, 'address'),
     created_by: profile.id,
   }).select('id').single()
-  if (error || !data) finish('/customers', 'error', databaseMessage(error?.code))
+  if (error || !data) finish(back, 'error', databaseMessage(error?.code))
   revalidatePath('/customers')
   finish(`/customers/${data.id}`, 'message', 'Customer created. Add the primary contact next.')
 }
 
 export async function updateSapNumberAction(formData: FormData) {
   const customerId = value(formData, 'customer_id')
-  const returnPath = `/customers/${customerId}`
+  const returnPath = customerReturnPath(customerId, value(formData, 'tab'))
+  // A refused save returns with the form still open.
+  const formPath = `${returnPath}${returnPath.includes('?') ? '&' : '?'}edit=sap`
   await requireCommercialWriter(returnPath)
   const sapNumber = value(formData, 'sap_customer_number')
-  if (!isSapCustomerNumber(sapNumber)) finish(returnPath, 'error', 'Enter an SAP customer number of 5 to 10 digits.')
+  if (!isSapCustomerNumber(sapNumber)) finish(formPath, 'error', 'Enter an SAP customer number of 5 to 10 digits.')
 
   const supabase = await createClient()
   const { data, error } = await supabase.from('customers').update({ sap_customer_number: sapNumber }).eq('id', customerId).select('id')
-  if (error?.code === '23505') finish(returnPath, 'error', 'Another customer already uses this SAP customer number.')
+  if (error?.code === '23505') finish(formPath, 'error', 'Another customer already uses this SAP customer number.')
   if (error || !data?.length) finish(returnPath, 'error', databaseMessage(error?.code))
   revalidatePath('/customers')
   revalidatePath(returnPath)
@@ -82,13 +102,14 @@ export async function updateSapNumberAction(formData: FormData) {
 
 export async function createContactAction(formData: FormData) {
   const customerId = value(formData, 'customer_id')
-  const returnPath = `/customers/${customerId}`
+  const returnPath = customerReturnPath(customerId, 'contacts')
+  const formPath = `${returnPath}&add=contact`
   const profile = await requireCommercialWriter(returnPath)
   const fullName = value(formData, 'full_name')
   const email = optional(formData, 'email')?.toLowerCase() ?? null
   const phone = optional(formData, 'phone')
   if (!customerId || fullName.length < 2 || (!email && !phone)) {
-    finish(returnPath, 'error', 'A contact name and either email or phone are required.')
+    finish(formPath, 'error', 'A contact name and either email or phone are required.')
   }
 
   const supabase = await createClient()
@@ -100,8 +121,8 @@ export async function createContactAction(formData: FormData) {
     phone,
     created_by: profile.id,
   })
-  if (error) finish(returnPath, 'error', databaseMessage(error.code))
-  revalidatePath(returnPath)
+  if (error) finish(formPath, 'error', databaseMessage(error.code))
+  revalidatePath(`/customers/${customerId}`)
   finish(returnPath, 'message', 'Contact added.')
 }
 

@@ -56,6 +56,8 @@ test('an SAP customer number must be 5 to 10 digits and appears on the customer'
   await signIn(page, 'romely.test@tuv-portal.local')
   await page.goto('/customers')
   await page.getByRole('link', { name: 'Harbor Foods — Sample' }).click()
+  // The form opens on request, in place.
+  await page.getByRole('region', { name: 'SAP customer number' }).getByRole('link', { name: /SAP number$/ }).click()
   const field = page.locator('input[name="sap_customer_number"]')
   await field.fill('12')
   await page.getByRole('button', { name: 'Save SAP number' }).click()

@@ -1,3 +1,4 @@
+import { fetchAll } from '@/lib/supabase/fetchAll'
 import { createClient } from '@/lib/supabase/server'
 import type { MailboxImport } from './types'
 
@@ -17,7 +18,7 @@ export async function getMailboxImport(inquiryId: string): Promise<MailboxImport
 /** Inquiry id to import kind, for the lead lists. */
 export async function getMailboxImportKinds(): Promise<Map<string, 'order' | 'enquiry'>> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('mailbox_imports').select('inquiry_id, kind')
+  const { data, error } = await fetchAll((from, to) => supabase.from('mailbox_imports').select('id, inquiry_id, kind').order('id').range(from, to))
   if (error) throw new Error('The imported emails could not be loaded.')
   return new Map(data.map((row) => [row.inquiry_id, row.kind]))
 }

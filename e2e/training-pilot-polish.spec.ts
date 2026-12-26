@@ -29,10 +29,12 @@ async function choose(page: Page, form: string, name: string, label: string) {
 }
 
 async function addTrainer(page: Page, name: string) {
-  await page.goto('/administration')
+  await page.goto('/administration?tab=trainers&add=trainer')
   await page.locator('form', { hasText: 'Create trainer' }).locator('input[name="name"]').fill(name)
   await page.getByRole('button', { name: 'Create trainer' }).click()
   await expect(page.getByRole('row').filter({ hasText: name })).toBeVisible()
+  // The qualification form opens from the trainer's row, with the trainer chosen.
+  await page.getByRole('link', { name: `Add qualification for ${name}` }).click()
   await choose(page, 'Add qualification', 'trainer_id', name)
   await choose(page, 'Add qualification', 'course_id', 'ISO-9001-IA')
   await page.getByRole('button', { name: 'Add qualification' }).click()

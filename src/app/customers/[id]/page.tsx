@@ -1,52 +1,160 @@
-import { Notice } from '@/components/ui/Notice'
-import { ActionForm } from '@/components/ui/ActionForm'
-import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
-import { notFound, redirect } from 'next/navigation'
+import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
+import { ActionForm } from '@/components/ui/ActionForm'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { Pager } from '@/components/ui/ListParts'
+import { Notice } from '@/components/ui/Notice'
+import { SubmitButton } from '@/components/ui/SubmitButton'
+import { RememberCustomer } from '@/features/customers/CustomerReturn'
+import { CUSTOMER_TABS, customerAttention, customerReturnPath, customerTab } from '@/features/customers/customer360'
+import { STAGE_LABELS, customerStage } from '@/features/customers/customerList'
 import { createContactAction, updateSapNumberAction } from '@/features/sales/actions'
 import { getCommercialWorkspace } from '@/features/sales/queries'
-import { displayNumber, LEAD_CHANNELS } from '@/features/sales/rules'
+import { RecordUnavailable } from '@/features/sales/RecordParts'
+import { displayNumber, isOverdueInquiry, LEAD_CHANNELS } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
+import { pageRows } from '@/lib/listState'
 import { canViewCustomers, canWriteSales } from '@/lib/permissions'
 
 export const metadata = { title: 'Customer' }
+
+const words = (value: string) => value.replaceAll('_', ' ')
+const day = (value: string | null | undefined) => value ? value.slice(0, 10) : '—'
 
 export default async function CustomerPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ message?: string; error?: string }>
+  searchParams: Promise<{ tab?: string; edit?: string; add?: string; page?: string; message?: string; error?: string }>
 }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
   if (!canViewCustomers(profile.role)) redirect('/')
-  const [{ id }, notice, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace()])
+  const [{ id }, query, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace()])
   const customer = workspace.customers.find((item) => item.id === id)
-  if (!customer) notFound()
+  if (!customer) return <AppShell profile={profile} active="customers"><RecordUnavailable what="customer" backHref="/customers" backLabel="Open the customer directory" /></AppShell>
+
+  const mayWrite = canWriteSales(profile)
+  const tab = customerTab(query.tab)
+  const here = customerReturnPath(id, tab)
+  const tabHref = (key: string) => customerReturnPath(id, key)
+  const withParam = (path: string, param: string) => `${path}${path.includes('?') ? '&' : '?'}${param}`
   const contacts = workspace.contacts.filter((item) => item.customer_id === id)
   const inquiries = workspace.inquiries.filter((item) => item.customer_id === id)
   const quotations = workspace.quotations.filter((item) => item.customer_id === id)
   const orders = workspace.orders.filter((item) => item.customer_id === id)
   const profileName = new Map(workspace.profiles.map((item) => [item.id, item.full_name]))
+  const contactName = new Map(contacts.map((item) => [item.id, item.full_name]))
+  const courseName = new Map(workspace.courses.map((item) => [item.id, `${item.code} · ${item.title}`]))
+  const now = new Date().toISOString()
+  const today = now.slice(0, 10)
+
+  // Training history: the sessions the customer's order lines sit in. Seats, no participant names.
+  const orderOf = new Map(orders.map((item) => [item.id, item]))
+  const sessionOf = new Map(workspace.sessions.map((item) => [item.id, item]))
+  const reservedSession = new Map(workspace.reservations.filter((item) => item.status !== 'released').map((item) => [item.order_line_id, item.session_id]))
+  const trainings = workspace.orderLines.filter((line) => orderOf.has(line.order_id)).flatMap((line) => {
+    const sessionId = line.session_id ?? reservedSession.get(line.id)
+    if (!sessionId) return []
+    return [{ line, order: orderOf.get(line.order_id)!, session: sessionOf.get(sessionId) }]
+  }).sort((a, b) => (b.session?.starts_at ?? '').localeCompare(a.session?.starts_at ?? ''))
+  const upcoming = trainings.filter((item) => item.session && item.session.starts_at > now && !['cancelled', 'completed'].includes(item.session.status)).length
+
+  const stage = customerStage(customer, orders.length)
+  const attention = customerAttention({ sapNumber: customer.sap_customer_number, activeContacts: contacts.filter((item) => item.is_active).length, inquiries, quotations, orders, upcomingSessions: upcoming, today })
+  const counts: Record<string, number | null> = { overview: null, contacts: contacts.length, leads: inquiries.length, quotations: quotations.length, orders: orders.length, training: trainings.length, activity: null }
+  const activity = [
+    ...inquiries.map((item) => ({ at: item.created_at, code: displayNumber('INQ', item.inquiry_number), href: `/leads/${item.id}`, title: `Lead recorded · ${item.status}`, detail: item.requirement_summary })),
+    ...quotations.map((item) => ({ at: item.created_at, code: displayNumber('Q', item.quotation_number), href: `/sales/quotes/${item.id}`, title: `Quotation created · ${item.status}`, detail: `${Number(item.discount_percent)}% discount · approval ${words(item.approval_status)}` })),
+    ...orders.map((item) => ({ at: item.created_at, code: displayNumber('ORD', item.order_number), href: `/sales/orders/${item.id}`, title: `Order created · ${words(item.status)}`, detail: `Requested start ${item.requested_start_date ?? 'not set'}` })),
+  ].sort((a, b) => b.at.localeCompare(a.at))
+  const pageNumber = Number(query.page) > 0 ? Number(query.page) : 1
+  const pagerQuery = { tab: tab === 'overview' ? undefined : tab, page: query.page }
+  const editingSap = mayWrite && query.edit === 'sap'
+  const addingContact = mayWrite && query.add === 'contact'
+  const tabTitle = CUSTOMER_TABS.find((item) => item.key === tab)!.label
+  const stageClass = stage === 'archived' ? 'archived' : stage === 'customer' ? 'active' : 'new'
 
   return (
     <AppShell profile={profile} active="customers">
+      <RememberCustomer id={id} name={customer.name} href={here} />
       <div className="breadcrumb"><Link href="/customers">Customers</Link><span>/</span><span>{customer.name}</span></div>
-      <div className="page-heading"><div><p className="eyebrow">Customer 360</p><h1>{customer.name}</h1><p>{customer.industry ?? 'Industry not recorded'} · {customer.email_domain ?? 'No domain'} · {customer.address ?? 'No address'}</p></div><span className={`workflow-status status-${customer.status}`}>{customer.status}</span></div>
-      <Notice message={notice.message} error={notice.error} />
+      <div className="page-heading">
+        <div><p className="eyebrow">Customer</p><h1>{customer.name}</h1>
+          <p>SAP number: {customer.sap_customer_number ? <span className="code">{customer.sap_customer_number}</span> : 'not recorded'} · {customer.industry ?? 'Industry not recorded'} · <span className={`workflow-status status-${stageClass}`}>{STAGE_LABELS[stage]}</span></p></div>
+        {mayWrite && stage !== 'archived' ? <div className="heading-actions">{!customer.sap_customer_number && orders.length ? <Link className="button" href={`/customers/${id}?edit=sap#sap-title`}>Add SAP number</Link> : <Link className="button" href={`/sales?new=1&customer=${id}`}>New inquiry</Link>}</div> : null}
+      </div>
+      <Notice message={query.message} error={query.error} />
 
-      <section className="metric-grid"><div className="metric-card"><p>Contacts</p><strong>{contacts.length}</strong><span>Company people</span></div><div className="metric-card"><p>Inquiries</p><strong>{inquiries.length}</strong><span>Visible commercial interest</span></div><div className="metric-card"><p>Quotations</p><strong>{quotations.length}</strong><span>Offer history</span></div><div className="metric-card"><p>Orders</p><strong>{orders.length}</strong><span>Delivery commitments</span></div></section>
+      <nav className="summary-line" aria-label="Needs attention">
+        {attention.length === 0 ? <span className="summary-item summary-item-empty">Nothing is waiting for this customer.</span>
+          : attention.map((item) => <Link key={item.key} href={item.key === 'sap' && mayWrite ? `/customers/${id}?edit=sap#sap-title` : tabHref(item.tab)} className={`summary-item${item.urgent ? ' summary-item-urgent' : ''}`}>{item.label}</Link>)}
+      </nav>
 
-      <section className="workspace-section" aria-labelledby="sap-title"><div className="section-heading"><div><h2 id="sap-title">SAP customer number</h2><p>Sales records this number before an order goes to Operations.</p></div><strong>{customer.sap_customer_number ?? 'Not recorded'}</strong></div>
-      {canWriteSales(profile) ? <ActionForm name="customers-id-1" action={updateSapNumberAction} className="search-form"><input type="hidden" name="customer_id" value={customer.id} /><label className="field"><span>{customer.sap_customer_number ? 'Correct the number' : 'Add the number'}</span><input name="sap_customer_number" inputMode="numeric" pattern="[0-9]{5,10}" title="5 to 10 digits" defaultValue={customer.sap_customer_number ?? ''} required /></label><SubmitButton className="button-secondary">Save SAP number</SubmitButton></ActionForm> : null}</section>
+      <nav className="tabs" aria-label="Customer sections">
+        {CUSTOMER_TABS.map((item) => <Link key={item.key} href={tabHref(item.key)} className={`tab${item.key === tab ? ' tab-active' : ''}`} aria-current={item.key === tab ? 'page' : undefined}>{item.label}{counts[item.key] !== null ? <> <span className="tab-count">{counts[item.key]}</span></> : null}</Link>)}
+      </nav>
 
-      <section className="workspace-section" aria-labelledby="contacts-title"><div className="section-heading"><div><h2 id="contacts-title">Contacts</h2><p>Customer people are maintained inside the authoritative company record.</p></div></div>{contacts.length === 0 ? <EmptyState>No contacts are visible.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Phone</th><th>Status</th></tr></thead><tbody>{contacts.map((contact) => <tr key={contact.id}><td className="cell-strong">{contact.full_name}</td><td>{contact.job_title ?? '—'}</td><td>{contact.email ?? '—'}</td><td>{contact.phone ?? '—'}</td><td><span className={`workflow-status status-${contact.is_active ? 'active' : 'archived'}`}>{contact.is_active ? 'active' : 'inactive'}</span></td></tr>)}</tbody></table></div>}
-      {canWriteSales(profile) ? <ActionForm name="customers-id-2" action={createContactAction} className="workflow-form form-spaced"><input type="hidden" name="customer_id" value={customer.id} /><h3>Add contact</h3><div className="field-grid field-grid-three"><label className="field"><span>Full name</span><input name="full_name" minLength={2} maxLength={120} required /></label><label className="field"><span>Job title</span><input name="job_title" maxLength={100} /></label><label className="field"><span>Email</span><input name="email" type="email" /></label><label className="field"><span>Phone</span><input name="phone" /></label></div><SubmitButton>Add contact</SubmitButton></ActionForm> : null}</section>
+      {tab === 'overview' ? <>
+        <section className="workspace-section" aria-labelledby="sap-title">
+          <div className="section-heading"><div><h2 id="sap-title">SAP customer number</h2><p>Sales records this number before an order goes to Operations.</p></div>
+            <div className="heading-actions"><strong>{customer.sap_customer_number ?? 'Not recorded'}</strong>{mayWrite && !editingSap ? <Link className="button button-secondary button-small" href={`/customers/${id}?edit=sap#sap-title`}>{customer.sap_customer_number ? 'Edit SAP number' : 'Add SAP number'}</Link> : null}</div></div>
+          {editingSap ? <ActionForm name="customers-id-1" action={updateSapNumberAction} className="search-form"><input type="hidden" name="customer_id" value={customer.id} /><label className="field"><span>{customer.sap_customer_number ? 'Correct the number' : 'Add the number'}</span><input name="sap_customer_number" inputMode="numeric" pattern="[0-9]{5,10}" title="5 to 10 digits" defaultValue={customer.sap_customer_number ?? ''} required /></label><SubmitButton className="button-secondary">Save SAP number</SubmitButton><Link className="button button-quiet" href={`/customers/${id}`}>Cancel</Link></ActionForm> : null}
+        </section>
+        <section className="workspace-section" aria-labelledby="details-title">
+          <div className="section-heading"><div><h2 id="details-title">Company details</h2></div></div>
+          <dl className="detail-grid">
+            <div><dt>Industry</dt><dd>{customer.industry ?? 'Not recorded'}</dd></div>
+            <div><dt>Email domain</dt><dd>{customer.email_domain ?? 'Not recorded'}</dd></div>
+            <div><dt>Main contact</dt><dd>{contacts.find((item) => item.is_active) ? <Link className="table-link" href={tabHref('contacts')}>{contacts.find((item) => item.is_active)!.full_name}</Link> : 'No active contact'}</dd></div>
+            <div><dt>Status</dt><dd>{STAGE_LABELS[stage]}{stage === 'prospect' ? ' · no order yet' : stage === 'customer' ? ` · ${orders.length} ${orders.length === 1 ? 'order' : 'orders'}` : ''}</dd></div>
+            <div className="detail-wide"><dt>Address</dt><dd>{customer.address ?? 'Not recorded'}</dd></div>
+          </dl>
+        </section>
+        <section className="workspace-section" aria-labelledby="recent-title">
+          <div className="section-heading"><div><h2 id="recent-title">Latest activity</h2></div>{activity.length > 5 ? <Link className="table-link" href={tabHref('activity')}>All activity</Link> : null}</div>
+          {activity.length === 0 ? <EmptyState>No leads, quotations or orders are visible to you for this customer.</EmptyState> : <div className="timeline-list">{activity.slice(0, 5).map((item) => <Link key={item.href} className="timeline-item" href={item.href}><span className="code">{item.code}</span><div><strong>{item.title}</strong><p>{day(item.at)} · {item.detail}</p></div></Link>)}</div>}
+        </section>
+      </> : null}
 
-      <section className="workspace-section" aria-labelledby="history-title"><div className="section-heading"><div><h2 id="history-title">Commercial history</h2><p>Available records reflect the signed-in user’s database scope.</p></div></div>{!inquiries.length && !quotations.length && !orders.length ? <EmptyState>No commercial history is visible.</EmptyState> : <div className="timeline-list">{inquiries.map((item) => <div key={item.id} className="timeline-item"><span className="code">{displayNumber('INQ', item.inquiry_number)}</span><div><strong><Link className="table-link" href={`/leads/${item.id}`}>{item.requirement_summary}</Link></strong><p>{item.status} · {item.channel ? LEAD_CHANNELS[item.channel] : 'Channel not recorded'} · Owner: {item.owner_id ? profileName.get(item.owner_id) ?? '—' : 'Unassigned'}</p></div></div>)}{quotations.map((item) => <Link key={item.id} className="timeline-item" href={`/sales/quotes/${item.id}`}><span className="code">{displayNumber('Q', item.quotation_number)}</span><div><strong>Quotation · {item.status}</strong><p>{Number(item.discount_percent)}% discount · {item.approval_status.replace('_', ' ')}</p></div></Link>)}{orders.map((item) => <Link key={item.id} className="timeline-item" href={`/sales/orders/${item.id}`}><span className="code">{displayNumber('ORD', item.order_number)}</span><div><strong>Order · {item.status.replaceAll('_', ' ')}</strong><p>Requested {item.requested_start_date ?? 'date not set'}</p></div></Link>)}</div>}</section>
+      {tab !== 'overview' ? <section className="workspace-section" aria-labelledby="tab-title">
+        <div className="section-heading"><div><h2 id="tab-title">{tabTitle}</h2>{tab === 'training' ? <p>Sessions and seats from this customer’s orders.</p> : tab === 'activity' ? <p>Records you are allowed to see, newest first.</p> : null}</div>
+          {tab === 'contacts' && mayWrite && !addingContact ? <Link className="button button-small" href={withParam(tabHref('contacts'), 'add=contact')}>Add contact</Link> : null}
+          {tab === 'leads' && mayWrite && stage !== 'archived' ? <Link className="button button-small" href={`/sales?new=1&customer=${id}`}>New inquiry</Link> : null}
+        </div>
+
+        {tab === 'contacts' ? <>
+          {addingContact ? <ActionForm name="customers-id-2" action={createContactAction} className="workflow-form"><input type="hidden" name="customer_id" value={customer.id} /><div className="field-grid field-grid-three"><label className="field"><span>Full name</span><input name="full_name" minLength={2} maxLength={120} required /></label><label className="field"><span>Job title</span><input name="job_title" maxLength={100} /></label><label className="field"><span>Email</span><input name="email" type="email" /></label><label className="field"><span>Phone</span><input name="phone" /></label></div><div className="row-actions"><SubmitButton>Save contact</SubmitButton><Link className="button button-quiet" href={tabHref('contacts')}>Cancel</Link></div></ActionForm> : null}
+          {contacts.length === 0 ? <EmptyState>No contacts yet.</EmptyState> : <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col">Status</th></tr></thead><tbody>{contacts.map((contact) => <tr key={contact.id}><td data-label="Name" className="cell-strong">{contact.full_name}</td><td data-label="Role">{contact.job_title ?? '—'}</td><td data-label="Email">{contact.email ? <a className="table-link" href={`mailto:${contact.email}`}>{contact.email}</a> : '—'}</td><td data-label="Phone">{contact.phone ?? '—'}</td><td data-label="Status"><span className={`workflow-status status-${contact.is_active ? 'active' : 'archived'}`}>{contact.is_active ? 'active' : 'inactive'}</span></td></tr>)}</tbody></table></div>}
+        </> : null}
+
+        {tab === 'leads' ? (() => {
+          const page = pageRows(inquiries, pageNumber)
+          return inquiries.length === 0 ? <EmptyState>No leads are visible to you for this customer.</EmptyState> : <><div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Lead</th><th scope="col">Requirement</th><th scope="col">Sales owner</th><th scope="col">Follow-up</th><th scope="col">Status</th></tr></thead><tbody>{page.rows.map((item) => <tr key={item.id}><td data-label="Lead"><Link className="code table-link" href={`/leads/${item.id}`}>{displayNumber('INQ', item.inquiry_number)}</Link><span className="cell-subtitle">{day(item.created_at)}{item.channel ? ` · ${LEAD_CHANNELS[item.channel]}` : ''}</span></td><td data-label="Requirement"><span className="cell-clip" title={item.requirement_summary}>{item.requirement_summary}</span><span className="cell-subtitle">{item.course_id ? courseName.get(item.course_id) ?? 'Course' : 'Course to confirm'}{item.contact_id && contactName.get(item.contact_id) ? ` · ${contactName.get(item.contact_id)}` : ''}</span></td><td data-label="Sales owner">{item.owner_id ? profileName.get(item.owner_id) ?? 'Former sales member' : 'Unassigned'}</td><td data-label="Follow-up">{item.follow_up_on ?? '—'}{isOverdueInquiry(item, today) ? <span className="cell-subtitle cell-warning">Overdue</span> : null}</td><td data-label="Status"><span className={`workflow-status status-${item.status}`}>{item.status}</span></td></tr>)}</tbody></table></div><Pager path={`/customers/${id}`} query={pagerQuery} page={page} noun="leads" /></>
+        })() : null}
+
+        {tab === 'quotations' ? (() => {
+          const page = pageRows(quotations, pageNumber)
+          return quotations.length === 0 ? <EmptyState>No quotations are visible to you for this customer.</EmptyState> : <><div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Quotation</th><th scope="col">Sales owner</th><th scope="col">Discount</th><th scope="col">Approval</th><th scope="col">Valid until</th><th scope="col">Status</th></tr></thead><tbody>{page.rows.map((item) => <tr key={item.id}><td data-label="Quotation"><Link className="code table-link" href={`/sales/quotes/${item.id}`}>{displayNumber('Q', item.quotation_number)}</Link><span className="cell-subtitle">{day(item.created_at)}</span></td><td data-label="Sales owner">{profileName.get(item.owner_id) ?? 'Former sales member'}</td><td data-label="Discount">{Number(item.discount_percent)}%</td><td data-label="Approval">{words(item.approval_status)}</td><td data-label="Valid until">{item.valid_until ?? '—'}</td><td data-label="Status"><span className={`workflow-status status-${item.status}`}>{item.status}</span></td></tr>)}</tbody></table></div><Pager path={`/customers/${id}`} query={pagerQuery} page={page} noun="quotations" /></>
+        })() : null}
+
+        {tab === 'orders' ? (() => {
+          const page = pageRows(orders, pageNumber)
+          return orders.length === 0 ? <EmptyState>No orders are visible to you for this customer.</EmptyState> : <><div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Order</th><th scope="col">Sales owner</th><th scope="col">Requested start</th><th scope="col">Sent to Operations</th><th scope="col">Status</th></tr></thead><tbody>{page.rows.map((item) => <tr key={item.id}><td data-label="Order"><Link className="code table-link" href={`/sales/orders/${item.id}`}>{displayNumber('ORD', item.order_number)}</Link><span className="cell-subtitle">{day(item.created_at)}</span></td><td data-label="Sales owner">{profileName.get(item.sales_owner_id) ?? 'Former sales member'}</td><td data-label="Requested start">{item.requested_start_date ?? '—'}</td><td data-label="Sent to Operations">{day(item.handoff_sent_at)}</td><td data-label="Status"><span className={`workflow-status status-${item.status}`}>{words(item.status)}</span></td></tr>)}</tbody></table></div><Pager path={`/customers/${id}`} query={pagerQuery} page={page} noun="orders" /></>
+        })() : null}
+
+        {tab === 'training' ? (() => {
+          const page = pageRows(trainings, pageNumber)
+          return trainings.length === 0 ? <EmptyState>No training is scheduled or delivered for this customer yet.</EmptyState> : <><div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Session</th><th scope="col">Course</th><th scope="col">Starts</th><th scope="col">Seats</th><th scope="col">Status</th><th scope="col">Order</th></tr></thead><tbody>{page.rows.map(({ line, order, session }) => <tr key={line.id}><td data-label="Session">{session ? <span className="code">{displayNumber('SES', session.session_number)}</span> : <span className="muted">Not visible to you</span>}</td><td data-label="Course">{courseName.get(line.course_id) ?? 'Course'}<span className="cell-subtitle">{words(line.learning_type)}</span></td><td data-label="Starts">{day(session?.starts_at)}</td><td data-label="Seats">{line.participant_count}</td><td data-label="Status">{session ? <span className={`workflow-status status-${session.status}`}>{words(session.status)}</span> : '—'}</td><td data-label="Order"><Link className="code table-link" href={`/sales/orders/${order.id}`}>{displayNumber('ORD', order.order_number)}</Link></td></tr>)}</tbody></table></div><Pager path={`/customers/${id}`} query={pagerQuery} page={page} noun="trainings" /></>
+        })() : null}
+
+        {tab === 'activity' ? (() => {
+          const page = pageRows(activity, pageNumber)
+          return activity.length === 0 ? <EmptyState>No leads, quotations or orders are visible to you for this customer.</EmptyState> : <><div className="timeline-list">{page.rows.map((item) => <Link key={item.href} className="timeline-item" href={item.href}><span className="code">{item.code}</span><div><strong>{item.title}</strong><p>{day(item.at)} · {item.detail}</p></div></Link>)}</div><Pager path={`/customers/${id}`} query={pagerQuery} page={page} noun="records" /></>
+        })() : null}
+      </section> : null}
     </AppShell>
   )
 }

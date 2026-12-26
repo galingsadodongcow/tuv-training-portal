@@ -34,10 +34,11 @@ test('missed time waits for the manager, and no certificate is issued before the
   const trainer = `Trainer Signoff ${Date.now()}`
 
   // A trainer who may teach the course, and a draft session with that trainer.
-  await admin.goto('/administration')
+  await admin.goto('/administration?tab=trainers&add=trainer')
   await admin.locator('form', { hasText: 'Create trainer' }).locator('input[name="name"]').fill(trainer)
   await admin.getByRole('button', { name: 'Create trainer' }).click()
   await expect(admin.getByRole('row').filter({ hasText: trainer })).toBeVisible()
+  await admin.getByRole('link', { name: `Add qualification for ${trainer}` }).click()
   await choose(admin, 'Add qualification', 'trainer_id', trainer)
   await choose(admin, 'Add qualification', 'course_id', 'ISO-9001-IA')
   await admin.getByRole('button', { name: 'Add qualification' }).click()
