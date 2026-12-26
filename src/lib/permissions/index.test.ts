@@ -66,7 +66,9 @@ describe('permissions', () => {
   it('models Sales Supervisor as a scope rather than a sixth role', () => {
     const base = { id: '1', full_name: 'Sales user', role: 'sales', is_active: true } as Profile
     expect(canApproveDiscount({ ...base, is_sales_supervisor: false })).toBe(false)
-    expect(canApproveDiscount({ ...base, is_sales_supervisor: true })).toBe(true)
+    expect(canApproveDiscount({ ...base, is_sales_supervisor: true })).toBe(false)
+    expect(canApproveDiscount({ ...base, role: 'administrator', is_sales_supervisor: false })).toBe(false)
+    expect(canApproveDiscount({ ...base, role: 'manager', is_sales_supervisor: false })).toBe(true)
     expect(canViewReporting({ ...base, is_sales_supervisor: false })).toBe(false)
     expect(canViewReporting({ ...base, is_sales_supervisor: true })).toBe(true)
     expect(navigationForProfile({ ...base, is_sales_supervisor: true }).find((item) => item.area === 'overview')?.label).toBe('Team reports')
@@ -124,7 +126,8 @@ describe('permissions', () => {
     expect(capabilitiesForProfile(profile('administrator')).find((item) => item.area === 'Training delivery')?.access).toBe('manage')
     expect(capabilitiesForProfile(profile('operations')).find((item) => item.area === 'Sales pipeline')?.access).toBe('none')
     expect(capabilitiesForProfile(profile('sales')).find((item) => item.area === 'Training delivery')?.access).toBe('view')
-    expect(capabilitiesForProfile(profile('sales', true)).find((item) => item.area === 'Discount exception')?.access).toBe('approve')
+    expect(capabilitiesForProfile(profile('manager')).find((item) => item.area === 'Discount exception')?.access).toBe('approve')
+    expect(capabilitiesForProfile(profile('sales', true)).find((item) => item.area === 'Discount exception')?.access).toBe('none')
     expect(capabilitiesForProfile(profile('manager')).find((item) => item.area === 'Reporting')?.access).toBe('view')
     expect(capabilitiesForProfile(profile('auditor')).find((item) => item.area === 'Sales pipeline')?.access).toBe('none')
   })

@@ -222,16 +222,19 @@ export async function updateQuotationDiscountAction(formData: FormData) {
   const { error } = await supabase.from('quotations').update({ discount_percent: discount }).eq('id', quotationId)
   if (error) finish(returnPath, 'error', databaseMessage(error.code))
   revalidatePath(returnPath)
-  finish(returnPath, 'message', discount > 10 ? 'Discount saved; supervisor approval is required.' : 'Discount saved.')
+  finish(returnPath, 'message', discount > 10 ? 'Discount saved; the Business Owner approves discounts above 10%.' : 'Discount saved.')
 }
 
 export async function transitionQuotationAction(formData: FormData) {
   const quotationId = value(formData, 'quotation_id')
   const returnPath = `/sales/quotes/${quotationId}`
-  const profile = await requireCommercialWriter(returnPath)
   const action = value(formData, 'transition')
-  if (['approve', 'reject'].includes(action) && !canApproveDiscount(profile)) {
-    finish(returnPath, 'error', 'Sales Supervisor approval is required.')
+  // A Manager decides discounts above 10%; every other step belongs to Sales.
+  if (['approve', 'reject'].includes(action)) {
+    const approver = await getCurrentProfile()
+    if (!approver?.is_active || !canApproveDiscount(approver)) finish(returnPath, 'error', 'Manager approval is required.')
+  } else {
+    await requireCommercialWriter(returnPath)
   }
   const supabase = await createClient()
   const { error } = await supabase.rpc('transition_quotation', {
@@ -242,6 +245,7 @@ export async function transitionQuotationAction(formData: FormData) {
   if (error) finish(returnPath, 'error', databaseMessage(error.code))
   revalidatePath('/sales')
   revalidatePath('/my-work')
+  revalidatePath('/overview')
   revalidatePath(returnPath)
   const message = action === 'submit' ? 'Quotation submitted.' : action === 'approve' ? 'Discount approved and quotation issued.' : action === 'reject' ? 'Discount rejected.' : 'Quotation marked accepted.'
   finish(returnPath, 'message', message)

@@ -17,7 +17,7 @@ import { displayRequestNumber, isOpenRequest, WEBSHOP_GAP_LABELS, webshopRows } 
 import { getSessionPnls } from '@/features/pnl/queries'
 import { catalogueMetrics, operationsReadiness } from '@/features/workspaces/derive'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canApproveDiscount, canAssignLeads, canConfirmCosts, canConfirmRevenue, canManageMarketing, canViewMyWork, canViewPnl, canWriteSales } from '@/lib/permissions'
+import { canAssignLeads, canConfirmCosts, canConfirmRevenue, canManageMarketing, canViewMyWork, canViewPnl, canWriteSales } from '@/lib/permissions'
 
 export default async function MyWorkPage() {
   const profile = await getCurrentProfile()
@@ -38,7 +38,7 @@ export default async function MyWorkPage() {
   const activeDelivery = isOperations ? workspace.orders.filter((item) => ['with_operations', 'fulfillment'].includes(item.status)) : []
   const returnedOrders = profile.role === 'sales' || profile.role === 'administrator' ? workspace.orders.filter((item) => item.status === 'returned') : []
   const overdueFollowUps = profile.role === 'sales' || profile.role === 'administrator' ? workspace.inquiries.filter((item) => isOverdueInquiry(item, today)) : []
-  const approvalQueue = canApproveDiscount(profile) ? workspace.quotations.filter((item) => item.approval_status === 'pending' && item.owner_id !== profile.id) : []
+  const waitingDiscounts = workspace.quotations.filter((item) => item.approval_status === 'pending')
   const unassignedLeads = canAssignLeads(profile) ? workspace.inquiries.filter(isUnassignedLead) : []
   const readiness = catalogue ? operationsReadiness(catalogue) : []
   const pnlBySession = new Map(pnls.map((item) => [item.session_id, item]))
@@ -65,7 +65,7 @@ export default async function MyWorkPage() {
   const deliveryExceptions = isOperations && delivery ? delivery.sessions.filter((session) => session.status === 'in_progress' && delivery.participants.some((participant) => participant.session_id === session.id && hasIncompleteOutcome(participant))) : []
   const deliveryWaitlist = isOperations && delivery ? delivery.participants.filter((item) => item.status === 'waitlisted') : []
   const catalogueSummary = catalogue ? catalogueMetrics(catalogue) : null
-  const totalActions = pendingHandoffs.length + returnedOrders.length + overdueFollowUps.length + unassignedLeads.length + pnlActions.length + bidActions.length + evaluationActions.length + webshopActions.length + marketingRequests.length + approvalQueue.length + readiness.length + deliveryExceptions.length + deliveryWaitlist.length
+  const totalActions = pendingHandoffs.length + returnedOrders.length + overdueFollowUps.length + unassignedLeads.length + pnlActions.length + bidActions.length + evaluationActions.length + webshopActions.length + marketingRequests.length + readiness.length + deliveryExceptions.length + deliveryWaitlist.length
   const customerName = new Map(workspace.customers.map((item) => [item.id, item.name]))
   const profileName = new Map(workspace.profiles.map((item) => [item.id, item.full_name]))
 
@@ -76,7 +76,7 @@ export default async function MyWorkPage() {
         <MetricCard label="Handoffs" value={pendingHandoffs.length} detail="Awaiting Operations" />
         <MetricCard label="Returned orders" value={returnedOrders.length} detail="Sales correction required" />
         <MetricCard label="Follow-ups" value={overdueFollowUps.length} detail="Past due and unresolved" />
-        <MetricCard label="Approvals" value={approvalQueue.length} detail="Discount decisions" />
+        <MetricCard label="Discounts with the Business Owner" value={waitingDiscounts.length} detail="Above 10%, waiting for approval" />
       </section>
 
       {canAssignLeads(profile) ? <section className="workspace-section" aria-labelledby="lead-assignment-title"><div className="section-heading"><div><h2 id="lead-assignment-title">Leads to assign</h2><p>New leads from every channel wait here until they have a Sales owner.</p></div></div>{unassignedLeads.length === 0 ? <EmptyState>Every lead has an owner.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Inquiry</th><th>Channel</th><th>Customer</th><th>Next step</th></tr></thead><tbody>{unassignedLeads.map((inquiry) => <tr key={inquiry.id}><td className="code">{displayNumber('INQ', inquiry.inquiry_number)}</td><td>{inquiry.channel ? LEAD_CHANNELS[inquiry.channel] : 'Not recorded'}</td><td>{customerName.get(inquiry.customer_id)}</td><td><Link className="table-link" href="/sales#unassigned">Assign owner</Link></td></tr>)}</tbody></table></div>}</section> : null}
@@ -97,7 +97,6 @@ export default async function MyWorkPage() {
 
       {profile.role === 'sales' || profile.role === 'administrator' ? <section className="workspace-section" aria-labelledby="sales-actions-title"><div className="section-heading"><div><h2 id="sales-actions-title">Commercial actions</h2><p>Returned orders and overdue follow-ups remain until their source records are corrected.</p></div></div>{!returnedOrders.length && !overdueFollowUps.length ? <EmptyState>No returned orders or overdue follow-ups.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Attention</th><th>Record</th><th>Customer</th><th>Required action</th></tr></thead><tbody>{returnedOrders.map((order) => <tr key={order.id}><td><span className="attention attention-blocked">Returned</span></td><td><Link className="code table-link" href={`/sales/orders/${order.id}`}>{displayNumber('ORD', order.order_number)}</Link></td><td>{customerName.get(order.customer_id)}</td><td>{order.operations_note ?? 'Correct and resend the handoff.'}</td></tr>)}{overdueFollowUps.map((inquiry) => <tr key={inquiry.id}><td><span className="attention attention-risk">Overdue</span></td><td className="code">{displayNumber('INQ', inquiry.inquiry_number)}</td><td>{customerName.get(inquiry.customer_id)}</td><td>{inquiry.next_action ?? 'Record the next commercial action.'}</td></tr>)}</tbody></table></div>}</section> : null}
 
-      {canApproveDiscount(profile) ? <section className="workspace-section" aria-labelledby="approval-title"><div className="section-heading"><div><h2 id="approval-title">Discount approvals</h2><p>Supervisors can review team quotations but cannot approve their own.</p></div></div>{approvalQueue.length === 0 ? <EmptyState>No team discounts require your decision.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Quotation</th><th>Customer</th><th>Owner</th><th>Discount</th><th>Action</th></tr></thead><tbody>{approvalQueue.map((quotation) => <tr key={quotation.id}><td><Link className="code table-link" href={`/sales/quotes/${quotation.id}`}>{displayNumber('Q', quotation.quotation_number)}</Link></td><td>{customerName.get(quotation.customer_id)}</td><td>{profileName.get(quotation.owner_id)}</td><td>{Number(quotation.discount_percent)}%</td><td><Link className="table-link" href={`/sales/quotes/${quotation.id}`}>Review decision</Link></td></tr>)}</tbody></table></div>}</section> : null}
 
       {catalogue && catalogueSummary ? <section className="workspace-section" aria-labelledby="readiness-title"><div className="section-heading"><div><h2 id="readiness-title">Configuration readiness</h2><p>{catalogueSummary.activeCourses} active courses · resolve only gaps that affect selling or scheduling.</p></div></div>{readiness.length === 0 ? <EmptyState>Catalogue, trainer competency, and venue setup are ready.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Attention</th><th>Item</th><th>Reason</th><th>Next step</th></tr></thead><tbody>{readiness.map((item) => <tr key={item.id}><td><span className={`attention attention-${item.severity}`}>{item.severity}</span></td><td className="cell-strong">{item.item}</td><td>{item.reason}</td><td><Link className="table-link" href="/administration">Open setup</Link></td></tr>)}</tbody></table></div>}</section> : null}
     </AppShell>
