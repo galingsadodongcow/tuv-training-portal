@@ -109,6 +109,12 @@ test('a rejected discount stops the quotation, and a returned order goes back to
   await expect(manager.getByText('Discount rejected.')).toBeVisible()
   await rep.goto(quotePath)
   await expect(rep.getByRole('main')).toContainText('Lower the discount, then submit again.')
+  // The rep reads the manager's reason, who decided and what was asked.
+  const decision = rep.getByRole('note', { name: 'Discount decision' })
+  await expect(decision).toContainText(reason)
+  await expect(decision).toContainText('Pinky')
+  await expect(decision).toContainText('15% was asked')
+  await expect(decision).toContainText('submit the quotation again')
   await expect(rep.getByRole('button', { name: 'Record customer acceptance' })).toHaveCount(0)
 
   // The rep lowers the discount to the level Sales may give, and the quotation moves on.
