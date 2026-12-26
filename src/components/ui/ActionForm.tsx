@@ -101,7 +101,11 @@ export function ActionForm({
       for (const [field, value] of Object.entries(stored.values)) {
         const control = element.elements.namedItem(field)
         if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement) {
-          if (control.type !== 'hidden' && control.type !== 'file') control.value = value
+          if (control.type !== 'hidden' && control.type !== 'file' && control.value !== value) {
+            control.value = value
+            // Lets a field that shows a hint for its value, such as the seat limit, catch up.
+            control.dispatchEvent(new Event('input', { bubbles: true }))
+          }
         }
       }
       const panel = element.closest('details')

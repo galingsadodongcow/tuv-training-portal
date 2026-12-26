@@ -14,6 +14,8 @@ export interface SessionView {
   offering: string
   goLabel: string
   seats: { occupied: number; waitlisted: number; available: number }
+  /** The usual most seats for this kind of training, or null when there is none. */
+  seatLimit: { seats: number; label: string } | null
   trainerName: string | null
   venueName: string
   roomName: string | null
@@ -42,6 +44,17 @@ export function courseKind(course: { code: string; title: string } | undefined, 
   const tuv = /t[üu]v/i.test(title) || /perscert/i.test(code)
   const dataProtection = /(data (protection|privacy)|\bdpo\b)/i.test(title) && /certif/i.test(title)
   return irca || tuv || dataProtection ? 'perscert' : 'professional'
+}
+
+/**
+ * The usual most seats of a public training: 10 for CQI IRCA courses, 20 for the rest.
+ * Operations may go above it, so the screen warns and the save still goes through.
+ * Private and internal sessions have no usual limit.
+ */
+export function usualSeatLimit(offering: string, course: { code: string; title: string } | undefined, categoryName = ''): { seats: number; label: string } | null {
+  if (offering !== 'public' || !course) return null
+  const irca = /\b(cqi|irca)/i.test(course.title) || /irca/i.test(course.code) || /irca/i.test(categoryName)
+  return irca ? { seats: 10, label: 'CQI IRCA courses' } : { seats: 20, label: 'public trainings' }
 }
 
 /** The seminar number is the course code. Codes with TBC are placeholders from the calendar load, not real numbers. */
@@ -96,6 +109,8 @@ export function buildSessionViews(workspace: DeliveryWorkspace, sessions: Delive
       if (session.go_status === 'pending') issues.push('Go/No-Go not decided')
       if (session.offering_type === 'public' && session.publication_status === 'draft') issues.push('Not published')
     }
+    const limit = usualSeatLimit(session.offering_type, course, categoryName.get(course?.category_id ?? ''))
+    if (isOpenForPlanning(session) && limit && session.capacity > limit.seats) issues.push(`Seats above the usual ${limit.seats} for ${limit.label}: ${session.capacity}`)
     if (seats.waitlisted) issues.push(`${seats.waitlisted} on the waitlist`)
     return {
       session,
@@ -107,6 +122,7 @@ export function buildSessionViews(workspace: DeliveryWorkspace, sessions: Delive
       offering: offeringLabel(session.offering_type),
       goLabel: GO_LABEL[session.go_status] ?? session.go_status,
       seats,
+      seatLimit: limit,
       trainerName: session.trainer_id ? trainerName.get(session.trainer_id) ?? null : null,
       venueName: venueName.get(session.venue_id) ?? 'Venue unavailable',
       roomName: session.room_id ? roomName.get(session.room_id) ?? null : null,

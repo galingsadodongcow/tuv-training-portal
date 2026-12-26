@@ -14,7 +14,8 @@ function panelHasUnsavedChanges(): boolean {
  * - keyboard: focus moves into the session panel when it opens and back to the session
  *   when it closes, and Escape closes it;
  * - a question before unsaved panel changes are left behind;
- * - a loading sign while the next month, filter or session is on its way.
+ * - a loading sign while the next month, filter or session is on its way;
+ * - the selected training stays in view beside the floating panel.
  */
 export function CalendarAssist({ sessionId, closeHref }: { sessionId: string; closeHref: string }) {
   const router = useRouter()
@@ -34,6 +35,37 @@ export function CalendarAssist({ sessionId, closeHref }: { sessionId: string; cl
       ;(links.find((link) => link.offsetParent !== null) ?? document.querySelector<HTMLElement>('.td-heading h1'))?.focus()
     }
   }, [sessionId])
+
+  // The panel floats over the right side of the calendar. Give the calendar that much
+  // room to slide sideways, and slide the selected training out from under the panel.
+  useEffect(() => {
+    const bench = document.querySelector<HTMLElement>('.td-workbench')
+    if (!bench) return
+    const place = () => {
+      const panel = document.querySelector<HTMLElement>('.td-panel')
+      const grid = Array.from(document.querySelectorAll<HTMLElement>('.td-month')).find((item) => item.offsetParent !== null)
+      const edge = panel && panel.offsetWidth < window.innerWidth ? panel.getBoundingClientRect().left - 12 : null
+      const space = grid && edge !== null ? Math.max(0, Math.ceil(grid.getBoundingClientRect().right - edge)) : 0
+      bench.style.setProperty('--td-panel-space', `${space}px`)
+      return { grid, edge, space }
+    }
+    const { grid, edge, space } = place()
+    if (grid && edge !== null && space > 0) {
+      const bar = grid.querySelector<HTMLElement>('.td-bar-selected')
+      if (bar) {
+        const box = bar.getBoundingClientRect()
+        const hidden = box.right - edge
+        // Never push the start of the training out on the left.
+        const room = box.left - grid.getBoundingClientRect().left
+        if (hidden > 0) grid.scrollLeft += Math.min(hidden, Math.max(0, room))
+        if (box.top < 72 || box.bottom > window.innerHeight) bar.scrollIntoView({ block: 'center' })
+      }
+    } else if (grid) {
+      grid.scrollLeft = 0
+    }
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [sessionId, query])
 
   useEffect(() => {
     if (!loading) return
