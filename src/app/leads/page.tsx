@@ -1,3 +1,4 @@
+import { Notice } from '@/components/ui/Notice'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
@@ -8,6 +9,8 @@ import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber, isUnassignedLead, LEAD_CHANNELS } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canWriteSales } from '@/lib/permissions'
+
+export const metadata = { title: 'Leads' }
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ message?: string; error?: string }> }) {
   const profile = await getCurrentProfile()
@@ -21,8 +24,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 
   return <AppShell profile={profile} active="leads">
     <div className="page-heading"><div><p className="eyebrow">Leads</p><h1>Leads and webshop orders</h1><p>Everyone sees every lead and who owns it. Any sales member takes a lead that has no owner.</p></div>{canWriteSales(profile) ? <Link className="button" href="/leads/import">Import Outlook email</Link> : null}</div>
-    {notice.message ? <div className="alert alert-success" role="status">{notice.message}</div> : null}
-    {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
+    <Notice message={notice.message} error={notice.error} />
     <section className="workspace-section" aria-labelledby="leads-title">
       <div className="section-heading"><div><h2 id="leads-title">All leads</h2><p>Unassigned leads come first.</p></div></div>
       {leads.length === 0 ? <EmptyState>No leads yet.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Lead</th><th>Type</th><th>Channel</th><th>Customer / requirement</th><th>Sales owner</th><th>Status</th></tr></thead><tbody>{leads.map((inquiry) => <tr key={inquiry.id}>

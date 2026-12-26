@@ -1,3 +1,4 @@
+import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
@@ -23,6 +24,8 @@ import { LEARNING_TYPES, LEARNING_TYPE_LABELS } from '@/features/training/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageTraining } from '@/lib/permissions'
 import { ROLES } from '@/types/auth'
+
+export const metadata = { title: 'Setup' }
 
 const money = (amount: number, currency: string) =>
   new Intl.NumberFormat('en-PH', { style: 'currency', currency, maximumFractionDigits: 2 }).format(Number(amount))
@@ -81,8 +84,7 @@ export default async function AdministrationPage({
         <div className="summary-chip">{activeCourses.length} active courses</div>
       </div>
 
-      {notice.message ? <div className="alert alert-success" role="status">{notice.message}</div> : null}
-      {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
+      <Notice message={notice.message} error={notice.error} />
 
       <nav className="anchor-nav" aria-label="Administration sections">
         <a href="#categories">Categories</a>

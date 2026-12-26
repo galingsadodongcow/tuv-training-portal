@@ -6,6 +6,8 @@ import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canViewDelivery } from '@/lib/permissions'
 
+export const metadata = { title: 'Certificate' }
+
 export default async function CertificateDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')

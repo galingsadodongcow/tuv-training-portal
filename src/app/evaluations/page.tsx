@@ -11,6 +11,8 @@ import { averageRating, EVALUATION_LABELS, evaluationState, formatRating, netPro
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canViewEvaluations } from '@/lib/permissions'
 
+export const metadata = { title: 'Evaluations' }
+
 export default async function EvaluationsPage() {
   const profile = await getCurrentProfile()
   if (!profile?.is_active || !canViewEvaluations(profile.role)) redirect('/')

@@ -30,6 +30,8 @@ import { displayNumber } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageDelivery, canViewDelivery } from '@/lib/permissions'
 
+export const metadata = { title: 'Session' }
+
 function dateTimeLocal(value: string): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit',

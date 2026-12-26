@@ -1,3 +1,4 @@
+import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
@@ -11,6 +12,8 @@ import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canApproveBids, canViewBids, canViewSales, canWriteSales } from '@/lib/permissions'
+
+export const metadata = { title: 'RFQ or RFP' }
 
 export default async function BidPage({
   params,
@@ -57,8 +60,7 @@ export default async function BidPage({
     <AppShell profile={profile} active="rfq">
       <div className="breadcrumb"><Link href="/rfq">RFQ and RFP</Link><span>/</span><span>{number}</span></div>
       <div className="page-heading"><div><p className="eyebrow">{number}</p><h1>{customer?.name}</h1><p>Due {bid.due_on}{due ? ` · ${due.text}` : ''} · Owner: {inquiry.owner_id ? names.get(inquiry.owner_id) ?? 'Inactive user' : 'Unassigned'}</p></div><span className={`workflow-status status-${bid.status}`}>{BID_STATUS_LABELS[bid.status]}</span></div>
-      {notice.message ? <div className="alert alert-success" role="status">{notice.message}</div> : null}
-      {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
+      <Notice message={notice.message} error={notice.error} />
       {bid.status === 'drafting' && bid.return_reason ? <div className="alert alert-error"><strong>Returned:</strong> {bid.return_reason}</div> : null}
 
       <div className="detail-layout">

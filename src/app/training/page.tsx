@@ -15,6 +15,8 @@ import { displayNumber } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageDelivery, canViewDelivery } from '@/lib/permissions'
 
+export const metadata = { title: 'Training calendar' }
+
 type Query = Partial<Record<'message' | 'error' | 'view' | 'date' | 'q' | 'trainer' | 'venue' | 'status' | 'category' | 'course' | 'offering' | 'mode' | 'seats' | 'kind' | 'session' | 'sort' | 'dir' | 'page', string>>
 
 function oneOf<T extends string>(value: string | undefined, allowed: readonly T[]): T | '' {

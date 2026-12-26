@@ -10,6 +10,8 @@ import { marginOf, pnlStatusLabel, totalCost } from '@/features/pnl/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canSignPnl, canViewPnl } from '@/lib/permissions'
 
+export const metadata = { title: 'PnL' }
+
 const money = (amount: number) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(amount)
 
 export default async function PnlPage() {

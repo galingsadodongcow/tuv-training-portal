@@ -19,7 +19,9 @@ import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber } from '@/features/sales/rules'
 import { getTrainingCatalogue } from '@/features/training/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canApproveBids, canApproveDiscount, canSignPnl, canViewEvaluations, canViewPnl, canViewReporting } from '@/lib/permissions'
+import { canApproveBids, canApproveDiscount, canSignPnl, canViewEvaluations, canViewPnl, canViewReporting, navigationForProfile } from '@/lib/permissions'
+
+export const metadata = { title: 'Reports' }
 
 const dateTime = (value: string) => new Intl.DateTimeFormat('en-PH', {
   dateStyle: 'medium',
@@ -99,7 +101,7 @@ export default async function OverviewPage({
       <div className="page-heading report-heading">
         <div>
           <p className="eyebrow">{isAuditor ? 'Governance and reporting' : 'Management reporting'}</p>
-          <h1>Academy performance</h1>
+          <h1>{navigationForProfile(profile).find((item) => item.area === 'overview')?.label ?? 'Reports'}</h1>
           <p>Monitor commercial flow, delivery capacity, participant outcomes, and operational follow-up from one read-only workspace.</p>
         </div>
         <nav className="report-mode-switch" aria-label="Reporting data mode">

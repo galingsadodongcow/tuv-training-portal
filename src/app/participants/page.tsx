@@ -8,6 +8,8 @@ import { displayParticipantNumber, displaySessionNumber } from '@/features/deliv
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageDelivery, canViewDelivery } from '@/lib/permissions'
 
+export const metadata = { title: 'Participants and certificates' }
+
 export default async function ParticipantsPage({
   searchParams,
 }: {
