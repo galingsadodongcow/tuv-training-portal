@@ -113,7 +113,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
           {item('in progress', open.filter((request) => request.status === 'in_progress').length, to('queue', { view: 'in_progress' }))}
           {item('session changes to copy', changes, to('queue', { source: 'session' }), true)}
         </nav>
-        {open.length ? <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Request</th><th scope="col">What</th><th scope="col">From</th><th scope="col">Due</th></tr></thead><tbody>{open.slice(0, 5).map((request) => { const due = dueText(request, today); return <tr key={request.id}>
+        {open.length ? <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr><th scope="col">Request</th><th scope="col">What</th><th scope="col">From</th><th scope="col">Due</th></tr></thead><tbody>{open.slice(0, 5).map((request) => { const due = dueText(request, today); return <tr key={request.id}>
           <td data-label="Request"><Link className="code table-link" href={to('queue', { q: displayRequestNumber(request.request_number) })}>{displayRequestNumber(request.request_number)}</Link></td>
           <td data-label="What"><span className="cell-title">{request.title}</span><span className="cell-subtitle">{MARKETING_KINDS[request.kind]} · {MARKETING_STATUS_LABELS[request.status]}</span></td>
           <td data-label="From">{requestOrigin(request)}</td>
@@ -126,12 +126,12 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
           <nav className="month-tabs" aria-label="Period">{WINDOWS.map((value) => <Link key={value} className={Number(value) === within ? 'active' : ''} aria-current={Number(value) === within ? 'true' : undefined} href={to('overview', { within: value === '30' ? undefined : value })} scroll={false}>{value} days</Link>)}</nav>
         </div>
         <nav className="summary-line" aria-label="Enrollment in this period">
-          {item('sessions', soon.length, to('enrollment', { within: String(within) }))}
+          {item(soon.length === 1 ? 'session' : 'sessions', soon.length, to('enrollment', { within: String(within) }))}
           {item('below minimum', soon.filter((row) => row.enrollment.state === 'below_minimum').length, to('enrollment', { within: String(within), cls: 'below_minimum' }), true)}
           {item('fully booked or with a waitlist', soon.filter((row) => row.enrollment.state === 'full' || row.enrollment.state === 'waitlist').length, to('enrollment', { within: String(within), cls: 'full' }))}
           {item('not listed on Docebo', soon.filter((row) => row.gaps.includes('listing')).length, to('webshop', { gap: 'listing' }), true)}
         </nav>
-        {soon.length ? <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Session</th><th scope="col">Course</th><th scope="col">Starts</th><th scope="col">Seats</th><th scope="col">Enrollment</th><th scope="col">Webshop</th></tr></thead><tbody>{soon.slice(0, 8).map((row) => <tr key={row.session.id}>
+        {soon.length ? <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr><th scope="col">Session</th><th scope="col">Course</th><th scope="col">Starts</th><th scope="col">Seats</th><th scope="col">Enrollment</th><th scope="col">Webshop</th></tr></thead><tbody>{soon.slice(0, 8).map((row) => <tr key={row.session.id}>
           <td data-label="Session">{sessionLink(row)}</td>
           <td data-label="Course"><span className="cell-title">{row.title}</span><span className="cell-subtitle">{row.code} · {modeLabel(row.session.learning_type)}</span></td>
           <td data-label="Starts">{day(row.dateKey)}<span className="cell-subtitle">{inDays(row.days)}</span></td>
@@ -182,7 +182,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{marketing.requests.length === 0 ? 'No requests yet.' : 'No request matches this view.'}</EmptyState> : (
         <ActionForm name="marketing-queue" action={requestRowAction} aria-label="Request steps">{hidden()}
-          <div className="table-wrap"><table className="stack-table"><thead><tr>
+          <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
             <SortHeader {...sortProps} column="request">Request</SortHeader><th scope="col">What</th><th scope="col">From</th>
             <SortHeader {...sortProps} column="needed">Due</SortHeader><SortHeader {...sortProps} column="updated">Updated</SortHeader><SortHeader {...sortProps} column="status">Status</SortHeader><th scope="col">Next step</th>
           </tr></thead><tbody>{page.rows.map((request) => { const due = dueText(request, today); const number = displayRequestNumber(request.request_number); return <tr key={request.id}>
@@ -220,7 +220,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
       { label: 'on sale', value: selling.length, gap: undefined as string | undefined },
       { label: 'recorded live', value: selling.filter((row) => !row.gaps.length).length, gap: 'ready' },
       { label: 'need work', value: needsWork, gap: 'any' },
-      ...GAPS.map((key) => ({ label: WEBSHOP_GAP_LABELS[key].toLowerCase(), value: gapCount(key), gap: key as string })),
+      ...GAPS.map((key) => ({ label: WEBSHOP_GAP_LABELS[key].charAt(0).toLowerCase() + WEBSHOP_GAP_LABELS[key].slice(1), value: gapCount(key), gap: key as string })),
     ]
     content = <section className="workspace-section" aria-labelledby="webshop-title">
       <div className="section-heading"><div><h2 id="webshop-title">Public sessions</h2><p>Marketing records each listing by hand after the change is made in Docebo. The portal does not check the webshop.</p></div></div>
@@ -243,7 +243,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
         {search || gap || month ? <Link className="button button-secondary" href={to('webshop')}>Reset</Link> : null}
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{rows.length === 0 ? 'No upcoming public session is published.' : 'No session matches this view.'}</EmptyState> : (
-        <div className="table-wrap"><table className="stack-table"><thead><tr>
+        <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
           <SortHeader {...sortProps} column="session">Session</SortHeader><SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="starts">Starts</SortHeader>
           <th scope="col">Type and venue</th><th scope="col">PIMCore product</th><th scope="col">Docebo listing</th><SortHeader {...sortProps} column="needs">Needs</SortHeader>{mayManage ? <th scope="col">Record</th> : null}
         </tr></thead><tbody>{page.rows.map((row) => <tr key={row.session.id}>
@@ -288,7 +288,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
         {search || wanted ? <Link className="button button-secondary" href={to('products')}>Reset</Link> : null}
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{list.length === 0 ? 'No course has a public session on sale.' : 'No course matches this view.'}</EmptyState> : (
-        <div className="table-wrap"><table className="stack-table"><thead><tr>
+        <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
           <SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="sessions">Sessions on sale</SortHeader><SortHeader {...sortProps} column="next">Next start</SortHeader><th scope="col">Webshop page</th><th scope="col">PIMCore ID</th><SortHeader {...sortProps} column="status">Status</SortHeader>{mayManage ? <th scope="col">Record</th> : null}
         </tr></thead><tbody>{page.rows.map((item) => <tr key={item.id}>
           <td data-label="Course"><span className="cell-title">{item.title}</span><span className="cell-subtitle">{item.seminar ? `Seminar ${item.seminar}` : `${item.code} · not final`}</span></td>
@@ -327,7 +327,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
         {search || cls || within ? <Link className="button button-secondary" href={to('enrollment')}>Reset</Link> : null}
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{selling.length === 0 ? 'No upcoming public session is published.' : 'No session matches this view.'}</EmptyState> : (
-        <div className="table-wrap"><table className="stack-table"><thead><tr>
+        <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
           <SortHeader {...sortProps} column="session">Session</SortHeader><SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="starts">Starts</SortHeader>
           <SortHeader {...sortProps} column="minimum">Minimum</SortHeader><SortHeader {...sortProps} column="confirmed">Confirmed</SortHeader><SortHeader {...sortProps} column="left">Seats left</SortHeader><SortHeader {...sortProps} column="filled">Filled</SortHeader><SortHeader {...sortProps} column="needed">Still needed</SortHeader>
           <th scope="col">Go decision</th><th scope="col">Enrollment</th>
@@ -360,7 +360,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
       {weeks.map((week) => <div className="plan-week" key={week.start}>
         <h3><span>{day(week.start, false)} to {day(week.end, false)}</span> <small>{plural(week.rows.length, 'session', 'sessions')}{week.requests.length ? ` · ${plural(week.requests.length, 'request due', 'requests due')}` : ''}{week.rows.length ? <> · <Link className="table-link" href={`/training?view=week&date=${week.start}&offering=public`}>Open in the training calendar</Link></> : null}</small></h3>
         {week.requests.length ? <ul className="plan-due">{week.requests.map((request) => <li key={request.id}><strong>Due {day(request.needed_by, false)}:</strong> <Link className="table-link" href={to('queue', { q: displayRequestNumber(request.request_number) })}>{displayRequestNumber(request.request_number)}</Link> {request.title}</li>)}</ul> : null}
-        {week.rows.length ? <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Day</th><th scope="col">Session</th><th scope="col">Course</th><th scope="col">Seats</th><th scope="col">Enrollment</th><th scope="col">Go decision</th><th scope="col">Webshop</th></tr></thead><tbody>{week.rows.map((row) => <tr key={row.session.id}>
+        {week.rows.length ? <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr><th scope="col">Day</th><th scope="col">Session</th><th scope="col">Course</th><th scope="col">Seats</th><th scope="col">Enrollment</th><th scope="col">Go decision</th><th scope="col">Webshop</th></tr></thead><tbody>{week.rows.map((row) => <tr key={row.session.id}>
           <td data-label="Day">{formatCalendarDay(row.dateKey, { weekday: 'short', day: 'numeric', month: 'short' })}</td>
           <td data-label="Session">{sessionLink(row)}</td>
           <td data-label="Course"><span className="cell-title">{row.title}</span><span className="cell-subtitle">{modeLabel(row.session.learning_type)} · {row.venue}</span></td>
