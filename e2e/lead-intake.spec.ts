@@ -24,9 +24,11 @@ test('a supervisor records an unassigned lead and assigns it to a sales rep', as
   await rome.getByRole('button', { name: 'Record inquiry' }).click()
   await expect(rome.getByText('Lead recorded. Assign a Sales owner next.')).toBeVisible()
 
-  // Unassigned leads stay hidden from individual sales reps.
+  // Every rep sees an unassigned lead, but only a supervisor chooses someone else as owner.
   await melis.goto('/sales')
-  await expect(melis.getByText(requirement)).toHaveCount(0)
+  const unassigned = melis.getByRole('region', { name: 'Unassigned leads' }).getByRole('row').filter({ hasText: requirement })
+  await expect(unassigned.getByRole('button', { name: /^Take INQ-/ })).toBeVisible()
+  await expect(unassigned.getByRole('combobox')).toHaveCount(0)
 
   const row = rome.getByRole('region', { name: 'Unassigned leads' }).getByRole('row').filter({ hasText: requirement })
   await expect(row).toContainText('Webshop')
@@ -35,8 +37,8 @@ test('a supervisor records an unassigned lead and assigns it to a sales rep', as
   await expect(rome.getByText('Lead assigned.')).toBeVisible()
 
   await melis.reload()
-  await expect(melis.getByText(requirement)).toBeVisible()
-  await expect(melis.getByRole('heading', { name: 'Unassigned leads' })).toHaveCount(0)
+  await expect(melis.getByRole('region', { name: 'Unassigned leads' }).getByText(requirement)).toHaveCount(0)
+  await expect(melis.getByRole('region', { name: 'Pipeline' }).getByRole('row').filter({ hasText: requirement })).toContainText('Melis — Sales')
 })
 
 test('an SAP customer number must be 5 to 10 digits and appears on the customer', async ({ page }) => {

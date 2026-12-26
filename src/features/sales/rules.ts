@@ -19,9 +19,9 @@ export function isUnassignedLead(inquiry: Inquiry): boolean {
   return inquiry.status === 'new' && inquiry.owner_id === null
 }
 
-// Ownership is part of the quotation key, so it is fixed once a quotation exists.
+// A closed lead keeps its owner. The database also refuses completed and cancelled orders.
 export function canReassignInquiry(inquiry: Inquiry): boolean {
-  return inquiry.status === 'new' || inquiry.status === 'qualified'
+  return inquiry.status !== 'lost'
 }
 
 export function quotationTotals(lines: QuotationLine[], discountPercent: number) {

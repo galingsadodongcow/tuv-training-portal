@@ -1,0 +1,32 @@
+import type { WebshopEnquiry, WebshopOrder, WebshopOrderLine, WebshopParticipant } from './parseWebshopEmail'
+
+export type StoredOrderLine = Omit<WebshopOrderLine, 'participants'> & { courseId: string | null }
+export type StoredOrder = Omit<WebshopOrder, 'lines'> & { lines: StoredOrderLine[] }
+
+export interface MailboxImport {
+  id: string
+  inquiry_id: string
+  received_at: string | null
+  details: StoredOrder | WebshopEnquiry
+  /** Participants by course line. Empty when the reader may not see their contact details. */
+  participants: Record<number, WebshopParticipant[]>
+}
+
+export interface MailboxPreview {
+  subject: string
+  receivedAt: string | null
+  email: WebshopOrder | WebshopEnquiry
+  customerId: string | null
+  customerName: string
+  address: string
+  contactName: string
+  contactEmail: string
+  contactPhone: string
+  /** One entry per course named in the email. */
+  courses: { title: string; courseId: string | null; session: string | null }[]
+}
+
+export interface MailboxImportState {
+  message: string
+  preview: MailboxPreview | null
+}

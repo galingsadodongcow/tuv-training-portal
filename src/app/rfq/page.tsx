@@ -11,7 +11,7 @@ import type { BidRequest } from '@/features/bids/types'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canApproveBids, canViewBids, canWriteSales } from '@/lib/permissions'
+import { canManageLead, canApproveBids, canViewBids, canWriteSales } from '@/lib/permissions'
 
 const money = (amount: number) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(amount)
 
@@ -24,7 +24,7 @@ export default async function BidsPage({ searchParams }: { searchParams: Promise
   const profileName = new Map(workspace.profiles.map((item) => [item.id, item.full_name]))
   const inquiryById = new Map(workspace.inquiries.map((item) => [item.id, item]))
   const taken = new Set(bids.map((item) => item.inquiry_id))
-  const available = workspace.inquiries.filter((item) => item.owner_id && !['won', 'lost'].includes(item.status) && !taken.has(item.id))
+  const available = workspace.inquiries.filter((item) => item.owner_id && canManageLead(profile, item.owner_id) && !['won', 'lost'].includes(item.status) && !taken.has(item.id))
   const open = bids.filter(isOpenBid)
   const closed = bids.filter((item) => !isOpenBid(item))
   const waiting = bids.filter((item) => item.status === 'pending_approval')

@@ -6,6 +6,9 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { prepareOrderAction, transitionOrderAction } from '@/features/sales/actions'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber, orderTotal } from '@/features/sales/rules'
+import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
+import { getMailboxImport } from '@/features/mailbox/queries'
+import { LEARNING_TYPE_LABELS } from '@/features/training/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canWriteSales } from '@/lib/permissions'
 
@@ -24,6 +27,7 @@ export default async function OrderPage({
   const order = workspace.orders.find((item) => item.id === id)
   if (!order) notFound()
 
+  const mailboxImport = await getMailboxImport(order.inquiry_id)
   const lines = workspace.orderLines.filter((item) => item.order_id === id)
   const customer = workspace.customers.find((item) => item.id === order.customer_id)
   const contact = workspace.contacts.find((item) => item.id === order.contact_id)
@@ -47,7 +51,7 @@ export default async function OrderPage({
         <div>
           <section className="workspace-section" aria-labelledby="order-lines-title">
             <div className="section-heading"><div><h2 id="order-lines-title">Order lines</h2><p>Copied from the accepted quotation without re-entry.</p></div></div>
-            {lines.length === 0 ? <EmptyState>No order lines are available.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Course</th><th>Modality</th><th>Participants</th><th>Delivery</th><th>Reservation</th><th>Unit price</th><th>Total</th></tr></thead><tbody>{lines.map((line) => { const reservation = workspace.reservations.find((item) => item.order_line_id === line.id && item.status !== 'released'); const selectedSession = workspace.sessions.find((item) => item.id === line.session_id); return <tr key={line.id}><td>{courseName.get(line.course_id)}</td><td className="capitalize">{line.learning_type}</td><td>{line.participant_count}</td><td><span className="capitalize">{line.delivery_intent.replaceAll('_', ' ')}</span>{selectedSession ? <span className="cell-subtitle"><Link className="table-link" href={`/training/sessions/${selectedSession.id}`}>{displayNumber('SES', selectedSession.session_number)}</Link></span> : null}</td><td>{reservation ? <><span className={`workflow-status status-${reservation.status}`}>{reservation.status}</span><span className="cell-subtitle">{reservation.confirmed_seats} confirmed · {reservation.waitlisted_seats} waiting</span></> : 'Operations to schedule'}</td><td>{money(Number(line.unit_price), line.currency)}</td><td>{money(Number(line.unit_price) * line.participant_count, line.currency)}</td></tr> })}</tbody></table></div>}
+            {lines.length === 0 ? <EmptyState>No order lines are available.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Course</th><th>Modality</th><th>Participants</th><th>Delivery</th><th>Reservation</th><th>Unit price</th><th>Total</th></tr></thead><tbody>{lines.map((line) => { const reservation = workspace.reservations.find((item) => item.order_line_id === line.id && item.status !== 'released'); const selectedSession = workspace.sessions.find((item) => item.id === line.session_id); return <tr key={line.id}><td>{courseName.get(line.course_id)}</td><td>{LEARNING_TYPE_LABELS[line.learning_type]}</td><td>{line.participant_count}</td><td><span className="capitalize">{line.delivery_intent.replaceAll('_', ' ')}</span>{selectedSession ? <span className="cell-subtitle"><Link className="table-link" href={`/training/sessions/${selectedSession.id}`}>{displayNumber('SES', selectedSession.session_number)}</Link></span> : null}</td><td>{reservation ? <><span className={`workflow-status status-${reservation.status}`}>{reservation.status}</span><span className="cell-subtitle">{reservation.confirmed_seats} confirmed · {reservation.waitlisted_seats} waiting</span></> : line.learning_type === 'e_learning' ? 'Operations sends access' : 'Operations to schedule'}</td><td>{money(Number(line.unit_price), line.currency)}</td><td>{money(Number(line.unit_price) * line.participant_count, line.currency)}</td></tr> })}</tbody></table></div>}
             <div className="totals-panel"><div className="total-final"><span>Order total</span><strong>{money(orderTotal(lines))}</strong></div></div>
           </section>
 
@@ -69,6 +73,7 @@ export default async function OrderPage({
           <p className="action-note">Send, accept, return, and completion are atomic and audited.</p>
         </aside>
       </div>
+      {mailboxImport ? <MailboxImportPanel record={mailboxImport} /> : null}
     </AppShell>
   )
 }

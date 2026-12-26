@@ -12,6 +12,9 @@ import {
 } from '@/features/sales/actions'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber, quotationTotals } from '@/features/sales/rules'
+import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
+import { getMailboxImport } from '@/features/mailbox/queries'
+import { LEARNING_TYPES, LEARNING_TYPE_LABELS } from '@/features/training/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canApproveDiscount, canViewSales, canWriteSales } from '@/lib/permissions'
 
@@ -31,6 +34,8 @@ export default async function QuotationPage({
   const quotation = workspace.quotations.find((item) => item.id === id)
   if (!quotation) notFound()
 
+  const mailboxImport = await getMailboxImport(quotation.inquiry_id)
+  const webshopOrder = mailboxImport?.details.kind === 'order' ? mailboxImport.details : null
   const lines = workspace.quotationLines.filter((item) => item.quotation_id === id)
   const totals = quotationTotals(lines, Number(quotation.discount_percent))
   const customer = workspace.customers.find((item) => item.id === quotation.customer_id)
@@ -54,10 +59,12 @@ export default async function QuotationPage({
       {notice.message ? <div className="alert alert-success" role="status">{notice.message}</div> : null}
       {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
 
+      {webshopOrder && webshopOrder.netTotal !== null && Math.abs(webshopOrder.netTotal - totals.subtotal) >= 0.01 ? <div className="alert alert-error" role="alert">The webshop order total is {money(webshopOrder.netTotal)} excluding VAT. This quotation adds up to {money(totals.subtotal)}. Compare the lines with the webshop order below. A course missing from the catalogue is not added automatically.</div> : null}
+
       <div className="detail-layout">
         <section className="workspace-section" aria-labelledby="quote-lines-title">
           <div className="section-heading"><div><h2 id="quote-lines-title">Commercial lines</h2><p>Course facts and price are retained as the offer snapshot.</p></div></div>
-          {lines.length === 0 ? <EmptyState>No lines yet. Add at least one before submitting.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Course</th><th>Modality</th><th>Participants</th><th>Delivery plan</th><th>Unit price</th><th>Line total</th><th><span className="sr-only">Action</span></th></tr></thead><tbody>{lines.map((line) => { const selectedSession = workspace.sessions.find((item) => item.id === line.session_id); return <tr key={line.id}><td>{courseName.get(line.course_id)}</td><td className="capitalize">{line.learning_type}</td><td>{line.participant_count}</td><td><span className="capitalize">{line.delivery_intent.replaceAll('_', ' ')}</span>{selectedSession ? <span className="cell-subtitle">{displayNumber('SES', selectedSession.session_number)} · {new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' }).format(new Date(selectedSession.starts_at))}</span> : null}</td><td>{money(Number(line.unit_price), line.currency)}</td><td>{money(Number(line.unit_price) * line.participant_count, line.currency)}</td><td className="cell-action">{canEdit && quotation.status === 'draft' ? <form action={removeQuotationLineAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="line_id" value={line.id} /><Button className="button-quiet button-small" type="submit">Remove</Button></form> : null}</td></tr> })}</tbody></table></div>}
+          {lines.length === 0 ? <EmptyState>No lines yet. Add at least one before submitting.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Course</th><th>Modality</th><th>Participants</th><th>Delivery plan</th><th>Unit price</th><th>Line total</th><th><span className="sr-only">Action</span></th></tr></thead><tbody>{lines.map((line) => { const selectedSession = workspace.sessions.find((item) => item.id === line.session_id); return <tr key={line.id}><td>{courseName.get(line.course_id)}</td><td>{LEARNING_TYPE_LABELS[line.learning_type]}</td><td>{line.participant_count}</td><td><span className="capitalize">{line.delivery_intent.replaceAll('_', ' ')}</span>{selectedSession ? <span className="cell-subtitle">{displayNumber('SES', selectedSession.session_number)} · {new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' }).format(new Date(selectedSession.starts_at))}</span> : null}</td><td>{money(Number(line.unit_price), line.currency)}</td><td>{money(Number(line.unit_price) * line.participant_count, line.currency)}</td><td className="cell-action">{canEdit && quotation.status === 'draft' ? <form action={removeQuotationLineAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="line_id" value={line.id} /><Button className="button-quiet button-small" type="submit">Remove</Button></form> : null}</td></tr> })}</tbody></table></div>}
 
           <div className="totals-panel"><div><span>Subtotal</span><strong>{money(totals.subtotal)}</strong></div><div><span>Discount ({Number(quotation.discount_percent)}%)</span><strong>−{money(totals.discount)}</strong></div><div className="total-final"><span>Total</span><strong>{money(totals.total)}</strong></div></div>
 
@@ -66,7 +73,7 @@ export default async function QuotationPage({
             <h3>Add course line</h3>
             <div className="field-grid field-grid-three">
               <label className="field"><span>Course</span><select name="course_id" required defaultValue=""><option value="" disabled>Choose course</option>{workspace.courses.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.title}</option>)}</select></label>
-              <label className="field"><span>Modality</span><select name="learning_type"><option value="classroom">Classroom</option><option value="virtual">Virtual</option><option value="onsite">Onsite</option></select></label>
+              <label className="field"><span>Modality</span><select name="learning_type">{LEARNING_TYPES.map((type) => <option key={type} value={type}>{LEARNING_TYPE_LABELS[type]}</option>)}</select></label>
               <label className="field"><span>Participants</span><input name="participant_count" type="number" min="1" step="1" required /></label>
               <label className="field"><span>Unit price</span><input name="unit_price" type="number" min="0" step="0.01" required /></label>
               <label className="field"><span>Currency</span><input name="currency" defaultValue="PHP" minLength={3} maxLength={3} required /></label>
@@ -90,6 +97,7 @@ export default async function QuotationPage({
           <p className="action-note">Approval and lifecycle changes are validated and audited by PostgreSQL.</p>
         </aside>
       </div>
+      {mailboxImport ? <MailboxImportPanel record={mailboxImport} /> : null}
     </AppShell>
   )
 }
