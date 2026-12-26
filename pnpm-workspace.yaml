@@ -3,4 +3,7 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
   workerd: true
+minimumReleaseAgeExclude:
+  - '@tanstack/query-core@5.108.10'
+  - '@tanstack/react-query@5.108.10'
 verifyDepsBeforeRun: false

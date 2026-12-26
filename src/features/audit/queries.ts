@@ -1,22 +1,17 @@
 import { createClient } from '@/lib/supabase/server'
-import type { AuditWorkspace } from './types'
+import type { AuditListSetup } from './types'
 
-export async function getAuditWorkspace(filters: { action?: string; entity?: string }): Promise<AuditWorkspace> {
+/** What the audit list needs besides its rows: names for the Actor column and choices for the Entity filter. */
+export async function getAuditListSetup(): Promise<AuditListSetup> {
   const supabase = await createClient()
-  let eventsQuery = supabase.from('audit_events')
-    .select('id, actor_id, action, entity_type, entity_id, reason, details, occurred_at')
-    .order('occurred_at', { ascending: false })
-    .limit(200)
-  if (filters.action) eventsQuery = eventsQuery.ilike('action', `%${filters.action}%`)
-  if (filters.entity) eventsQuery = eventsQuery.eq('entity_type', filters.entity)
-
-  const [events, profiles] = await Promise.all([
-    eventsQuery,
+  const [recent, profiles] = await Promise.all([
+    // The Entity filter offers the entity types seen in the latest 1,000 events.
+    supabase.from('audit_events').select('entity_type').order('id', { ascending: false }).limit(1000),
     supabase.from('profiles').select('id, full_name').eq('is_active', true).order('full_name'),
   ])
-  if (events.error || profiles.error) throw new Error('Audit history could not be loaded.')
+  if (recent.error || profiles.error) throw new Error('Audit history could not be loaded.')
   return {
-    events: (events.data ?? []) as AuditWorkspace['events'],
-    profiles: (profiles.data ?? []) as AuditWorkspace['profiles'],
+    entities: Array.from(new Set((recent.data ?? []).map((item) => item.entity_type as string))).sort(),
+    profiles: (profiles.data ?? []) as AuditListSetup['profiles'],
   }
 }

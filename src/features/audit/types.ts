@@ -14,7 +14,7 @@ export interface AuditProfile {
   full_name: string
 }
 
-export interface AuditWorkspace {
-  events: AuditEvent[]
+export interface AuditListSetup {
+  entities: string[]
   profiles: AuditProfile[]
 }
