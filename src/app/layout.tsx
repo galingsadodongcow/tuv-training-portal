@@ -4,7 +4,7 @@ import './globals.css'
 const siteUrl = new URL(
   process.env.NEXT_PUBLIC_SITE_URL ?? 'https://tuv-training-portal.netlify.app',
 )
-const title = 'Academy Portal'
+const title = 'TÜV Rheinland Academy Portal'
 const description = 'Sales, training, and fulfilment in one place'
 
 export const metadata: Metadata = {
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
       url: new URL('/og.png', siteUrl),
       width: 1745,
       height: 909,
-      alt: 'Academy Portal — Sales, training, and fulfilment in one place',
+      alt: 'TÜV Rheinland Academy Portal — Sales, training, and fulfilment in one place',
     }],
   },
   twitter: {

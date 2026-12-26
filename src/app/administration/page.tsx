@@ -1,7 +1,8 @@
+import { ActionForm } from '@/components/ui/ActionForm'
+import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
-import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { updateProfileAccessAction } from '@/features/access/actions'
@@ -28,12 +29,12 @@ const money = (amount: number, currency: string) =>
 
 function ActiveToggle({ entity, id, active }: { entity: string; id: string; active: boolean }) {
   return (
-    <form action={setActiveAction}>
+    <ActionForm name="administration-1" action={setActiveAction}>
       <input type="hidden" name="entity" value={entity} />
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="is_active" value={String(!active)} />
-      <Button className="button-quiet button-small" type="submit">{active ? 'Deactivate' : 'Activate'}</Button>
-    </form>
+      <SubmitButton className="button-quiet button-small">{active ? 'Deactivate' : 'Activate'}</SubmitButton>
+    </ActionForm>
   )
 }
 
@@ -114,7 +115,7 @@ export default async function AdministrationPage({
               </table>
             )}
           </div>
-          <form action={createCategoryAction} className="side-form" aria-label="Create category">
+          <ActionForm name="administration-new-1" action={createCategoryAction} className="side-form" aria-label="Create category">
             <h3>New category</h3>
             <label className="field"><span>Name</span><input name="name" maxLength={100} required /></label>
             <label className="field">
@@ -124,8 +125,8 @@ export default async function AdministrationPage({
                 {roots.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
               </select>
             </label>
-            <Button type="submit">Create category</Button>
-          </form>
+            <SubmitButton>Create category</SubmitButton>
+          </ActionForm>
         </div>
       </section>
 
@@ -153,7 +154,7 @@ export default async function AdministrationPage({
         </div>
 
         <div className="form-grid">
-          <form action={createCourseAction} className="side-form" aria-label="Create course">
+          <ActionForm name="administration-new-2" action={createCourseAction} className="side-form" aria-label="Create course">
             <h3>New course</h3>
             <div className="field-grid">
               <label className="field"><span>Code</span><input name="code" maxLength={30} placeholder="ISO-9001" required /></label>
@@ -163,10 +164,10 @@ export default async function AdministrationPage({
               <label className="field"><span>Default capacity</span><input name="default_capacity" type="number" min="1" step="1" defaultValue="20" required /></label>
               <label className="field"><span>Default minimum participants</span><input name="default_min_participants" type="number" min="1" step="1" defaultValue="8" required /></label>
             </div>
-            <Button type="submit" disabled={activeCategories.length === 0}>Create course</Button>
-          </form>
+            <SubmitButton disabled={activeCategories.length === 0}>Create course</SubmitButton>
+          </ActionForm>
 
-          <form action={createPriceAction} className="side-form" aria-label="Add standard price">
+          <ActionForm name="administration-new-3" action={createPriceAction} className="side-form" aria-label="Add standard price">
             <h3>Add standard price</h3>
             <label className="field"><span>Course</span><select name="course_id" required defaultValue=""><option value="" disabled>Choose course</option>{activeCourses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.title}</option>)}</select></label>
             <div className="field-grid">
@@ -175,8 +176,8 @@ export default async function AdministrationPage({
               <label className="field field-wide"><span>Amount</span><input name="amount" type="number" min="0" step="0.01" required /></label>
             </div>
             <p className="form-help">Deactivate a current price before adding its replacement. Historical prices remain visible.</p>
-            <Button type="submit" disabled={activeCourses.length === 0}>Add price</Button>
-          </form>
+            <SubmitButton disabled={activeCourses.length === 0}>Add price</SubmitButton>
+          </ActionForm>
         </div>
 
         <div className="table-wrap compact-table">
@@ -211,14 +212,14 @@ export default async function AdministrationPage({
               </tbody></table>
             )}
           </div>
-          <form action={createTrainerUnavailabilityAction} className="side-form">
+          <ActionForm name="administration-2" action={createTrainerUnavailabilityAction} className="side-form">
             <h3>Block trainer time</h3>
             <label className="field"><span>Trainer</span><select name="trainer_id" required defaultValue=""><option value="" disabled>Choose trainer</option>{activeTrainers.map((trainer) => <option value={trainer.id} key={trainer.id}>{trainer.name}</option>)}</select></label>
             <label className="field"><span>Starts (Manila)</span><input name="starts_at" type="datetime-local" required /></label>
             <label className="field"><span>Ends (Manila)</span><input name="ends_at" type="datetime-local" required /></label>
             <label className="field"><span>Reason</span><input name="reason" minLength={3} maxLength={300} required /></label>
-            <Button type="submit">Record unavailability</Button>
-          </form>
+            <SubmitButton>Record unavailability</SubmitButton>
+          </ActionForm>
         </div>
       </section>
 
@@ -244,17 +245,17 @@ export default async function AdministrationPage({
             )}
           </div>
           <div className="form-stack-card">
-            <form action={createTrainerAction} className="side-form" aria-label="Create trainer">
+            <ActionForm name="administration-new-4" action={createTrainerAction} className="side-form" aria-label="Create trainer">
               <h3>New trainer</h3>
               <label className="field"><span>Name</span><input name="name" maxLength={120} required /></label>
-              <Button type="submit">Create trainer</Button>
-            </form>
-            <form action={createQualificationAction} className="side-form" aria-label="Add trainer qualification">
+              <SubmitButton>Create trainer</SubmitButton>
+            </ActionForm>
+            <ActionForm name="administration-new-5" action={createQualificationAction} className="side-form" aria-label="Add trainer qualification">
               <h3>Add qualification</h3>
               <label className="field"><span>Trainer</span><select name="trainer_id" required defaultValue=""><option value="" disabled>Choose trainer</option>{activeTrainers.map((trainer) => <option key={trainer.id} value={trainer.id}>{trainer.name}</option>)}</select></label>
               <label className="field"><span>Course</span><select name="course_id" required defaultValue=""><option value="" disabled>Choose course</option>{activeCourses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.title}</option>)}</select></label>
-              <Button type="submit" disabled={!activeTrainers.length || !activeCourses.length}>Add qualification</Button>
-            </form>
+              <SubmitButton disabled={!activeTrainers.length || !activeCourses.length}>Add qualification</SubmitButton>
+            </ActionForm>
           </div>
         </div>
       </section>
@@ -279,7 +280,7 @@ export default async function AdministrationPage({
               </table>
             )}
           </div>
-          <form action={createVenueAction} className="side-form" aria-label="Create venue">
+          <ActionForm name="administration-new-6" action={createVenueAction} className="side-form" aria-label="Create venue">
             <h3>New venue</h3>
             <label className="field"><span>Name</span><input name="name" maxLength={120} required /></label>
             <label className="field"><span>Type</span><select name="venue_type"><option value="physical">Physical</option><option value="virtual">Virtual</option></select></label>
@@ -288,8 +289,8 @@ export default async function AdministrationPage({
               <summary>More options</summary>
               <label className="field"><span>Address or joining reference</span><textarea name="address" rows={3} maxLength={500} /></label>
             </details>
-            <Button type="submit">Create venue</Button>
-          </form>
+            <SubmitButton>Create venue</SubmitButton>
+          </ActionForm>
         </div>
       </section>
 
@@ -303,14 +304,14 @@ export default async function AdministrationPage({
               </tbody></table>
             )}
           </div>
-          <form action={createRoomAction} className="side-form">
+          <ActionForm name="administration-3" action={createRoomAction} className="side-form">
             <h3>New room</h3>
             <label className="field"><span>Physical venue</span><select name="venue_id" required defaultValue=""><option value="" disabled>Choose venue</option>{catalogue.venues.filter((venue) => venue.is_active && venue.venue_type === 'physical').map((venue) => <option value={venue.id} key={venue.id}>{venue.name}</option>)}</select></label>
             <label className="field"><span>Room name</span><input name="name" maxLength={120} required /></label>
             <label className="field"><span>Capacity</span><input name="capacity" type="number" min="1" step="1" required /></label>
             <label className="field"><span>Equipment <small>optional</small></span><textarea name="equipment" rows={3} maxLength={1000} /></label>
-            <Button type="submit">Create room</Button>
-          </form>
+            <SubmitButton>Create room</SubmitButton>
+          </ActionForm>
         </div>
       </section>
 
@@ -326,7 +327,7 @@ export default async function AdministrationPage({
                   <td className="capitalize">{managedProfile.is_sales_supervisor ? 'Sales supervisor' : managedProfile.role}</td>
                   <td><StatusBadge active={managedProfile.is_active} /></td>
                   <td>
-                    <form action={updateProfileAccessAction} className="inline-access-form">
+                    <ActionForm name="administration-4" action={updateProfileAccessAction} className="inline-access-form">
                       <input type="hidden" name="id" value={managedProfile.id} />
                       <label className="sr-only" htmlFor={`role-${managedProfile.id}`}>Role for {managedProfile.full_name}</label>
                       <select id={`role-${managedProfile.id}`} name="role" defaultValue={managedProfile.role}>
@@ -342,8 +343,8 @@ export default async function AdministrationPage({
                         <option value="active">Active</option>
                         <option value="inactive">Inactive</option>
                       </select>
-                      <Button className="button-quiet button-small" type="submit">Save</Button>
-                    </form>
+                      <SubmitButton className="button-quiet button-small">Save</SubmitButton>
+                    </ActionForm>
                   </td>
                 </tr>
               ))}</tbody>

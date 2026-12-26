@@ -16,13 +16,13 @@ export interface RoleCapability {
 
 const NAVIGATION: Record<Role, NavigationItem[]> = {
   administrator: [
-    { href: '/administration', label: 'Administration', area: 'administration' },
+    { href: '/administration', label: 'Setup', area: 'administration' },
     { href: '/my-work', label: 'My Work', area: 'my-work' },
     { href: '/leads', label: 'Leads', area: 'leads' },
     { href: '/training', label: 'Training calendar', area: 'training' },
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
     { href: '/evaluations', label: 'Evaluations', area: 'evaluations' },
-    { href: '/sales', label: 'Sales', area: 'sales' },
+    { href: '/sales', label: 'Quotes and orders', area: 'sales' },
     { href: '/rfq', label: 'RFQ and RFP', area: 'rfq' },
     { href: '/customers', label: 'Customers', area: 'customers' },
     { href: '/pnl', label: 'PnL', area: 'pnl' },
@@ -39,13 +39,13 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
     { href: '/pnl', label: 'PnL', area: 'pnl' },
     { href: '/overview', label: 'Delivery reports', area: 'overview' },
     { href: '/customers', label: 'Customers', area: 'customers' },
-    { href: '/administration', label: 'Training setup', area: 'administration' },
+    { href: '/administration', label: 'Setup', area: 'administration' },
     { href: '/marketing', label: 'Marketing', area: 'marketing' },
   ],
   sales: [
     { href: '/my-work', label: 'My Work', area: 'my-work' },
     { href: '/leads', label: 'Leads', area: 'leads' },
-    { href: '/sales', label: 'Sales', area: 'sales' },
+    { href: '/sales', label: 'Quotes and orders', area: 'sales' },
     { href: '/rfq', label: 'RFQ and RFP', area: 'rfq' },
     { href: '/training', label: 'Training calendar', area: 'training' },
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
@@ -102,6 +102,47 @@ export function navigationForProfile(profile: Profile): NavigationItem[] {
     return [...navigation.slice(0, salesIndex + 1), { href: '/overview', label: 'Team reports', area: 'overview' }, { href: '/pnl', label: 'PnL', area: 'pnl' }, ...navigation.slice(salesIndex + 1)]
   }
   return navigation
+}
+
+export interface NavigationGroup {
+  label: string
+  items: NavigationItem[]
+}
+
+const GROUP_ORDER = ['My Work', 'Sales', 'Training', 'Finance and reports', 'Setup'] as const
+
+const AREA_GROUP: Record<WorkArea, (typeof GROUP_ORDER)[number]> = {
+  'my-work': 'My Work',
+  leads: 'Sales',
+  sales: 'Sales',
+  rfq: 'Sales',
+  customers: 'Sales',
+  training: 'Training',
+  participants: 'Training',
+  evaluations: 'Training',
+  pnl: 'Finance and reports',
+  overview: 'Finance and reports',
+  audit: 'Finance and reports',
+  administration: 'Setup',
+  marketing: 'Setup',
+}
+
+// The menu shows the same pages as navigationForProfile, in groups. It grants nothing: pages and the database decide access.
+export function navigationGroupsForProfile(profile: Profile): NavigationGroup[] {
+  const items = navigationForProfile(profile)
+  const leadsMarketing = profile.role === 'administrator'
+  const groups: NavigationGroup[] = GROUP_ORDER
+    .map((label) => ({ label: label as string, items: items.filter((item) => AREA_GROUP[item.area] === label && !(leadsMarketing && item.area === 'marketing')) }))
+    .filter((group) => group.items.length > 0)
+    .map((group) => group.items.every((item) => item.area === 'marketing') ? { ...group, label: 'Marketing' } : group)
+  if (leadsMarketing) {
+    const marketing = items.filter((item) => item.area === 'marketing')
+    return marketing.length > 0 ? [{ label: 'Marketing', items: marketing }, ...groups] : groups
+  }
+  // The group that holds the role's home page comes first.
+  const home = homePath(profile.role)
+  const homeIndex = groups.findIndex((group) => group.items.some((item) => item.href === home))
+  return homeIndex > 0 ? [groups[homeIndex], ...groups.slice(0, homeIndex), ...groups.slice(homeIndex + 1)] : groups
 }
 
 export function homePath(role: Role): NavigationItem['href'] {

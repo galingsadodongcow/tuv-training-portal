@@ -1,7 +1,8 @@
+import { ActionForm } from '@/components/ui/ActionForm'
+import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
-import { Button } from '@/components/ui/Button'
 import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
 import { getMailboxImport } from '@/features/mailbox/queries'
 import { createQuotationAction, qualifyInquiryAction } from '@/features/sales/actions'
@@ -54,8 +55,8 @@ export default async function LeadPage({ params, searchParams }: {
       <aside className="action-panel" aria-label="Lead actions">
         <h2>Sales owner</h2>
         <LeadOwner inquiry={inquiry} profile={profile} salesProfiles={workspace.profiles.filter((item) => item.role === 'sales')} returnTo={`/leads/${id}`} />
-        {canWork && inquiry.status === 'new' && !isOrder ? <form action={qualifyInquiryAction}><input type="hidden" name="inquiry_id" value={id} /><Button type="submit">Qualify</Button></form> : null}
-        {canWork && readyToQuote ? <form action={createQuotationAction}><input type="hidden" name="inquiry_id" value={id} /><Button type="submit">Create quote</Button></form> : null}
+        {canWork && inquiry.status === 'new' && !isOrder ? <ActionForm name="leads-id-1" action={qualifyInquiryAction}><input type="hidden" name="inquiry_id" value={id} /><SubmitButton>Qualify</SubmitButton></ActionForm> : null}
+        {canWork && readyToQuote ? <ActionForm name="leads-id-2" action={createQuotationAction}><input type="hidden" name="inquiry_id" value={id} /><SubmitButton>Create quote</SubmitButton></ActionForm> : null}
         {quotation && canWork ? <Link className="button button-secondary" href={`/sales/quotes/${quotation.id}`}>Open {displayNumber('Q', quotation.quotation_number)}</Link> : null}
         {order ? <Link className="button button-secondary" href={`/sales/orders/${order.id}`}>Open {displayNumber('ORD', order.order_number)}</Link> : null}
       </aside>

@@ -10,7 +10,7 @@ export default async function ResetPasswordPage({ searchParams }: { searchParams
   return (
     <main className="auth-page">
       <section className="auth-card" aria-labelledby="reset-title">
-        <div className="auth-brand"><span className="brand-mark">AP</span></div>
+        <div className="auth-brand"><span className="brand-name">TÜV Rheinland</span></div>
         <p className="eyebrow">Account recovery</p>
         <h1 id="reset-title">Reset your password</h1>
         <p className="muted">Use a recovery code instead of the email link. This prevents corporate link scanners from consuming your reset request.</p>
