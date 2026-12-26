@@ -1,6 +1,6 @@
 import type { CommercialWorkspace, Inquiry, OrderStatus } from '@/features/sales/types'
-import type { DeliverySession, DeliveryWorkspace, Participant } from '@/features/delivery/types'
-import { sessionDateKey } from '../delivery/calendar'
+import type { DeliveryScheduleBlock, DeliverySession, DeliveryWorkspace, Participant } from '@/features/delivery/types'
+import { manilaDateKey, sessionDateKey } from '../delivery/calendar'
 import type {
   CoursePerformanceRow,
   ManagementReport,
@@ -15,8 +15,9 @@ const ORDER_STATUS_ORDER: OrderStatus[] = ['draft', 'pending_operations', 'retur
 const ENROLLED_STATUSES = new Set(['registered', 'confirmed', 'completed', 'no_show'])
 const COMMITTED_ORDER_STATUSES = new Set(['pending_operations', 'with_operations', 'fulfillment', 'completed'])
 
+/** Compares on the Philippine business date, never on the UTC date of the timestamp. */
 function inDateRange(value: string, from: string, to: string): boolean {
-  const date = value.slice(0, 10)
+  const date = manilaDateKey(value)
   return (!from || date >= from) && (!to || date <= to)
 }
 
@@ -46,7 +47,7 @@ function orderLineValue(participantCount: number, unitPrice: number): number {
   return participantCount * unitPrice
 }
 
-function buildMonthlyDelivery(sessions: DeliverySession[], participants: Participant[]): MonthlyDeliveryPoint[] {
+function buildMonthlyDelivery(sessions: DeliverySession[], participants: Participant[], seats: (session: DeliverySession) => number = (session) => session.capacity): MonthlyDeliveryPoint[] {
   const keys = Array.from(new Set(sessions.map(sessionMonthKey))).sort()
   return keys.map((key) => {
     const monthSessions = sessions.filter((session) => sessionMonthKey(session) === key && session.status !== 'cancelled')
@@ -56,7 +57,7 @@ function buildMonthlyDelivery(sessions: DeliverySession[], participants: Partici
       label: monthLabel(key),
       sessions: monthSessions.length,
       enrolled: participants.filter((participant) => sessionIds.has(participant.session_id) && participantIsEnrolled(participant)).length,
-      capacity: monthSessions.reduce((total, session) => total + session.capacity, 0),
+      capacity: monthSessions.reduce((total, session) => total + seats(session), 0),
     }
   })
 }
@@ -66,52 +67,112 @@ export function buildManagementReport(
   delivery: DeliveryWorkspace,
   filters: ReportingFilters,
 ): ManagementReport {
-  const deliveryOrder = new Map(delivery.orders.map((order) => [order.id, order]))
+  // How an order line reaches a session: the line names the session, a seat reservation joins them,
+  // or the session was created for the line or for the order (private training).
+  const reservations = [...new Map([...(commercial.reservations ?? []), ...(delivery.reservations ?? [])].map((item) => [item.id, item])).values()]
+    .filter((item) => item.status !== 'released')
   const commercialOrderLines = commercial.orderLines
-  const orderIdsForCourse = new Set(commercialOrderLines.filter((line) => !filters.courseId || line.course_id === filters.courseId).map((line) => line.order_id))
+  const lineOrderId = new Map<string, string>()
+  for (const line of delivery.orderLines ?? []) lineOrderId.set(line.id, line.order_id)
+  for (const line of commercialOrderLines) lineOrderId.set(line.id, line.order_id)
+  const orderCustomer = new Map<string, string>()
+  for (const order of delivery.orders ?? []) orderCustomer.set(order.id, order.customer_id)
+  for (const order of commercial.orders) orderCustomer.set(order.id, order.customer_id)
 
-  const sessions = delivery.sessions.filter((session) => {
-    const order = session.order_id ? deliveryOrder.get(session.order_id) : undefined
-    return inDateRange(sessionDateKey(session), filters.from, filters.to)
-      && (!filters.customerId || order?.customer_id === filters.customerId)
-      && (!filters.courseId || session.course_id === filters.courseId)
-      && (!filters.trainerId || session.trainer_id === filters.trainerId)
-      && (!filters.venueId || session.venue_id === filters.venueId)
-  })
+  const sessionLines = new Map<string, Set<string>>()
+  const sessionOrders = new Map<string, Set<string>>()
+  const link = (map: Map<string, Set<string>>, sessionId: string | null | undefined, id: string | null | undefined) => {
+    if (!sessionId || !id) return
+    map.set(sessionId, (map.get(sessionId) ?? new Set()).add(id))
+  }
+  for (const line of [...(delivery.orderLines ?? []), ...commercialOrderLines]) link(sessionLines, line.session_id, line.id)
+  for (const reservation of reservations) link(sessionLines, reservation.session_id, reservation.order_line_id)
+  for (const session of delivery.sessions) {
+    link(sessionLines, session.id, session.order_line_id)
+    link(sessionOrders, session.id, session.order_id)
+  }
+  for (const [sessionId, lines] of sessionLines) for (const lineId of lines) link(sessionOrders, sessionId, lineOrderId.get(lineId))
+
+  const blocksOf = new Map<string, DeliveryScheduleBlock[]>()
+  for (const block of delivery.scheduleBlocks ?? []) blocksOf.set(block.session_id, [...(blocksOf.get(block.session_id) ?? []), block])
+  const participantsOf = new Map<string, Participant[]>()
+  for (const participant of delivery.participants) participantsOf.set(participant.session_id, [...(participantsOf.get(participant.session_id) ?? []), participant])
+
+  const sessionHasCustomer = (session: DeliverySession, customerId: string) =>
+    [...(sessionOrders.get(session.id) ?? [])].some((orderId) => orderCustomer.get(orderId) === customerId)
+    || (participantsOf.get(session.id) ?? []).some((participant) => participant.customer_id === customerId)
+  const sessionHasTrainer = (session: DeliverySession, trainerId: string) =>
+    session.trainer_id === trainerId || (blocksOf.get(session.id) ?? []).some((block) => block.trainer_id === trainerId)
+  const sessionHasVenue = (session: DeliverySession, venueId: string) =>
+    session.venue_id === venueId || (blocksOf.get(session.id) ?? []).some((block) => block.venue_id === venueId)
+
+  const sessions = delivery.sessions.filter((session) => inDateRange(sessionDateKey(session), filters.from, filters.to)
+    && (!filters.customerId || sessionHasCustomer(session, filters.customerId))
+    && (!filters.courseId || session.course_id === filters.courseId)
+    && (!filters.trainerId || sessionHasTrainer(session, filters.trainerId))
+    && (!filters.venueId || sessionHasVenue(session, filters.venueId)))
   const sessionIds = new Set(sessions.map((session) => session.id))
-  const linkedOrderIds = new Set(sessions.map((session) => session.order_id).filter((id): id is string => Boolean(id)))
-  const participants = delivery.participants.filter((participant) => sessionIds.has(participant.session_id))
+  // With a customer filter, only that customer's people count. Other companies in a public session stay out.
+  const participants = delivery.participants.filter((participant) => sessionIds.has(participant.session_id)
+    && (!filters.customerId || participant.customer_id === filters.customerId))
 
-  const orders = commercial.orders.filter((order) => {
-    const resourceFilterMatches = (!filters.trainerId && !filters.venueId) || linkedOrderIds.has(order.id)
-    return inDateRange(order.created_at, filters.from, filters.to)
-      && (!filters.customerId || order.customer_id === filters.customerId)
-      && (!filters.courseId || orderIdsForCourse.has(order.id))
-      && resourceFilterMatches
-  })
+  // Seats in scope. With a customer filter on a session shared by several companies, the seats are
+  // the ones that customer reserved, or the people it registered when no reservation exists.
+  const seatsInScope = (session: DeliverySession): number => {
+    if (!filters.customerId || session.offering_type !== 'public') return session.capacity
+    const reserved = reservations.filter((item) => item.session_id === session.id && orderCustomer.get(lineOrderId.get(item.order_line_id) ?? '') === filters.customerId)
+      .reduce((total, item) => total + item.requested_seats, 0)
+    return reserved || participants.filter((participant) => participant.session_id === session.id && participantIsEnrolled(participant)).length
+  }
+
+  const resourceFilter = Boolean(filters.trainerId || filters.venueId)
+  const linesInSessionScope = new Set<string>()
+  const ordersInSessionScope = new Set<string>()
+  for (const session of sessions) {
+    for (const lineId of sessionLines.get(session.id) ?? []) linesInSessionScope.add(lineId)
+    for (const orderId of sessionOrders.get(session.id) ?? []) ordersInSessionScope.add(orderId)
+  }
+  // A private session may name its order without naming the line. Then every line of that order belongs to it.
+  const ordersLinkedWithoutLine = new Set(sessions.filter((session) => session.order_id && !session.order_line_id && !(sessionLines.get(session.id)?.size)).map((session) => session.order_id as string))
+  const lineMatchesResource = (line: { id: string; order_id: string }) => !resourceFilter || linesInSessionScope.has(line.id) || ordersLinkedWithoutLine.has(line.order_id)
+
+  const orderIdsForCourse = new Set(commercialOrderLines.filter((line) => !filters.courseId || line.course_id === filters.courseId).map((line) => line.order_id))
+  const orders = commercial.orders.filter((order) => inDateRange(order.created_at, filters.from, filters.to)
+    && (!filters.customerId || order.customer_id === filters.customerId)
+    && (!filters.courseId || orderIdsForCourse.has(order.id))
+    && (!resourceFilter || ordersInSessionScope.has(order.id)))
   const orderIds = new Set(orders.map((order) => order.id))
-  const availableCurrencies = Array.from(new Set(commercial.orderLines.filter((line) => orderIds.has(line.order_id)).map((line) => line.currency))).sort()
-  const currency = availableCurrencies.includes(filters.currency) ? filters.currency : availableCurrencies[0] ?? 'PHP'
-  const orderLines = commercial.orderLines.filter((line) => orderIds.has(line.order_id) && line.currency === currency && (!filters.courseId || line.course_id === filters.courseId))
+  const scopedLines = commercialOrderLines.filter((line) => orderIds.has(line.order_id) && (!filters.courseId || line.course_id === filters.courseId) && lineMatchesResource(line))
+  const availableCurrencies = Array.from(new Set(scopedLines.map((line) => line.currency))).sort()
+  // The chosen currency stays, also when the scope holds no record in it. Another currency is never shown in its place.
+  const currency = filters.currency || (availableCurrencies.includes('PHP') ? 'PHP' : availableCurrencies[0] ?? 'PHP')
+  const orderLines = scopedLines.filter((line) => line.currency === currency)
+  // Orders that carry value in this currency. Counts beside a money figure use the same orders.
+  const currencyOrderIds = new Set(orderLines.map((line) => line.order_id))
   const inquiries = commercial.inquiries.filter((inquiry) => inDateRange(inquiry.created_at, filters.from, filters.to) && (!filters.customerId || inquiry.customer_id === filters.customerId) && (!filters.courseId || inquiry.course_id === filters.courseId))
 
-  const quotations = commercial.quotations.filter((quotation) => inDateRange(quotation.created_at, filters.from, filters.to) && (!filters.customerId || quotation.customer_id === filters.customerId))
+  const quotationIdsForCourse = new Set((commercial.quotationLines ?? []).filter((item) => item.course_id === filters.courseId).map((item) => item.quotation_id))
+  const quotations = commercial.quotations.filter((quotation) => inDateRange(quotation.created_at, filters.from, filters.to) && (!filters.customerId || quotation.customer_id === filters.customerId)
+    && (!filters.courseId || quotationIdsForCourse.has(quotation.id)))
   const enrolledParticipants = participants.filter(participantIsEnrolled)
   const completedOutcomes = participants.filter(participantOutcomeIsComplete)
   const waitlisted = participants.filter((participant) => participant.status === 'waitlisted').length
-  const capacity = sessions.filter((session) => session.status !== 'cancelled').reduce((total, session) => total + session.capacity, 0)
+  const capacity = sessions.filter((session) => session.status !== 'cancelled').reduce((total, session) => total + seatsInScope(session), 0)
   const closedInquiries = inquiries.filter((inquiry) => ['won', 'lost'].includes(inquiry.status))
   const wonInquiries = closedInquiries.filter((inquiry) => inquiry.status === 'won').length
-  const committedOrderIds = new Set(orders.filter((order) => COMMITTED_ORDER_STATUSES.has(order.status)).map((order) => order.id))
+  const committedOrderIds = new Set(orders.filter((order) => COMMITTED_ORDER_STATUSES.has(order.status) && currencyOrderIds.has(order.id)).map((order) => order.id))
   const committedValue = orderLines.filter((line) => committedOrderIds.has(line.order_id)).reduce((total, line) => total + orderLineValue(line.participant_count, line.unit_price), 0)
   const activeSessions = sessions.filter((session) => ['scheduled', 'open', 'in_progress'].includes(session.status)).length
   const activeOrders = orders.filter((order) => !['completed', 'cancelled'].includes(order.status)).length
-  const seatUtilization = asPercent(enrolledParticipants.length, capacity)
+  // Seats and people of the same sessions: a cancelled session adds neither seats nor people.
+  const runningSessionIds = new Set(sessions.filter((session) => session.status !== 'cancelled').map((session) => session.id))
+  const seatedParticipants = enrolledParticipants.filter((participant) => runningSessionIds.has(participant.session_id)).length
+  const seatUtilization = asPercent(seatedParticipants, capacity)
   const outcomeCompletion = asPercent(completedOutcomes.length, enrolledParticipants.length)
   const conversionRate = asPercent(wonInquiries, closedInquiries.length)
 
   const pipeline: PipelinePoint[] = ORDER_STATUS_ORDER.map((status) => {
-    const statusOrders = orders.filter((order) => order.status === status)
+    const statusOrders = orders.filter((order) => order.status === status && currencyOrderIds.has(order.id))
     const statusOrderIds = new Set(statusOrders.map((order) => order.id))
     return {
       key: status,
@@ -126,7 +187,7 @@ export function buildManagementReport(
     const courseSessionIds = new Set(courseSessions.map((session) => session.id))
     const courseParticipants = participants.filter((participant) => courseSessionIds.has(participant.session_id))
     const courseEnrolled = courseParticipants.filter(participantIsEnrolled)
-    const courseCapacity = courseSessions.reduce((total, session) => total + session.capacity, 0)
+    const courseCapacity = courseSessions.reduce((total, session) => total + seatsInScope(session), 0)
     return {
       id: course.id,
       code: course.code,
@@ -140,15 +201,27 @@ export function buildManagementReport(
     }
   }).filter((row) => row.sessions > 0).sort((a, b) => b.sessions - a.sessions || b.enrolled - a.enrolled)
 
+  const hours = (startsAt: string, endsAt: string) => Math.max(0, new Date(endsAt).getTime() - new Date(startsAt).getTime()) / 3_600_000
+  const courseMinutes = new Map(delivery.courses.map((course) => [course.id, course.duration_minutes]))
   const trainers: TrainerPerformanceRow[] = delivery.trainers.map((trainer) => {
-    const trainerSessions = sessions.filter((session) => session.trainer_id === trainer.id && session.status !== 'cancelled')
+    const trainerSessions = sessions.filter((session) => session.status !== 'cancelled' && sessionHasTrainer(session, trainer.id))
     const trainerSessionIds = new Set(trainerSessions.map((session) => session.id))
     const trainerParticipants = participants.filter((participant) => trainerSessionIds.has(participant.session_id))
+    // Scheduled hours come from the schedule blocks, each counted for the trainer of that block.
+    // Nights and gaps between training days are not delivery time.
+    const deliveryHours = trainerSessions.reduce((total, session) => {
+      const blocks = blocksOf.get(session.id) ?? []
+      if (blocks.length) return total + blocks.filter((block) => (block.trainer_id ?? session.trainer_id) === trainer.id).reduce((sum, block) => sum + hours(block.starts_at, block.ends_at), 0)
+      // No block on record: a session inside one day counts as scheduled, a longer one by the course duration.
+      const elapsed = hours(session.starts_at, session.ends_at)
+      return total + (elapsed <= 24 ? elapsed : (courseMinutes.get(session.course_id) ?? 0) / 60)
+    }, 0)
     return {
       id: trainer.id,
       name: trainer.name,
       sessions: trainerSessions.length,
-      deliveryHours: trainerSessions.reduce((total, session) => total + Math.max(0, new Date(session.ends_at).getTime() - new Date(session.starts_at).getTime()) / 3_600_000, 0),
+      deliveryHours,
+      elapsedHours: trainerSessions.reduce((total, session) => total + hours(session.starts_at, session.ends_at), 0),
       enrolled: trainerParticipants.filter(participantIsEnrolled).length,
       waitlisted: trainerParticipants.filter((participant) => participant.status === 'waitlisted').length,
     }
@@ -164,7 +237,7 @@ export function buildManagementReport(
       startsAt: session.starts_at,
       status: session.status,
       enrolled: roster.filter(participantIsEnrolled).length,
-      capacity: session.capacity,
+      capacity: seatsInScope(session),
       waitlisted: roster.filter((participant) => participant.status === 'waitlisted').length,
       pendingOutcomes: roster.filter((participant) => participantIsEnrolled(participant) && !participantOutcomeIsComplete(participant)).length,
     }
@@ -178,11 +251,11 @@ export function buildManagementReport(
       { label: 'Committed value', value: committedValue, detail: `${currency} · accepted and delivered orders`, format: 'currency' },
       { label: 'Active orders', value: activeOrders, detail: `${orders.length} orders in the selected scope`, format: 'number' },
       { label: 'Active sessions', value: activeSessions, detail: `${sessions.length} sessions in the selected scope`, format: 'number' },
-      { label: 'Seat utilization', value: seatUtilization ?? '—', detail: `${enrolledParticipants.length} enrolled / ${capacity} seats`, format: 'percent' },
+      { label: 'Seat utilization', value: seatUtilization ?? '—', detail: `${seatedParticipants} enrolled / ${capacity} seats`, format: 'percent' },
       { label: 'Outcome completion', value: outcomeCompletion ?? '—', detail: `${completedOutcomes.length} of ${enrolledParticipants.length} outcomes finalized`, format: 'percent' },
       { label: 'Inquiry conversion', value: conversionRate ?? '—', detail: `${wonInquiries} won / ${closedInquiries.length} closed inquiries`, format: 'percent' },
     ],
-    monthlyDelivery: buildMonthlyDelivery(sessions, participants),
+    monthlyDelivery: buildMonthlyDelivery(sessions, participants, seatsInScope),
     pipeline,
     outcomes: [
       { key: 'completed', label: 'Outcomes complete', count: completedOutcomes.length },

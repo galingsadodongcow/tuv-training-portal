@@ -8,7 +8,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
 import { Notice } from '@/components/ui/Notice'
 import { SubmitButton } from '@/components/ui/SubmitButton'
-import { addCalendarDays, currentManilaDate, formatCalendarDay, isDateKey } from '@/features/delivery/calendar'
+import { addCalendarDays, currentManilaDate, formatCalendarDay, isDateKey, manilaDateKey } from '@/features/delivery/calendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { displaySessionNumber } from '@/features/delivery/rules'
 import { modeLabel } from '@/features/delivery/sessionView'
@@ -16,7 +16,7 @@ import { createRequestAction, requestRowAction, saveListingAction, saveProductAc
 import { getMarketingWorkspace } from '@/features/marketing/queries'
 import { displayRequestNumber, isOpenRequest, MARKETING_KINDS, MARKETING_STATUS_LABELS, WEBSHOP_GAP_LABELS, type WebshopGap } from '@/features/marketing/rules'
 import type { MarketingKind, MarketingRequest } from '@/features/marketing/types'
-import { dueText, ENROLLMENT_LABELS, MARKETING_TABS, marketingRows, marketingTab, matchesRequestView, matchesRow, MISSING_FACT_LABELS, planWeeks, REQUEST_VIEWS, type EnrollmentState, type MarketingRow, type MarketingTab, type MissingFact, type RequestView } from '@/features/marketing/workspace'
+import { dueText, ENROLLMENT_LABELS, MARKETING_TABS, marketingRows, marketingTab, matchesEnrollmentView, matchesRequestView, matchesWebshopView, MISSING_FACT_LABELS, planWeeks, REQUEST_VIEWS, type EnrollmentState, type MarketingRow, type MarketingTab, type MissingFact, type RequestView } from '@/features/marketing/workspace'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { listHref, pageRows, readListState, sortRows } from '@/lib/listState'
 import { canManageMarketing, canRequestMarketing } from '@/lib/permissions'
@@ -67,11 +67,13 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
   const hidden = (extra: Query = {}) => <input type="hidden" name="return_to" value={listHref(PATH, { ...place, ...extra })} />
   const formShell = (title: string, form: ReactNode) => <div className="setup-form"><div className="section-heading"><h3>{title}</h3><Link className="button button-quiet button-small" href={here}>Cancel</Link></div>{form}</div>
 
-  const gapCount = (gap: WebshopGap) => rows.filter((row) => row.gaps.includes(gap)).length
-  const coursesMissing = (fact: MissingFact) => new Set(selling.filter((row) => row.missing.includes(fact)).map((row) => fact === 'price' ? `${row.session.course_id}|${row.session.learning_type}` : row.session.course_id)).size
-  const needsWork = rows.filter((row) => row.gaps.length).length
+  const webshopCount = (view: Parameters<typeof matchesWebshopView>[1]) => rows.filter((row) => matchesWebshopView(row, view)).length
+  const gapCount = (gap: WebshopGap) => webshopCount({ gap })
+  // Counted in sessions, the same unit as the list each figure opens.
+  const sessionsMissing = (fact: MissingFact) => webshopCount({ gap: fact })
+  const needsWork = webshopCount({ gap: 'any' })
   const productsNotLive = new Set(selling.filter((row) => !row.productLive).map((row) => row.session.course_id)).size
-  const belowMinimum = selling.filter((row) => row.enrollment.state === 'below_minimum').length
+  const belowMinimum = rows.filter((row) => matchesEnrollmentView(row, { state: 'below_minimum' })).length
   const counts: Record<MarketingTab, number | null> = { overview: null, queue: open.length, webshop: needsWork, products: productsNotLive, enrollment: belowMinimum, plan: null }
 
   const stateBadge = (row: MarketingRow) => <span className={`workflow-status status-${STATE_CLASS[row.enrollment.state]}`}>{ENROLLMENT_LABELS[row.enrollment.state]}</span>
@@ -85,7 +87,8 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
 
   if (tab === 'overview') {
     const within = WINDOWS.includes(query.within ?? '') ? Number(query.within) : 30
-    const soon = selling.filter((row) => row.days <= within)
+    const soon = rows.filter((row) => matchesEnrollmentView(row, { within }))
+    const enrolled = (state: EnrollmentState) => rows.filter((row) => matchesEnrollmentView(row, { within, state })).length
     const item = (label: string, value: number, href: string, urgent = false) => <Link key={label} href={href} className={`summary-item${value === 0 ? ' summary-item-empty' : urgent ? ' summary-item-urgent' : ''}`}><strong>{value}</strong> {label}</Link>
     const changes = open.filter((request) => request.session_id).length
     const overdue = open.filter((request) => request.needed_by < today).length
@@ -99,9 +102,9 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
           {item('sessions to take off', gapCount('remove'), to('webshop', { gap: 'remove' }), true)}
         </nav>
         <nav className="summary-line" aria-label="Missing information">
-          {item('courses without a webshop page', coursesMissing('url'), to('webshop', { gap: 'url' }))}
-          {item('courses without a final seminar number', coursesMissing('seminar'), to('webshop', { gap: 'seminar' }))}
-          {item('course types without a standard price', coursesMissing('price'), to('webshop', { gap: 'price' }))}
+          {item('sessions whose course has no webshop page', sessionsMissing('url'), to('webshop', { gap: 'url' }))}
+          {item('sessions without a final seminar number', sessionsMissing('seminar'), to('webshop', { gap: 'seminar' }))}
+          {item('sessions without a standard price', sessionsMissing('price'), to('webshop', { gap: 'price' }))}
         </nav>
       </section>
 
@@ -127,9 +130,10 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
         </div>
         <nav className="summary-line" aria-label="Enrollment in this period">
           {item(soon.length === 1 ? 'session' : 'sessions', soon.length, to('enrollment', { within: String(within) }))}
-          {item('below minimum', soon.filter((row) => row.enrollment.state === 'below_minimum').length, to('enrollment', { within: String(within), cls: 'below_minimum' }), true)}
-          {item('fully booked or with a waitlist', soon.filter((row) => row.enrollment.state === 'full' || row.enrollment.state === 'waitlist').length, to('enrollment', { within: String(within), cls: 'full' }))}
-          {item('not listed on Docebo', soon.filter((row) => row.gaps.includes('listing')).length, to('webshop', { gap: 'listing' }), true)}
+          {item('below minimum', enrolled('below_minimum'), to('enrollment', { within: String(within), cls: 'below_minimum' }), true)}
+          {item('fully booked', enrolled('full'), to('enrollment', { within: String(within), cls: 'full' }))}
+          {item('with a waitlist', enrolled('waitlist'), to('enrollment', { within: String(within), cls: 'waitlist' }))}
+          {item('not listed on Docebo', webshopCount({ gap: 'listing', within }), to('webshop', { gap: 'listing', within: String(within) }), true)}
         </nav>
         {soon.length ? <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr><th scope="col">Session</th><th scope="col">Course</th><th scope="col">Starts</th><th scope="col">Seats</th><th scope="col">Enrollment</th><th scope="col">Webshop</th></tr></thead><tbody>{soon.slice(0, 8).map((row) => <tr key={row.session.id}>
           <td data-label="Session">{sessionLink(row)}</td>
@@ -190,7 +194,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
             <td data-label="What"><span className="cell-title">{request.title}</span><span className="cell-subtitle">{MARKETING_KINDS[request.kind]}{request.details ? ` · ${request.details}` : ''}</span>{request.session_id ? <span className="cell-subtitle"><Link className="table-link" href={`/training/sessions/${request.session_id}`}>Open the session</Link> · <Link className="table-link" href={to('webshop', { edit: request.session_id })}>Record the webshop change</Link></span> : null}{request.response_note ? <span className="cell-subtitle"><strong>Marketing:</strong> {request.response_note}</span> : null}</td>
             <td data-label="From">{requestOrigin(request)}</td>
             <td data-label="Due">{due.urgent ? <strong>{due.text}</strong> : due.text}{isOpenRequest(request) ? <span className="cell-subtitle">{day(request.needed_by)}</span> : null}</td>
-            <td data-label="Updated">{day(request.updated_at.slice(0, 10), false)}</td>
+            <td data-label="Updated">{day(manilaDateKey(request.updated_at), false)}</td>
             <td data-label="Status"><span className={`workflow-status status-${request.status === 'done' ? 'completed' : request.status === 'declined' ? 'rejected' : request.status === 'new' ? 'pending' : request.status}`}>{MARKETING_STATUS_LABELS[request.status]}</span></td>
             <td data-label="Next step"><span className="row-actions">
               {mayManage && request.status === 'new' ? <SubmitButton className="button-secondary button-small" name="step" value={`in_progress|${request.id}|${request.version}`} aria-label={`Start ${number}`}>Start</SubmitButton> : null}
@@ -211,16 +215,17 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
     const month = months.includes(query.month ?? '') ? query.month as string : ''
     const columns = ['starts', 'session', 'course', 'needs'] as const
     const state = readListState(query, columns, { sort: 'starts', dir: 'asc' })
-    const matching = rows.filter((row) => matchesRow(row, search) && (!month || row.dateKey.startsWith(month))
-      && (!gap || (gap === 'any' ? row.gaps.length > 0 : gap === 'ready' ? row.sellable && !row.gaps.length : GAPS.includes(gap as WebshopGap) ? row.gaps.includes(gap as WebshopGap) : FACTS.includes(gap as MissingFact) ? row.missing.includes(gap as MissingFact) : true)))
+    const within = WINDOWS.includes(query.within ?? '') ? Number(query.within) : 0
+    const scope = { search, month, within }
+    const matching = rows.filter((row) => matchesWebshopView(row, { ...scope, gap }))
     const page = pageRows(sortRows(matching, (row) => state.sort === 'session' ? row.session.session_number : state.sort === 'course' ? row.title : state.sort === 'needs' ? row.gaps.length + row.missing.length : row.session.starts_at, state.dir), state.page)
     const editing = mayManage ? rows.find((row) => row.session.id === query.edit) : undefined
     const sortProps = { path: PATH, query: place, state }
     const summary = [
-      { label: 'on sale', value: selling.length, gap: undefined as string | undefined },
-      { label: 'recorded live', value: selling.filter((row) => !row.gaps.length).length, gap: 'ready' },
-      { label: 'need work', value: needsWork, gap: 'any' },
-      ...GAPS.map((key) => ({ label: WEBSHOP_GAP_LABELS[key].charAt(0).toLowerCase() + WEBSHOP_GAP_LABELS[key].slice(1), value: gapCount(key), gap: key as string })),
+      { label: 'sessions', value: webshopCount(scope), gap: undefined as string | undefined },
+      { label: 'recorded live', value: webshopCount({ ...scope, gap: 'ready' }), gap: 'ready' },
+      { label: 'need work', value: webshopCount({ ...scope, gap: 'any' }), gap: 'any' },
+      ...GAPS.map((key) => ({ label: WEBSHOP_GAP_LABELS[key].charAt(0).toLowerCase() + WEBSHOP_GAP_LABELS[key].slice(1), value: webshopCount({ ...scope, gap: key }), gap: key as string })),
     ]
     content = <section className="workspace-section" aria-labelledby="webshop-title">
       <div className="section-heading"><div><h2 id="webshop-title">Public sessions</h2><p>Marketing records each listing by hand after the change is made in Docebo. The portal does not check the webshop.</p></div></div>
@@ -235,12 +240,13 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
           {editing.listingLive && !editing.gaps.includes('remove') ? <SubmitButton className="button-secondary" name="is_live" value="false">Mark not live</SubmitButton> : null}
         </div>
       </ActionForm>) : null}
-      <nav className="summary-line" aria-label="Webshop counts">{summary.map((item) => { const active = gap === (item.gap ?? ''); return <Link key={item.label} href={listHref(PATH, { tab: 'webshop', q: query.q, month: query.month, gap: item.gap })} className={`summary-item${active ? ' summary-item-active' : ''}${item.value === 0 ? ' summary-item-empty' : ''}`} aria-current={active ? 'true' : undefined} scroll={false}><strong>{item.value}</strong> {item.label}</Link> })}</nav>
+      <nav className="summary-line" aria-label="Webshop counts">{summary.map((item) => { const active = gap === (item.gap ?? ''); return <Link key={item.label} href={listHref(PATH, { tab: 'webshop', q: query.q, month: query.month, within: query.within, gap: item.gap })} className={`summary-item${active ? ' summary-item-active' : ''}${item.value === 0 ? ' summary-item-empty' : ''}`} aria-current={active ? 'true' : undefined} scroll={false}><strong>{item.value}</strong> {item.label}</Link> })}</nav>
       <AutoFilters path={PATH} keep={{ tab: 'webshop', sort: query.sort, dir: query.dir }} label="Find public sessions">
         <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Session, course, seminar number, Docebo ID" /></label>
         <label className="field"><span>Needs</span><select name="gap" defaultValue={gap}><option value="">Everything</option><option value="any">Any webshop work</option>{GAPS.map((key) => <option key={key} value={key}>{WEBSHOP_GAP_LABELS[key]}</option>)}<option value="ready">Nothing, recorded live</option>{FACTS.map((key) => <option key={key} value={key}>{MISSING_FACT_LABELS[key]}</option>)}</select></label>
         <label className="field"><span>Month</span><select name="month" defaultValue={month}><option value="">All months</option>{months.map((key) => <option key={key} value={key}>{formatCalendarDay(`${key}-01`, { month: 'long', year: 'numeric' })}</option>)}</select></label>
-        {search || gap || month ? <Link className="button button-secondary" href={to('webshop')}>Reset</Link> : null}
+        <label className="field"><span>Starts within</span><select name="within" defaultValue={within ? String(within) : ''}><option value="">Any time</option>{WINDOWS.map((value) => <option key={value} value={value}>{value} days</option>)}</select></label>
+        {search || gap || month || within ? <Link className="button button-secondary" href={to('webshop')}>Reset</Link> : null}
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{rows.length === 0 ? 'No upcoming public session is published.' : 'No session matches this view.'}</EmptyState> : (
         <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
@@ -309,8 +315,8 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
     const within = WINDOWS.includes(query.within ?? '') ? Number(query.within) : 0
     const columns = ['starts', 'session', 'course', 'minimum', 'confirmed', 'left', 'filled', 'needed'] as const
     const state = readListState(query, columns, { sort: 'starts', dir: 'asc' })
-    const inWindow = selling.filter((row) => !within || row.days <= within)
-    const matching = inWindow.filter((row) => matchesRow(row, search) && (!cls || row.enrollment.state === cls || (cls === 'full' && row.enrollment.state === 'waitlist')))
+    const inWindow = rows.filter((row) => matchesEnrollmentView(row, { search, within }))
+    const matching = inWindow.filter((row) => matchesEnrollmentView(row, { search, within, state: cls }))
     const page = pageRows(sortRows(matching, (row) => state.sort === 'session' ? row.session.session_number : state.sort === 'course' ? row.title : state.sort === 'minimum' ? row.enrollment.minimum : state.sort === 'confirmed' ? row.enrollment.confirmed
       : state.sort === 'left' ? row.enrollment.available : state.sort === 'filled' ? row.enrollment.percent : state.sort === 'needed' ? row.enrollment.needed : row.session.starts_at, state.dir), state.page)
     const sortProps = { path: PATH, query: place, state }

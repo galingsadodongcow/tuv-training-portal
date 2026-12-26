@@ -310,7 +310,7 @@ export default async function OverviewPage({
         ))}
       </section>
         {mode === 'live' ? <ul className="summary-line overview-counts" aria-label="Committed orders">
-          <li><span className="summary-item"><strong>{report.committedOrders ?? 0}</strong> committed orders</span></li>
+          <li><span className="summary-item"><strong>{report.committedOrders ?? 0}</strong> committed orders with {report.currency} value</span></li>
           <li><span className="summary-item"><strong>{report.committedOrders ? money((report.committedValue ?? 0) / report.committedOrders) : '—'}</strong> average committed order value</span></li>
         </ul> : null}
         <section className="report-chart-grid" aria-label="Summary charts">
@@ -376,8 +376,8 @@ export default async function OverviewPage({
         </section>
         <section className="report-detail-grid">
           <article className="workspace-section">
-            <div className="section-heading"><div><h2>Trainer delivery hours</h2><p>Hours from session start to session end, per trainer.</p></div></div>
-            {report.trainers.length ? <div className="table-wrap"><table><thead><tr><th>Trainer</th><th>Sessions</th><th>Hours</th><th>Enrolled</th><th>Waiting</th></tr></thead><tbody>{shownTrainers.map((row) => <tr key={row.id}><td className="cell-strong">{row.name}</td><td>{row.sessions}</td><td>{row.deliveryHours.toFixed(1)}</td><td>{row.enrolled}</td><td>{row.waitlisted}</td></tr>)}</tbody></table></div> : <EmptyState>No trainer activity is available.</EmptyState>}
+            <div className="section-heading"><div><h2>Scheduled trainer hours</h2><p>Hours of the schedule blocks assigned to each trainer. Nights between training days are left out. Elapsed shows session start to session end.</p></div></div>
+            {report.trainers.length ? <div className="table-wrap"><table><thead><tr><th>Trainer</th><th>Sessions</th><th>Scheduled hours</th><th>Elapsed hours</th><th>Enrolled</th><th>Waiting</th></tr></thead><tbody>{shownTrainers.map((row) => <tr key={row.id}><td className="cell-strong">{row.name}</td><td>{row.sessions}</td><td>{row.deliveryHours.toFixed(1)}</td><td>{row.elapsedHours === undefined ? '—' : row.elapsedHours.toFixed(1)}</td><td>{row.enrolled}</td><td>{row.waitlisted}</td></tr>)}</tbody></table></div> : <EmptyState>No trainer activity is available.</EmptyState>}
             {report.trainers.length > shownTrainers.length ? <p className="action-note"><Link className="table-link" href={reportHref('training', { all: 'trainers' })} scroll={false}>Show all {report.trainers.length} trainers</Link></p> : null}
           </article>
           <article className="workspace-section">

@@ -56,7 +56,10 @@ export interface TrainerPerformanceRow {
   id: string
   name: string
   sessions: number
+  /** Scheduled training hours from the schedule blocks. Not attendance and not verified teaching time. */
   deliveryHours: number
+  /** Hours from session start to session end, nights included. Live reports only. */
+  elapsedHours?: number
   enrolled: number
   waitlisted: number
 }

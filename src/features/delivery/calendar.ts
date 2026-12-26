@@ -107,3 +107,14 @@ export function calendarPeriodLabel(dateKey: string, view: CalendarView): string
 export function isDateInAnchorMonth(dateKey: string, anchorDate: string): boolean {
   return dateKey.slice(0, 7) === anchorDate.slice(0, 7)
 }
+
+/**
+ * The Philippine business date of a moment. A date-only value passes through unchanged.
+ * Reports and deadlines use this, so that 00:30 in Manila on 1 January counts as 1 January.
+ */
+export function manilaDateKey(value: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
+  const parts = MANILA_DAY.formatToParts(new Date(value))
+  const part = Object.fromEntries(parts.map((item) => [item.type, item.value]))
+  return `${part.year}-${part.month}-${part.day}`
+}
