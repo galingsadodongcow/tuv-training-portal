@@ -203,6 +203,14 @@ test('a listing is verified only with evidence, and a discrepancy stays open unt
   await saved(marketing, 'Discrepancy resolved.')
   await expect(row()).not.toContainText('Publication discrepancy')
   await expect(row()).toContainText('Resolved')
+
+  // Marketing takes the listing off again. The session is back on the list of sessions to publish, where other tests expect one.
+  await marketing.goto(`/marketing?tab=webshop&q=${number}`)
+  await marketing.getByRole('row').filter({ hasText: number }).getByRole('link', { name: `Record Docebo listing for ${number}` }).click()
+  await listing.getByRole('button', { name: 'Mark not live' }).click()
+  await saved(marketing, 'Docebo session saved.')
+  await marketing.goto(page)
+  await expect(row()).toContainText('Pending publication')
 })
 
 test('an export file is read, reviewed, recorded and rolled back, and the reconciliation groups the gaps', async ({ browser }) => {
