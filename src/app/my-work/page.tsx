@@ -1,8 +1,10 @@
-import { currentManilaDate } from '@/features/delivery/calendar'
+import { currentManilaDate, formatCalendarDay, sessionDateKey } from '@/features/delivery/calendar'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
+import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { Pager } from '@/components/ui/ListParts'
 import { getBidRequests } from '@/features/bids/queries'
 import { displayBidNumber, dueLabel, salesNextStep } from '@/features/bids/rules'
 import { getCommercialWorkspace } from '@/features/sales/queries'
@@ -13,15 +15,23 @@ import { displaySessionNumber, formatSessionDate, hasIncompleteOutcome } from '@
 import { getEvaluations } from '@/features/evaluations/queries'
 import { EVALUATION_LABELS, evaluationState } from '@/features/evaluations/rules'
 import { getMarketingWorkspace } from '@/features/marketing/queries'
-import { displayRequestNumber, isOpenRequest, WEBSHOP_GAP_LABELS, webshopRows } from '@/features/marketing/rules'
+import { displayRequestNumber, isOpenRequest, WEBSHOP_GAP_LABELS, webshopRows, type WebshopGap } from '@/features/marketing/rules'
 import { getSessionPnls } from '@/features/pnl/queries'
-import { catalogueMetrics, operationsReadiness } from '@/features/workspaces/derive'
+import { operationsReadiness } from '@/features/workspaces/derive'
+import { filterWork, groupedLine, sortWork, WORK_QUEUES, WORK_WHEN, workCounts, workWhen, type WorkItem, type WorkQueue, type WorkWhen } from '@/features/workspaces/myWork'
+import { daysBetween } from '@/features/marketing/workspace'
 import { getCurrentProfile } from '@/lib/auth/profile'
+import { listHref, pageRows } from '@/lib/listState'
 import { canAssignLeads, canManageLead, canConfirmCosts, canConfirmRevenue, canManageMarketing, canViewMyWork, canViewPnl, canWriteSales } from '@/lib/permissions'
 
 export const metadata = { title: 'My Work' }
 
-export default async function MyWorkPage() {
+const PATH = '/my-work'
+const PAGE = 25
+type Query = Record<string, string | undefined>
+
+export default async function MyWorkPage({ searchParams }: { searchParams: Promise<Query> }) {
+  const query = await searchParams
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
   if (!canViewMyWork(profile.role)) redirect('/')
@@ -66,54 +76,148 @@ export default async function MyWorkPage() {
   const marketingRequests = marketing ? marketing.requests.filter(isOpenRequest) : []
   const deliveryExceptions = isOperations && delivery ? delivery.sessions.filter((session) => session.status === 'in_progress' && delivery.participants.some((participant) => participant.session_id === session.id && hasIncompleteOutcome(participant))) : []
   const deliveryWaitlist = isOperations && delivery ? delivery.participants.filter((item) => item.status === 'waitlisted') : []
-  const catalogueSummary = catalogue ? catalogueMetrics(catalogue) : null
-  const totalActions = pendingHandoffs.length + returnedOrders.length + overdueFollowUps.length + unassignedLeads.length + pnlActions.length + bidActions.length + evaluationActions.length + webshopActions.length + marketingRequests.length + readiness.length + deliveryExceptions.length + deliveryWaitlist.length
-  const isSales = profile.role === 'sales' || profile.role === 'administrator'
-  // One count per queue on this page. Each links to its section.
-  const queues = [
-    { label: 'Unassigned leads', value: unassignedLeads.length, anchor: 'lead-assignment-title', show: canWriteSales(profile) },
-    { label: 'Returned orders and overdue follow-ups', value: returnedOrders.length + overdueFollowUps.length, anchor: 'sales-actions-title', show: isSales },
-    { label: 'RFQ and RFP responses', value: bidActions.length, anchor: 'bid-actions-title', show: canWriteSales(profile) },
-    { label: 'Handoffs to decide', value: pendingHandoffs.length, anchor: 'handoff-title', show: isOperations },
-    { label: 'Delivery actions', value: deliveryExceptions.length + deliveryWaitlist.length, anchor: 'delivery-actions-title', show: isOperations },
-    { label: 'PnL to confirm', value: pnlActions.length, anchor: 'pnl-actions-title', show: canViewPnl(profile) },
-    { label: 'Evaluations', value: evaluationActions.length, anchor: 'evaluation-actions-title', show: isOperations },
-    { label: 'Marketing actions', value: webshopActions.length + marketingRequests.length, anchor: 'marketing-actions-title', show: canManageMarketing(profile.role) },
-    { label: 'Setup gaps', value: readiness.length, anchor: 'readiness-title', show: isOperations },
-  ]
   const customerName = new Map(workspace.customers.map((item) => [item.id, item.name]))
   const profileName = new Map(workspace.profiles.map((item) => [item.id, item.full_name]))
+  const courseTitle = new Map((delivery?.courses ?? []).map((item) => [item.id, item.title]))
+  const person = (id: string | null | undefined) => !id ? 'Unassigned' : id === profile.id ? 'You' : profileName.get(id) ?? 'A colleague'
+  const sessionLabel = (session: { session_number: number; course_id: string; starts_at: string }) => ({ what: displaySessionNumber(session.session_number), context: `${courseTitle.get(session.course_id) ?? 'Course'} · ${formatSessionDate(session.starts_at)}` })
+
+  const items: WorkItem[] = []
+  const add = (item: Omit<WorkItem, 'waiting'> & { waiting?: boolean }) => items.push({ waiting: false, ...item })
+
+  for (const inquiry of unassignedLeads) add({
+    id: `lead-${inquiry.id}`, queue: 'leads', what: displayNumber('INQ', inquiry.inquiry_number),
+    context: `${customerName.get(inquiry.customer_id) ?? 'Customer'} · ${inquiry.channel ? LEAD_CHANNELS[inquiry.channel] : 'Channel not recorded'}`,
+    why: 'The lead has no Sales owner.', owner: canAssignLeads(profile) ? 'You, to assign' : 'Any sales rep', due: inquiry.follow_up_on,
+    action: canAssignLeads(profile) ? 'Assign owner' : 'Open and take', href: `/leads/${inquiry.id}`,
+  })
+  for (const order of returnedOrders) add({
+    id: `returned-${order.id}`, queue: 'sales', what: displayNumber('ORD', order.order_number), context: customerName.get(order.customer_id) ?? null,
+    why: `Returned: ${order.operations_note ?? 'Correct and resend the handoff.'}`, owner: person(order.sales_owner_id), due: null, action: 'Correct the order', href: `/sales/orders/${order.id}`,
+  })
+  for (const inquiry of overdueFollowUps) add({
+    id: `follow-${inquiry.id}`, queue: 'sales', what: displayNumber('INQ', inquiry.inquiry_number), context: customerName.get(inquiry.customer_id) ?? null,
+    why: inquiry.next_action ?? 'Record the next commercial action.', owner: person(inquiry.owner_id), due: inquiry.follow_up_on, action: 'Open the lead', href: `/leads/${inquiry.id}`,
+  })
+  for (const { bid, nextStep, customerId } of bidActions) add({
+    id: `bid-${bid.id}`, queue: 'bids', what: displayBidNumber(bid), context: customerId ? customerName.get(customerId) ?? null : null,
+    why: bid.status === 'drafting' && bid.return_reason ? `${nextStep}. Returned: ${bid.return_reason}` : nextStep, owner: 'Sales', due: bid.due_on, action: 'Open the request', href: `/rfq/${bid.id}`,
+  })
+  for (const order of pendingHandoffs) add({
+    id: `handoff-${order.id}`, queue: 'handoffs', what: displayNumber('ORD', order.order_number),
+    context: `${customerName.get(order.customer_id) ?? 'Customer'} · from ${profileName.get(order.sales_owner_id) ?? 'Sales'} · requested start ${order.requested_start_date ?? 'not set'}`,
+    why: 'Sales sent this order. Accept it or return it with one reason.', owner: 'Operations', due: null, action: 'Review handoff', href: `/sales/orders/${order.id}`,
+  })
+  for (const session of deliveryExceptions) add({
+    id: `outcome-${session.id}`, queue: 'delivery', ...sessionLabel(session), why: 'Attendance or assessment is missing for at least one participant.', owner: 'Operations', due: null,
+    action: 'Open the attendance sheet', href: `/training/sessions/${session.id}?tab=attendance`,
+  })
+  if (delivery) {
+    const waiting = new Map<string, number>()
+    for (const participant of deliveryWaitlist) if (participant.session_id) waiting.set(participant.session_id, (waiting.get(participant.session_id) ?? 0) + 1)
+    for (const [sessionId, count] of waiting) {
+      const session = delivery.sessions.find((item) => item.id === sessionId)
+      if (session) add({
+        id: `waitlist-${sessionId}`, queue: 'delivery', ...sessionLabel(session), why: `${groupedLine(count, 'person is', 'people are')} on the waitlist. Free a seat or move them to another session.`, owner: 'Operations',
+        due: sessionDateKey(session) >= today ? sessionDateKey(session) : null, action: 'Open participants', href: `/training/sessions/${session.id}?tab=participants`,
+      })
+    }
+  }
+  for (const { session, missing, reason } of pnlActions) add({
+    id: `pnl-${session.id}`, queue: 'pnl', ...sessionLabel(session), why: `Confirm ${missing}.${reason ? ` Returned: ${reason}` : ''}`, owner: 'You', due: null, action: 'Open the PnL', href: `/pnl/${session.id}`,
+  })
+  for (const { session, state } of evaluationActions) add({
+    id: `evaluation-${session.id}`, queue: 'evaluations', ...sessionLabel(session),
+    why: `${EVALUATION_LABELS[state]}. ${state === 'not_started' ? 'Open the survey' : state === 'collecting' ? 'Wait for answers, then evaluate' : 'Record the evaluation'}.`,
+    owner: 'Operations', due: null, action: 'Open the evaluation', href: `/evaluations/${session.id}`, waiting: state === 'collecting',
+  })
+  for (const request of marketingRequests) add({
+    id: `request-${request.id}`, queue: 'marketing', what: displayRequestNumber(request.request_number), context: request.title,
+    why: request.session_id ? 'A public session changed. Copy the change to the webshop.' : `${profileName.get(request.requested_by) ?? 'A colleague'} asked Marketing for support.`,
+    owner: 'Marketing', due: request.needed_by, action: 'Open the queue', href: `/marketing?tab=queue&q=${displayRequestNumber(request.request_number)}`,
+  })
+  // One line per kind of webshop work, with a count. The Marketing workspace holds the full list.
+  for (const gap of ['listing', 'product', 'dates', 'remove'] as WebshopGap[]) {
+    const rows = webshopActions.filter((row) => row.gaps.includes(gap))
+    if (!rows.length) continue
+    const first = rows.map((row) => sessionDateKey(row.session)).sort()[0]
+    add({
+      id: `webshop-${gap}`, queue: 'marketing', what: groupedLine(rows.length, 'public session', 'public sessions'), context: `Earliest starts ${formatCalendarDay(first, { month: 'short', day: 'numeric', year: 'numeric' })}`,
+      why: `${WEBSHOP_GAP_LABELS[gap]}.`, owner: 'Marketing', due: null, action: 'Open the webshop list', href: `/marketing?tab=webshop&gap=${gap}`,
+    })
+  }
+  const unpriced = readiness.filter((item) => item.id.startsWith('course-'))
+  const unqualified = readiness.filter((item) => item.id.startsWith('trainer-'))
+  if (unpriced.length) add({ id: 'setup-prices', queue: 'setup', what: groupedLine(unpriced.length, 'active course', 'active courses'), context: unpriced.slice(0, 3).map((item) => item.item).join(', ') + (unpriced.length > 3 ? ' and more' : ''), why: 'No active standard price. Sales cannot quote these courses.', owner: 'Administrator', due: null, action: 'Open standard prices', href: '/administration?tab=catalogue&view=prices' })
+  if (unqualified.length) add({ id: 'setup-trainers', queue: 'setup', what: groupedLine(unqualified.length, 'active trainer', 'active trainers'), context: unqualified.slice(0, 3).map((item) => item.item).join(', ') + (unqualified.length > 3 ? ' and more' : ''), why: 'No course qualification on record. These trainers cannot be scheduled.', owner: 'Administrator', due: null, action: 'Open qualifications', href: '/administration?tab=trainers&view=qualifications' })
+  for (const item of readiness.filter((entry) => !entry.id.startsWith('course-') && !entry.id.startsWith('trainer-'))) add({ id: `setup-${item.id}`, queue: 'setup', what: item.item, context: null, why: item.reason, owner: 'Administrator', due: null, action: 'Open venues', href: '/administration?tab=venues' })
+
+  // Work that is with someone else. The person follows it and does nothing yet.
+  for (const quotation of waitingDiscounts) add({
+    id: `discount-${quotation.id}`, queue: 'approvals', what: displayNumber('Q', quotation.quotation_number), context: customerName.get(quotation.customer_id) ?? null,
+    why: `A discount of ${quotation.discount_percent}% waits for approval.`, owner: 'Business Owner', due: quotation.valid_until, action: 'Open the quotation', href: `/sales/quotes/${quotation.id}`, waiting: true,
+  })
+  for (const order of activeDelivery) add({
+    id: `active-${order.id}`, queue: 'fulfillment', what: displayNumber('ORD', order.order_number), context: `${customerName.get(order.customer_id) ?? 'Customer'} · requested start ${order.requested_start_date ?? 'not set'}`,
+    why: order.status === 'fulfillment' ? 'Training is being delivered.' : 'Accepted by Operations. Schedule and deliver.', owner: 'Operations', due: null, action: 'Open the order', href: `/sales/orders/${order.id}`, waiting: true,
+  })
+
+  const view = query.view === 'waiting' ? 'waiting' : 'todo'
+  const todo = items.filter((item) => !item.waiting)
+  const waitingItems = items.filter((item) => item.waiting)
+  const scope = view === 'waiting' ? waitingItems : todo
+  const counts = workCounts(scope, today)
+  const queue = query.queue && query.queue in WORK_QUEUES ? query.queue : ''
+  const when = query.when && query.when in WORK_WHEN ? query.when : ''
+  const place: Query = { view: view === 'waiting' ? 'waiting' : undefined, queue, when, q: query.q, page: query.page }
+  const shown = sortWork(filterWork(scope, { queue, when, search: query.q }, today), today)
+  const page = pageRows(shown, Number(query.page) || 1, PAGE)
+  const filtered = Boolean(queue || when || query.q)
+  const dueCell = (item: WorkItem) => {
+    if (!item.due) return <span className="muted">No date</span>
+    const days = daysBetween(today, item.due)
+    const state = workWhen(item, today)
+    return <><span className={state === 'overdue' ? 'attention attention-blocked' : state === 'today' ? 'attention attention-risk' : undefined}>{state === 'overdue' ? `${-days} ${days === -1 ? 'day' : 'days'} overdue` : state === 'today' ? 'Due today' : days === 1 ? 'Tomorrow' : `In ${days} days`}</span><span className="cell-subtitle">{formatCalendarDay(item.due, { month: 'short', day: 'numeric', year: 'numeric' })}</span></>
+  }
+  const chip = (label: string, value: number, href: string, active: boolean, urgent = false) => value > 0
+    ? <Link key={label} className={`summary-item${active ? ' summary-item-active' : ''}${urgent ? ' summary-item-urgent' : ''}`} aria-current={active ? 'true' : undefined} href={href} scroll={false}><strong>{value}</strong> {label}</Link>
+    : <span key={label} className="summary-item summary-item-empty"><strong>0</strong> {label}</span>
+  const queuesHere = (Object.keys(WORK_QUEUES) as WorkQueue[]).filter((key) => counts.queue[key])
 
   return (
     <AppShell profile={profile} active="my-work">
-      <div className="page-heading"><div><p className="eyebrow">My Work</p><h1>Items requiring action</h1><p>Every item is derived from its source record; completing the business action removes it from this queue.</p></div><div className="summary-chip">{totalActions} actions</div></div>
-      <nav className="summary-line" aria-label="My Work summary">
-        {queues.filter((item) => item.show).map((item) => item.value > 0
-          ? <a key={item.label} className="summary-item" href={`#${item.anchor}`}><strong>{item.value}</strong> {item.label}</a>
-          : <span key={item.label} className="summary-item summary-item-empty"><strong>0</strong> {item.label}</span>)}
-        <span className="summary-item summary-item-empty"><strong>{waitingDiscounts.length}</strong> Discounts with the Business Owner</span>
+      <div className="page-heading"><div><p className="eyebrow">My Work</p><h1>{view === 'waiting' ? 'Waiting on others' : 'To do'}</h1><p>{view === 'waiting' ? 'Work that is with someone else. Nothing to do here until it comes back.' : 'What needs you, why, and where to do it. An item leaves the list when the work is done on its record.'}</p></div></div>
+      <nav className="tabs" aria-label="My Work views">
+        <Link href={PATH} className={`tab${view === 'todo' ? ' tab-active' : ''}`} aria-current={view === 'todo' ? 'page' : undefined}>To do <span className="tab-count">{todo.length}</span></Link>
+        <Link href={`${PATH}?view=waiting`} className={`tab${view === 'waiting' ? ' tab-active' : ''}`} aria-current={view === 'waiting' ? 'page' : undefined}>Waiting on others <span className="tab-count">{waitingItems.length}</span></Link>
       </nav>
-
-      {canWriteSales(profile) ? <section className="workspace-section" aria-labelledby="lead-assignment-title"><div className="section-heading"><div><h2 id="lead-assignment-title">Unassigned leads</h2><p>New leads from every channel wait here until they have a Sales owner.</p></div></div>{unassignedLeads.length === 0 ? <EmptyState>Every lead has an owner.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Inquiry</th><th>Channel</th><th>Customer</th><th>Next step</th></tr></thead><tbody>{unassignedLeads.map((inquiry) => <tr key={inquiry.id}><td className="code">{displayNumber('INQ', inquiry.inquiry_number)}</td><td>{inquiry.channel ? LEAD_CHANNELS[inquiry.channel] : 'Not recorded'}</td><td>{customerName.get(inquiry.customer_id)}</td><td><Link className="table-link" href={`/leads/${inquiry.id}`}>{canAssignLeads(profile) ? 'Assign owner' : 'Open and take'}</Link></td></tr>)}</tbody></table></div>}</section> : null}
-
-      {isOperations ? <section className="workspace-section" aria-labelledby="handoff-title"><div className="section-heading"><div><h2 id="handoff-title">Orders awaiting handoff decision</h2><p>Accept responsibility or return the order with one clear correction reason.</p></div></div>{pendingHandoffs.length === 0 ? <EmptyState>No orders are waiting for Operations.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Sales owner</th><th>Requested</th><th>Next step</th></tr></thead><tbody>{pendingHandoffs.map((order) => <tr key={order.id}><td><Link className="code table-link" href={`/sales/orders/${order.id}`}>{displayNumber('ORD', order.order_number)}</Link></td><td>{customerName.get(order.customer_id)}</td><td>{profileName.get(order.sales_owner_id) ?? '—'}</td><td>{order.requested_start_date}</td><td><Link className="table-link" href={`/sales/orders/${order.id}`}>Review handoff</Link></td></tr>)}</tbody></table></div>}</section> : null}
-
-      {isOperations && activeDelivery.length ? <section className="workspace-section" aria-labelledby="delivery-title"><div className="section-heading"><div><h2 id="delivery-title">Active fulfillment</h2><p>Orders accepted by Operations and not yet completed.</p></div></div><div className="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Requested</th></tr></thead><tbody>{activeDelivery.map((order) => <tr key={order.id}><td><Link className="code table-link" href={`/sales/orders/${order.id}`}>{displayNumber('ORD', order.order_number)}</Link></td><td>{customerName.get(order.customer_id)}</td><td><span className={`workflow-status status-${order.status}`}>{order.status.replaceAll('_', ' ')}</span></td><td>{order.requested_start_date}</td></tr>)}</tbody></table></div></section> : null}
-
-      {delivery && (deliveryExceptions.length || deliveryWaitlist.length) ? <section className="workspace-section" aria-labelledby="delivery-actions-title"><div className="section-heading"><div><h2 id="delivery-actions-title">Delivery actions</h2><p>Live participant and outcome exceptions derived from session records.</p></div></div><div className="table-wrap"><table><thead><tr><th>Attention</th><th>Session</th><th>Record</th><th>Required action</th></tr></thead><tbody>{deliveryExceptions.map((session) => <tr key={session.id}><td><span className="attention attention-blocked">Outcomes</span></td><td><Link className="code table-link" href={`/training/sessions/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td><td>{formatSessionDate(session.starts_at)}</td><td>Finish attendance and assessment before completion.</td></tr>)}{deliveryWaitlist.map((participant) => { const session = delivery.sessions.find((item) => item.id === participant.session_id); return <tr key={participant.id}><td><span className="attention attention-risk">Waitlist</span></td><td>{session ? <Link className="code table-link" href={`/training/sessions/${session.id}`}>{displaySessionNumber(session.session_number)}</Link> : '—'}</td><td>{participant.full_name}</td><td>Monitor capacity or transfer to another course session.</td></tr> })}</tbody></table></div></section> : null}
-
-      {pnlActions.length ? <section className="workspace-section" aria-labelledby="pnl-actions-title"><div className="section-heading"><div><h2 id="pnl-actions-title">PnL to confirm</h2><p>Completed sessions need confirmed figures before a manager signs.</p></div></div><div className="table-wrap"><table><thead><tr><th>Session</th><th>Date</th><th>Required action</th></tr></thead><tbody>{pnlActions.map(({ session, missing, reason }) => <tr key={session.id}><td><Link className="code table-link" href={`/pnl/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td><td>{formatSessionDate(session.starts_at)}</td><td>Confirm {missing}{reason ? <span className="cell-subtitle">Returned: {reason}</span> : null}</td></tr>)}</tbody></table></div></section> : null}
-
-      {webshopActions.length || marketingRequests.length ? <section className="workspace-section" aria-labelledby="marketing-actions-title"><div className="section-heading"><div><h2 id="marketing-actions-title">Marketing actions</h2><p>Webshop gaps and open requests from Sales and Operations.</p></div></div><div className="table-wrap"><table><thead><tr><th>Record</th><th>Date</th><th>Required action</th></tr></thead><tbody>{webshopActions.map(({ session, gaps }) => <tr key={session.id}><td><Link className="code table-link" href={`/marketing?tab=webshop&q=${displaySessionNumber(session.session_number)}`}>{displaySessionNumber(session.session_number)}</Link></td><td>{formatSessionDate(session.starts_at)}</td><td>{gaps.map((gap) => WEBSHOP_GAP_LABELS[gap]).join('. ')}</td></tr>)}{marketingRequests.map((request) => <tr key={request.id}><td><Link className="code table-link" href="/marketing?tab=queue">{displayRequestNumber(request.request_number)}</Link></td><td>{request.needed_by}</td><td>{request.title}</td></tr>)}</tbody></table></div></section> : null}
-
-      {evaluationActions.length ? <section className="workspace-section" aria-labelledby="evaluation-actions-title"><div className="section-heading"><div><h2 id="evaluation-actions-title">Evaluations to complete</h2><p>Completed sessions need a participant survey and an evaluation.</p></div></div><div className="table-wrap"><table><thead><tr><th>Session</th><th>Date</th><th>Survey</th><th>Next step</th></tr></thead><tbody>{evaluationActions.map(({ session, state }) => <tr key={session.id}><td><Link className="code table-link" href={`/evaluations/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td><td>{formatSessionDate(session.starts_at)}</td><td>{EVALUATION_LABELS[state]}</td><td>{state === 'not_started' ? 'Open the survey' : state === 'collecting' ? 'Wait for answers, then evaluate' : 'Record the evaluation'}</td></tr>)}</tbody></table></div></section> : null}
-
-      {bidActions.length ? <section className="workspace-section" aria-labelledby="bid-actions-title"><div className="section-heading"><div><h2 id="bid-actions-title">RFQ and RFP responses</h2><p>Requests that wait for Sales, earliest due date first.</p></div></div><div className="table-wrap"><table><thead><tr><th>Request</th><th>Customer</th><th>Due</th><th>Required action</th></tr></thead><tbody>{bidActions.map(({ bid, nextStep, due, customerId }) => <tr key={bid.id}><td><Link className="code table-link" href={`/rfq/${bid.id}`}>{displayBidNumber(bid)}</Link></td><td>{customerId ? customerName.get(customerId) : '—'}</td><td>{bid.due_on}{due ? <span className="cell-subtitle">{due.urgent ? <strong>{due.text}</strong> : due.text}</span> : null}</td><td>{nextStep}{bid.status === 'drafting' && bid.return_reason ? <span className="cell-subtitle">Returned: {bid.return_reason}</span> : null}</td></tr>)}</tbody></table></div></section> : null}
-
-      {profile.role === 'sales' || profile.role === 'administrator' ? <section className="workspace-section" aria-labelledby="sales-actions-title"><div className="section-heading"><div><h2 id="sales-actions-title">Commercial actions</h2><p>Returned orders and overdue follow-ups remain until their source records are corrected.</p></div></div>{!returnedOrders.length && !overdueFollowUps.length ? <EmptyState>No returned orders or overdue follow-ups.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Attention</th><th>Record</th><th>Customer</th><th>Required action</th></tr></thead><tbody>{returnedOrders.map((order) => <tr key={order.id}><td><span className="attention attention-blocked">Returned</span></td><td><Link className="code table-link" href={`/sales/orders/${order.id}`}>{displayNumber('ORD', order.order_number)}</Link></td><td>{customerName.get(order.customer_id)}</td><td>{order.operations_note ?? 'Correct and resend the handoff.'}</td></tr>)}{overdueFollowUps.map((inquiry) => <tr key={inquiry.id}><td><span className="attention attention-risk">Overdue</span></td><td className="code">{displayNumber('INQ', inquiry.inquiry_number)}</td><td>{customerName.get(inquiry.customer_id)}</td><td>{inquiry.next_action ?? 'Record the next commercial action.'}</td></tr>)}</tbody></table></div>}</section> : null}
-
-
-      {catalogue && catalogueSummary ? <section className="workspace-section" aria-labelledby="readiness-title"><div className="section-heading"><div><h2 id="readiness-title">Configuration readiness</h2><p>{catalogueSummary.activeCourses} active courses · resolve only gaps that affect selling or scheduling.</p></div></div>{readiness.length === 0 ? <EmptyState>Catalogue, trainer competency, and venue setup are ready.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Attention</th><th>Item</th><th>Reason</th><th>Next step</th></tr></thead><tbody>{readiness.map((item) => <tr key={item.id}><td><span className={`attention attention-${item.severity}`}>{item.severity}</span></td><td className="cell-strong">{item.item}</td><td>{item.reason}</td><td><Link className="table-link" href="/administration">Open setup</Link></td></tr>)}</tbody></table></div>}</section> : null}
+      <section className="workspace-section" aria-labelledby="work-title">
+        <div className="section-heading"><div><h2 id="work-title">{view === 'waiting' ? 'With someone else' : 'Needs action'}</h2><p>Overdue first, then by due date. Dates follow the Philippine business day.</p></div></div>
+        <nav className="summary-line" aria-label="By due date">
+          {(Object.keys(WORK_WHEN) as WorkWhen[]).map((key) => chip(WORK_WHEN[key], counts.when[key], listHref(PATH, place, { when: when === key ? undefined : key, page: undefined }), when === key, key === 'overdue'))}
+        </nav>
+        {queuesHere.length > 1 ? <nav className="summary-line" aria-label="By kind of work">
+          {queuesHere.map((key) => chip(WORK_QUEUES[key], counts.queue[key] ?? 0, listHref(PATH, place, { queue: queue === key ? undefined : key, page: undefined }), queue === key))}
+        </nav> : null}
+        <AutoFilters path={PATH} keep={{ view: place.view, queue, when }} label="Find work">
+          <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Number, customer, course, reason" /></label>
+          {filtered ? <Link className="button button-secondary" href={listHref(PATH, { view: place.view })}>Reset</Link> : null}
+        </AutoFilters>
+        {page.total === 0 ? <EmptyState>{scope.length === 0 ? (view === 'waiting' ? 'Nothing is waiting on someone else.' : 'Nothing needs you now.') : 'No item matches this view.'}</EmptyState> : (
+          <>
+            <div className="table-wrap"><table className="stack-table work-table"><thead><tr><th scope="col">Due</th><th scope="col">Record</th><th scope="col">Why</th><th scope="col">Next step with</th><th scope="col">Where</th></tr></thead><tbody>
+              {page.rows.map((item) => <tr key={item.id}>
+                <td data-label="Due">{dueCell(item)}</td>
+                <td data-label="Record"><span className="cell-title">{item.what}</span>{item.context ? <span className="cell-subtitle">{item.context}</span> : null}<span className="cell-subtitle">{WORK_QUEUES[item.queue]}</span></td>
+                <td data-label="Why">{item.why}</td>
+                <td data-label="Next step with">{item.owner}</td>
+                <td data-label="Where"><Link className="table-link" href={item.href} aria-label={`${item.action}: ${item.what}`}>{item.action}</Link></td>
+              </tr>)}
+            </tbody></table></div>
+            <Pager path={PATH} query={place} page={page} noun="items" />
+          </>
+        )}
+      </section>
     </AppShell>
   )
 }
