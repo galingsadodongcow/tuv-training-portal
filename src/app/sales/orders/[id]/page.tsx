@@ -2,12 +2,13 @@ import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
-import { notFound, redirect } from 'next/navigation'
+import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { prepareOrderAction, transitionOrderAction } from '@/features/sales/actions'
 import { getCommercialWorkspace } from '@/features/sales/queries'
-import { displayNumber, orderTotal } from '@/features/sales/rules'
+import { NextStepBar, RecordUnavailable } from '@/features/sales/RecordParts'
+import { displayNumber, orderTotal, orderNextStep } from '@/features/sales/rules'
 import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
 import { getMailboxImport } from '@/features/mailbox/queries'
 import { LEARNING_TYPE_LABELS } from '@/features/training/types'
@@ -29,7 +30,7 @@ export default async function OrderPage({
   if (!profile?.is_active) redirect('/')
   const [{ id }, notice, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace()])
   const order = workspace.orders.find((item) => item.id === id)
-  if (!order) notFound()
+  if (!order) return <AppShell profile={profile} active={profile.role === 'operations' ? 'my-work' : 'sales'}><RecordUnavailable what="order" backHref={profile.role === 'sales' || profile.role === 'administrator' ? '/sales?tab=orders' : '/my-work'} backLabel={profile.role === 'sales' || profile.role === 'administrator' ? 'Back to orders' : 'Back to My Work'} /></AppShell>
 
   const mailboxImport = await getMailboxImport(order.inquiry_id)
   const lines = workspace.orderLines.filter((item) => item.order_id === id)
@@ -45,16 +46,17 @@ export default async function OrderPage({
 
   return (
     <AppShell profile={profile} active={activeArea}>
-      <div className="breadcrumb"><Link href={profile.role === 'operations' ? '/my-work' : '/sales'}>{profile.role === 'operations' ? 'My Work' : 'Sales'}</Link><span>/</span><span>{displayNumber('ORD', order.order_number)}</span></div>
+      <div className="breadcrumb"><Link href={profile.role === 'operations' ? '/my-work' : '/sales?tab=orders'}>{profile.role === 'operations' ? 'My Work' : 'Orders'}</Link><span>/</span><span>{displayNumber('ORD', order.order_number)}</span></div>
       <div className="page-heading"><div><p className="eyebrow">Order</p><h1>{displayNumber('ORD', order.order_number)} · {customer?.name}</h1><p>Sales owner: {salesOwner?.full_name ?? '—'} · Operations owner: {operationsOwner?.full_name ?? 'Not accepted'}</p></div><span className={`workflow-status status-${order.status}`}>{order.status.replaceAll('_', ' ')}</span></div>
       <Notice message={notice.message} error={notice.error} />
+      <NextStepBar step={orderNextStep(order)} />
       {order.status === 'returned' && order.operations_note ? <div className="alert alert-error" role="alert"><strong>Returned for correction:</strong> {order.operations_note}</div> : null}
 
       <div className="detail-layout">
         <div>
           <section className="workspace-section" aria-labelledby="order-lines-title">
             <div className="section-heading"><div><h2 id="order-lines-title">Order lines</h2><p>Copied from the accepted quotation without re-entry.</p></div></div>
-            {lines.length === 0 ? <EmptyState>No order lines are available.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Course</th><th>Modality</th><th>Participants</th><th>Delivery</th><th>Reservation</th><th>Unit price</th><th>Total</th></tr></thead><tbody>{lines.map((line) => { const reservation = workspace.reservations.find((item) => item.order_line_id === line.id && item.status !== 'released'); const selectedSession = workspace.sessions.find((item) => item.id === line.session_id); return <tr key={line.id}><td>{courseName.get(line.course_id)}</td><td>{LEARNING_TYPE_LABELS[line.learning_type]}</td><td>{line.participant_count}</td><td><span className="capitalize">{line.delivery_intent.replaceAll('_', ' ')}</span>{selectedSession ? <span className="cell-subtitle"><Link className="table-link" href={`/training/sessions/${selectedSession.id}`}>{displayNumber('SES', selectedSession.session_number)}</Link></span> : null}</td><td>{reservation ? <><span className={`workflow-status status-${reservation.status}`}>{reservation.status}</span><span className="cell-subtitle">{reservation.confirmed_seats} confirmed · {reservation.waitlisted_seats} waiting</span></> : line.learning_type === 'e_learning' ? 'Operations sends access' : 'Operations to schedule'}</td><td>{money(Number(line.unit_price), line.currency)}</td><td>{money(Number(line.unit_price) * line.participant_count, line.currency)}</td></tr> })}</tbody></table></div>}
+            {lines.length === 0 ? <EmptyState>No order lines are available.</EmptyState> : <div className="table-wrap"><table className="stack-table"><thead><tr><th>Course</th><th>Modality</th><th>Participants</th><th>Delivery</th><th>Reservation</th><th>Unit price</th><th>Total</th></tr></thead><tbody>{lines.map((line) => { const reservation = workspace.reservations.find((item) => item.order_line_id === line.id && item.status !== 'released'); const selectedSession = workspace.sessions.find((item) => item.id === line.session_id); return <tr key={line.id}><td data-label="Course">{courseName.get(line.course_id)}</td><td data-label="Modality">{LEARNING_TYPE_LABELS[line.learning_type]}</td><td data-label="Participants">{line.participant_count}</td><td data-label="Delivery"><span className="capitalize">{line.delivery_intent.replaceAll('_', ' ')}</span>{selectedSession ? <span className="cell-subtitle"><Link className="table-link" href={`/training/sessions/${selectedSession.id}`}>{displayNumber('SES', selectedSession.session_number)}</Link></span> : null}</td><td data-label="Reservation">{reservation ? <><span className={`workflow-status status-${reservation.status}`}>{reservation.status}</span><span className="cell-subtitle">{reservation.confirmed_seats} confirmed · {reservation.waitlisted_seats} waiting</span></> : line.learning_type === 'e_learning' ? 'Operations sends access' : 'Operations to schedule'}</td><td data-label="Unit price">{money(Number(line.unit_price), line.currency)}</td><td data-label="Total">{money(Number(line.unit_price) * line.participant_count, line.currency)}</td></tr> })}</tbody></table></div>}
             <div className="totals-panel"><div className="total-final"><span>Order total</span><strong>{money(orderTotal(lines))}</strong></div></div>
           </section>
 

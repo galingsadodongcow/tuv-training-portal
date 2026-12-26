@@ -2,7 +2,7 @@ import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
-import { notFound, redirect } from 'next/navigation'
+import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
 import {
@@ -13,7 +13,8 @@ import {
   updateQuotationDiscountAction,
 } from '@/features/sales/actions'
 import { getCommercialWorkspace } from '@/features/sales/queries'
-import { displayNumber, quotationTotals } from '@/features/sales/rules'
+import { NextStepBar, RecordUnavailable } from '@/features/sales/RecordParts'
+import { displayNumber, quotationNextStep, quotationTotals } from '@/features/sales/rules'
 import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
 import { getMailboxImport } from '@/features/mailbox/queries'
 import { LEARNING_TYPES, LEARNING_TYPE_LABELS } from '@/features/training/types'
@@ -36,7 +37,7 @@ export default async function QuotationPage({
   if (!canViewSales(profile.role) && !canApproveDiscount(profile)) redirect('/')
   const [{ id }, notice, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace()])
   const quotation = workspace.quotations.find((item) => item.id === id)
-  if (!quotation) notFound()
+  if (!quotation) return <AppShell profile={profile} active={canWriteSales(profile) ? 'sales' : 'overview'}><RecordUnavailable what="quotation" backHref={canWriteSales(profile) ? '/sales?tab=quotations' : '/overview'} backLabel={canWriteSales(profile) ? 'Back to quotations' : 'Back to reports'} /></AppShell>
 
   const mailboxImport = await getMailboxImport(quotation.inquiry_id)
   const webshopOrder = mailboxImport?.details.kind === 'order' ? mailboxImport.details : null
@@ -58,16 +59,17 @@ export default async function QuotationPage({
 
   return (
     <AppShell profile={profile} active={canEdit ? 'sales' : 'overview'}>
-      <div className="breadcrumb">{canEdit ? <Link href="/sales">Sales</Link> : <Link href="/overview">Management reports</Link>}<span>/</span><span>{displayNumber('Q', quotation.quotation_number)}</span></div>
+      <div className="breadcrumb">{canEdit ? <Link href="/sales?tab=quotations">Quotations</Link> : <Link href="/overview">Management reports</Link>}<span>/</span><span>{displayNumber('Q', quotation.quotation_number)}</span></div>
       <div className="page-heading"><div><p className="eyebrow">Quotation</p><h1>{displayNumber('Q', quotation.quotation_number)} · {customer?.name}</h1><p>Owned by {owner?.full_name ?? 'Sales'}{contact ? ` · Contact: ${contact.full_name}` : ''}</p></div><div className="status-cluster"><span className={`workflow-status status-${quotation.approval_status}`}>{quotation.approval_status.replace('_', ' ')}</span><span className={`workflow-status status-${quotation.status}`}>{quotation.status}</span></div></div>
       <Notice message={notice.message} error={notice.error} />
+      <NextStepBar step={quotationNextStep(quotation, { lineCount: lines.length, hasOrder: Boolean(order) })} />
 
       {webshopOrder && webshopOrder.netTotal !== null && Math.abs(webshopOrder.netTotal - totals.subtotal) >= 0.01 ? <div className="alert alert-error" role="alert">The webshop order total is {money(webshopOrder.netTotal)} excluding VAT. This quotation adds up to {money(totals.subtotal)}. Compare the lines with the webshop order below. A course missing from the catalogue is not added automatically.</div> : null}
 
       <div className="detail-layout">
         <section className="workspace-section" aria-labelledby="quote-lines-title">
           <div className="section-heading"><div><h2 id="quote-lines-title">Commercial lines</h2><p>Course facts and price are retained as the offer snapshot.</p></div></div>
-          {lines.length === 0 ? <EmptyState>No lines yet. Add at least one before submitting.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Course</th><th>Modality</th><th>Participants</th><th>Delivery plan</th><th>Unit price</th><th>Line total</th><th><span className="sr-only">Action</span></th></tr></thead><tbody>{lines.map((line) => { const selectedSession = workspace.sessions.find((item) => item.id === line.session_id); return <tr key={line.id}><td>{courseName.get(line.course_id)}</td><td>{LEARNING_TYPE_LABELS[line.learning_type]}</td><td>{line.participant_count}</td><td><span className="capitalize">{line.delivery_intent.replaceAll('_', ' ')}</span>{selectedSession ? <span className="cell-subtitle">{displayNumber('SES', selectedSession.session_number)} · {new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' }).format(new Date(selectedSession.starts_at))}</span> : null}</td><td>{money(Number(line.unit_price), line.currency)}</td><td>{money(Number(line.unit_price) * line.participant_count, line.currency)}</td><td className="cell-action">{canEdit && quotation.status === 'draft' ? <ActionForm name="sales-quotes-id-1" action={removeQuotationLineAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="line_id" value={line.id} /><SubmitButton className="button-quiet button-small">Remove</SubmitButton></ActionForm> : null}</td></tr> })}</tbody></table></div>}
+          {lines.length === 0 ? <EmptyState>No lines yet. Add at least one before submitting.</EmptyState> : <div className="table-wrap"><table className="stack-table"><thead><tr><th>Course</th><th>Modality</th><th>Participants</th><th>Delivery plan</th><th>Unit price</th><th>Line total</th><th><span className="sr-only">Action</span></th></tr></thead><tbody>{lines.map((line) => { const selectedSession = workspace.sessions.find((item) => item.id === line.session_id); return <tr key={line.id}><td data-label="Course">{courseName.get(line.course_id)}</td><td data-label="Modality">{LEARNING_TYPE_LABELS[line.learning_type]}</td><td data-label="Participants">{line.participant_count}</td><td data-label="Delivery plan"><span className="capitalize">{line.delivery_intent.replaceAll('_', ' ')}</span>{selectedSession ? <span className="cell-subtitle">{displayNumber('SES', selectedSession.session_number)} · {new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' }).format(new Date(selectedSession.starts_at))}</span> : null}</td><td data-label="Unit price">{money(Number(line.unit_price), line.currency)}</td><td data-label="Line total">{money(Number(line.unit_price) * line.participant_count, line.currency)}</td><td className="cell-action">{canEdit && quotation.status === 'draft' ? <ActionForm name="sales-quotes-id-1" action={removeQuotationLineAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="line_id" value={line.id} /><SubmitButton className="button-quiet button-small">Remove</SubmitButton></ActionForm> : null}</td></tr> })}</tbody></table></div>}
 
           <div className="totals-panel"><div><span>Subtotal</span><strong>{money(totals.subtotal)}</strong></div><div><span>Discount ({Number(quotation.discount_percent)}%)</span><strong>−{money(totals.discount)}</strong></div><div className="total-final"><span>Total</span><strong>{money(totals.total)}</strong></div></div>
 

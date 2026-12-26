@@ -9,7 +9,8 @@ import { getMailboxImport } from '@/features/mailbox/queries'
 import { createQuotationAction, qualifyInquiryAction } from '@/features/sales/actions'
 import { LeadOwner } from '@/features/sales/LeadOwner'
 import { getCommercialWorkspace } from '@/features/sales/queries'
-import { displayNumber, LEAD_CHANNELS } from '@/features/sales/rules'
+import { NextStepBar } from '@/features/sales/RecordParts'
+import { displayNumber, LEAD_CHANNELS, leadNextStep } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageLead } from '@/lib/permissions'
 
@@ -40,6 +41,7 @@ export default async function LeadPage({ params, searchParams }: {
     <div className="breadcrumb"><Link href="/leads">Leads</Link><span>/</span><span>{displayNumber('INQ', inquiry.inquiry_number)}</span></div>
     <div className="page-heading"><div><p className="eyebrow">{isOrder ? 'Webshop order' : record ? 'Online enquiry' : 'Lead'}</p><h1>{displayNumber('INQ', inquiry.inquiry_number)} · {customer?.name}</h1><p>{inquiry.channel ? LEAD_CHANNELS[inquiry.channel] : 'Channel not recorded'}</p></div><span className={`workflow-status status-${inquiry.status}`}>{inquiry.status}</span></div>
     <Notice message={notice.message} error={notice.error} />
+    <NextStepBar step={leadNextStep(inquiry, { isOrder, hasQuotation: Boolean(quotation) })} />
 
     <div className="detail-layout">
       <section className="workspace-section" aria-labelledby="lead-title">
@@ -57,8 +59,8 @@ export default async function LeadPage({ params, searchParams }: {
       <aside className="action-panel" aria-label="Lead actions">
         <h2>Sales owner</h2>
         <LeadOwner inquiry={inquiry} profile={profile} salesProfiles={workspace.profiles.filter((item) => item.role === 'sales')} returnTo={`/leads/${id}`} />
-        {canWork && inquiry.status === 'new' && !isOrder ? <ActionForm name="leads-id-1" action={qualifyInquiryAction}><input type="hidden" name="inquiry_id" value={id} /><SubmitButton>Qualify</SubmitButton></ActionForm> : null}
-        {canWork && readyToQuote ? <ActionForm name="leads-id-2" action={createQuotationAction}><input type="hidden" name="inquiry_id" value={id} /><SubmitButton>Create quote</SubmitButton></ActionForm> : null}
+        {canWork && inquiry.status === 'new' && !isOrder ? <ActionForm name="leads-id-1" action={qualifyInquiryAction}><input type="hidden" name="inquiry_id" value={id} /><input type="hidden" name="return_to" value={`/leads/${id}`} /><SubmitButton>Qualify</SubmitButton></ActionForm> : null}
+        {canWork && readyToQuote ? <ActionForm name="leads-id-2" action={createQuotationAction}><input type="hidden" name="inquiry_id" value={id} /><input type="hidden" name="return_to" value={`/leads/${id}`} /><SubmitButton>Create quote</SubmitButton></ActionForm> : null}
         {quotation && canWork ? <Link className="button button-secondary" href={`/sales/quotes/${quotation.id}`}>Open {displayNumber('Q', quotation.quotation_number)}</Link> : null}
         {order ? <Link className="button button-secondary" href={`/sales/orders/${order.id}`}>Open {displayNumber('ORD', order.order_number)}</Link> : null}
       </aside>

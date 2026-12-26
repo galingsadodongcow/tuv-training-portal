@@ -21,7 +21,7 @@ test('a rep prepares an RFP, a manager returns and approves it, and the rep reco
     signedInPage(browser, 'alan.test@tuv-portal.local'),
   ])
 
-  await rep.goto('/sales')
+  await rep.goto('/sales?new=1')
   await rep.locator('select[name="channel"]').selectOption('shared_mailbox')
   await rep.locator('select[name="customer_id"]').selectOption({ label: 'Harbor Foods — Sample' })
   await rep.locator('textarea[name="requirement_summary"]').fill(requirement)
@@ -29,6 +29,7 @@ test('a rep prepares an RFP, a manager returns and approves it, and the rep reco
   await expect(rep.getByText('Inquiry recorded in the pipeline.')).toBeVisible()
 
   await rep.goto('/rfq')
+  await rep.getByRole('link', { name: 'Record a request' }).click()
   const inquiry = rep.locator('select[name="inquiry_id"]')
   await inquiry.selectOption(await inquiry.locator('option').filter({ hasText: requirement }).getAttribute('value') ?? '')
   await rep.locator('select[name="kind"]').selectOption('rfp')

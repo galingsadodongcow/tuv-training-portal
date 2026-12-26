@@ -53,3 +53,17 @@ export function winRate(bids: Pick<BidRequest, 'status'>[]): number | null {
 export function isDocumentUrl(value: string): boolean {
   return /^https:\/\/\S+$/.test(value) && value.length <= 1000
 }
+
+/** The one next step of a request and who holds it. Shown at the top of the request page. */
+export function bidNextStep(bid: Pick<BidRequest, 'status' | 'return_reason' | 'response_amount'>): { text: string; holder: 'Sales' | 'Business Owner' | 'Customer' | null } {
+  if (bid.status === 'received') return { text: 'Prepare the response.', holder: 'Sales' }
+  if (bid.status === 'drafting') {
+    if (bid.return_reason) return { text: 'Correct the response, then request approval again.', holder: 'Sales' }
+    return { text: bid.response_amount === null ? 'Save a response amount, then request approval.' : 'Request approval.', holder: 'Sales' }
+  }
+  if (bid.status === 'pending_approval') return { text: 'Approve or return the response.', holder: 'Business Owner' }
+  if (bid.status === 'approved') return { text: 'Submit the response to the customer.', holder: 'Sales' }
+  if (bid.status === 'submitted') return { text: 'Wait for the customer, then record won or lost.', holder: 'Customer' }
+  if (bid.status === 'won') return { text: 'Won. Create the quotation from the lead.', holder: 'Sales' }
+  return { text: `${bid.status === 'lost' ? 'Lost' : 'Declined'}. No step is open.`, holder: null }
+}

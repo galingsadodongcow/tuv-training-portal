@@ -18,6 +18,7 @@ test('a supervisor records an unassigned lead and assigns it to a sales rep', as
   await signIn(melis, 'melis.test@tuv-portal.local')
 
   await rome.goto('/sales')
+  await rome.getByRole('link', { name: 'New inquiry' }).click()
   await rome.locator('select[name="channel"]').selectOption('webshop')
   await rome.locator('select[name="customer_id"]').selectOption({ label: 'Harbor Foods — Sample' })
   await rome.locator('textarea[name="requirement_summary"]').fill(requirement)
@@ -26,19 +27,29 @@ test('a supervisor records an unassigned lead and assigns it to a sales rep', as
 
   // Every rep sees an unassigned lead, but only a supervisor chooses someone else as owner.
   await melis.goto('/sales')
-  const unassigned = melis.getByRole('region', { name: 'Unassigned leads' }).getByRole('row').filter({ hasText: requirement })
+  // A rep starts on own leads plus the ones nobody owns.
+  const unassigned = melis.getByRole('region', { name: 'Pipeline' }).getByRole('row').filter({ hasText: requirement })
+  await expect(unassigned).toContainText('Unassigned')
   await expect(unassigned.getByRole('button', { name: /^Take INQ-/ })).toBeVisible()
   await expect(unassigned.getByRole('combobox')).toHaveCount(0)
 
-  const row = rome.getByRole('region', { name: 'Unassigned leads' }).getByRole('row').filter({ hasText: requirement })
+  const row = rome.getByRole('region', { name: 'Pipeline' }).getByRole('row').filter({ hasText: requirement })
   await expect(row).toContainText('Webshop')
   await row.getByRole('combobox').selectOption({ label: 'Melis — Sales' })
   await row.getByRole('button', { name: 'Assign' }).click()
   await expect(rome.getByText('Lead assigned.')).toBeVisible()
 
   await melis.reload()
-  await expect(melis.getByRole('region', { name: 'Unassigned leads' }).getByText(requirement)).toHaveCount(0)
-  await expect(melis.getByRole('region', { name: 'Pipeline' }).getByRole('row').filter({ hasText: requirement })).toContainText('Melis — Sales')
+  const taken = melis.getByRole('region', { name: 'Pipeline' }).getByRole('row').filter({ hasText: requirement })
+  await expect(taken).toContainText('Melis — Sales')
+  await expect(taken).not.toContainText('Unassigned')
+  await expect(taken.getByRole('button', { name: /^Take INQ-/ })).toHaveCount(0)
+
+  // The lead is found by search, and the Leads page lists the same record.
+  await melis.goto('/leads')
+  await melis.getByRole('searchbox', { name: 'Search' }).fill(requirement)
+  await expect(melis.getByRole('row').filter({ hasText: requirement })).toHaveCount(1)
+  await expect(melis.getByRole('status').filter({ hasText: '1 to 1 of 1 leads' })).toBeVisible()
 })
 
 test('an SAP customer number must be 5 to 10 digits and appears on the customer', async ({ page }) => {
