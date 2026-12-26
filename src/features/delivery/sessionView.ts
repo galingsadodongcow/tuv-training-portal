@@ -167,3 +167,46 @@ export function trainerClashes(target: SessionView, all: SessionView[]): Map<str
   }
   return clashes
 }
+
+export interface SameTimeBooking {
+  sessionNumber: string
+  title: string
+  day: string
+}
+
+type PlannedBlock = SessionView['blocks'][number]
+
+/**
+ * Other sessions that hold the same trainer or the same venue and room at the times of
+ * these blocks. Used to name the clash after the database refused a save, so it never
+ * decides anything itself. At most three are returned.
+ */
+export function bookedAtSameTime(blocks: PlannedBlock[], all: SessionView[], exceptSessionId: string, check: 'trainer' | 'place'): SameTimeBooking[] {
+  const found: SameTimeBooking[] = []
+  for (const other of all) {
+    if (other.session.id === exceptSessionId || other.session.status === 'cancelled') continue
+    const hit = other.blocks.find((theirs) => blocks.some((own) => {
+      const overlap = new Date(own.starts_at).getTime() < new Date(theirs.ends_at).getTime() && new Date(theirs.starts_at).getTime() < new Date(own.ends_at).getTime()
+      if (!overlap) return false
+      if (check === 'trainer') return Boolean(own.trainer_id) && theirs.trainer_id === own.trainer_id
+      return theirs.venue_id === own.venue_id && (!own.room_id || !theirs.room_id || theirs.room_id === own.room_id)
+    }))
+    if (hit) found.push({ sessionNumber: other.number, title: other.title, day: sessionDateKey(hit) })
+    if (found.length === 3) break
+  }
+  return found
+}
+
+/** The same blocks, moved so that the first one starts on another day. */
+export function blocksMovedTo(blocks: PlannedBlock[], fromDay: string, toDay: string): PlannedBlock[] {
+  const shift = Date.parse(`${toDay}T00:00:00Z`) - Date.parse(`${fromDay}T00:00:00Z`)
+  if (!Number.isFinite(shift)) return blocks
+  const move = (stamp: string) => new Date(new Date(stamp).getTime() + shift).toISOString()
+  return blocks.map((block) => ({ ...block, starts_at: move(block.starts_at), ends_at: move(block.ends_at) }))
+}
+
+const STATUS_LABEL: Record<string, string> = { scheduled: 'Scheduled', open: 'Open', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' }
+
+export function statusLabel(status: string): string {
+  return STATUS_LABEL[status] ?? status.replaceAll('_', ' ')
+}
