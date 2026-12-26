@@ -1,8 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useRef, type ReactNode } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { unstable_rethrow, useSearchParams } from 'next/navigation'
 import { useFormStatus } from 'react-dom'
+import { isLeftoverResult, markSaveSent } from '@/lib/leftoverResult'
 
 const STORAGE_KEY = 'academy:last-form'
 const KEEP_MS = 120_000
@@ -23,6 +24,23 @@ function readStored(): StoredForm | null {
   }
 }
 
+/** True when a field of the form differs from the value the page last showed. */
+export function formIsDirty(form: HTMLFormElement): boolean {
+  for (const control of Array.from(form.elements)) {
+    if (control instanceof HTMLInputElement) {
+      if (['hidden', 'submit', 'button', 'file'].includes(control.type)) continue
+      if (control.type === 'checkbox' || control.type === 'radio') {
+        if (control.checked !== control.defaultChecked) return true
+      } else if (control.value !== control.defaultValue) return true
+    } else if (control instanceof HTMLTextAreaElement) {
+      if (control.value !== control.defaultValue) return true
+    } else if (control instanceof HTMLSelectElement) {
+      if (Array.from(control.options).some((option) => option.selected !== option.defaultSelected)) return true
+    }
+  }
+  return false
+}
+
 function PendingUnlock({ lockRef, onSettled }: { lockRef: { current: boolean }; onSettled: () => void }) {
   const { pending } = useFormStatus()
   useEffect(() => {
@@ -36,7 +54,8 @@ function PendingUnlock({ lockRef, onSettled }: { lockRef: { current: boolean }; 
 
 /**
  * A server-action form that ignores a second submit while the first is running,
- * and puts back what the person typed when the action answers with an error.
+ * puts back what the person typed when the save is refused or cannot reach the server,
+ * and marks itself with data-dirty while it holds changes that are not saved.
  */
 export function ActionForm({
   name,
@@ -53,45 +72,86 @@ export function ActionForm({
 }) {
   const form = useRef<HTMLFormElement>(null)
   const lock = useRef(false)
+  const unreachable = useRef(false)
+  const submitter = useRef<HTMLElement | null>(null)
+  const [failed, setFailed] = useState(false)
 
   const query = useSearchParams().toString()
+
+  const markDirty = useCallback(() => {
+    const element = form.current
+    if (!element) return
+    if (formIsDirty(element)) element.dataset.dirty = 'true'
+    else delete element.dataset.dirty
+  }, [])
 
   const restore = useCallback(() => {
     const element = form.current
     if (!element) return
     const stored = readStored()
-    if (!stored || stored.path !== window.location.pathname || stored.name !== name) return
-    // The address can still show the result of an earlier save while this one runs,
-    // so the stored values are kept until the next save replaces them or they age out.
-    if (Date.now() - stored.at > KEEP_MS) return
-    if (!new URLSearchParams(window.location.search).has('error')) return
-    for (const [field, value] of Object.entries(stored.values)) {
-      const control = element.elements.namedItem(field)
-      if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement) {
-        if (control.type !== 'hidden' && control.type !== 'file') control.value = value
+    const search = new URLSearchParams(window.location.search)
+    // A stale screen was refused: the page now shows the latest values, and those must stay.
+    // The same holds after a reload, when the error in the address is old.
+    const refused = search.has('error') && !search.has('stale') && !isLeftoverResult()
+    if (stored && stored.path === window.location.pathname && stored.name === name
+      // The address can still show the result of an earlier save while this one runs,
+      // so the stored values are kept until the next save replaces them or they age out.
+      && Date.now() - stored.at <= KEEP_MS
+      && (refused || unreachable.current)) {
+      for (const [field, value] of Object.entries(stored.values)) {
+        const control = element.elements.namedItem(field)
+        if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement) {
+          if (control.type !== 'hidden' && control.type !== 'file') control.value = value
+        }
       }
+      const panel = element.closest('details')
+      if (panel) panel.open = true
     }
-    const panel = element.closest('details')
-    if (panel) panel.open = true
-  }, [name])
+    markDirty()
+  }, [name, markDirty])
+
+  const settled = useCallback(() => {
+    restore()
+    // The button is off while the save runs, so the browser drops the focus. Give it back.
+    const button = submitter.current
+    if (button && button.isConnected && (!document.activeElement || document.activeElement === document.body)) button.focus()
+  }, [restore])
 
   // The action answers by changing the address on the same page, so run on every change of it.
   useEffect(() => {
     restore()
   }, [restore, query])
 
+  const run = useCallback(async (formData: FormData) => {
+    try {
+      await action(formData)
+    } catch (error) {
+      // A redirect is how a save answers. Only a lost connection or a server fault stays here.
+      unstable_rethrow(error)
+      unreachable.current = true
+      setFailed(true)
+    }
+  }, [action])
+
   return (
     <form
       ref={form}
-      action={action}
+      action={run}
       className={className}
       aria-label={ariaLabel}
+      onInput={markDirty}
+      onChange={markDirty}
       onSubmit={(event) => {
         if (lock.current) {
           event.preventDefault()
           return
         }
         lock.current = true
+        markSaveSent()
+        unreachable.current = false
+        setFailed(false)
+        const by = (event.nativeEvent as SubmitEvent).submitter
+        submitter.current = by instanceof HTMLElement ? by : event.currentTarget.querySelector<HTMLElement>('button[type="submit"]')
         const values: Record<string, string> = {}
         for (const [field, value] of new FormData(event.currentTarget)) {
           if (typeof value === 'string') values[field] = value
@@ -103,8 +163,9 @@ export function ActionForm({
         }
       }}
     >
-      <PendingUnlock lockRef={lock} onSettled={restore} />
+      <PendingUnlock lockRef={lock} onSettled={settled} />
       {children}
+      {failed ? <p className="form-failed" role="alert">Not saved. The server did not answer. Check your connection and save again. Your entries are still here.</p> : null}
     </form>
   )
 }

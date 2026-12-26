@@ -31,8 +31,24 @@ function returnPathFor(formData: FormData, fallback: string, changes: Record<str
   const params = new URLSearchParams(raw.slice('/training?'.length))
   params.delete('message')
   params.delete('error')
+  params.delete('stale')
   for (const [key, next] of Object.entries(changes)) params.set(key, next)
   return `/training?${params.toString()}`
+}
+
+/** The version of the session that the side panel showed. Absent on the full session page. */
+function expectedVersion(formData: FormData): { p_expected_updated_at?: string } {
+  const raw = value(formData, 'expected_version')
+  return /^\d{4}-\d{2}-\d{2}T[0-9:.]+(Z|[+-]\d{2}:\d{2})$/.test(raw) ? { p_expected_updated_at: raw } : {}
+}
+
+/** A refused save. A stale screen gets its own message, and the form shows the latest values instead of the typed ones. */
+function refuse(returnPath: string, error: { code?: string; message?: string }): never {
+  if (error.code === 'TD409') {
+    const separator = returnPath.includes('?') ? '&' : '?'
+    finish(`${returnPath}${separator}stale=1`, 'error', 'Not saved. Someone changed this session after you opened it. The latest details are shown now. Check them and save again.')
+  }
+  finish(returnPath, 'error', databaseMessage(error))
 }
 
 function positiveInteger(raw: string): number | null {
@@ -146,8 +162,9 @@ export async function assignTrainerAction(formData: FormData) {
   const { error } = await supabase.rpc('assign_session_trainer', {
     p_session_id: sessionId,
     p_trainer_id: value(formData, 'trainer_id'),
+    ...expectedVersion(formData),
   })
-  if (error) finish(returnPath, 'error', databaseMessage(error))
+  if (error) refuse(returnPath, error)
   refreshSession(sessionId)
   finish(returnPath, 'message', 'Trainer saved for every day of this session.')
 }
@@ -257,8 +274,8 @@ export async function moveSessionAction(formData: FormData) {
   const firstDay = value(formData, 'start_date')
   if (!/^\d{4}-\d{2}-\d{2}$/.test(firstDay)) finish(returnPath, 'error', 'Choose the new first day.')
   const supabase = await createClient()
-  const { error } = await supabase.rpc('move_session', { p_session_id: sessionId, p_start_date: firstDay })
-  if (error) finish(returnPath, 'error', databaseMessage(error))
+  const { error } = await supabase.rpc('move_session', { p_session_id: sessionId, p_start_date: firstDay, ...expectedVersion(formData) })
+  if (error) refuse(returnPath, error)
   refreshSession(sessionId)
   // The calendar follows the session to its new month.
   finish(returnPathFor(formData, returnPath, { date: firstDay }), 'message', 'Session moved. Every day keeps its times, venue and trainer.')
@@ -282,8 +299,9 @@ export async function setVenueSeatsAction(formData: FormData) {
     p_room_id: roomId || null,
     p_capacity: capacity,
     p_minimum_participants: minimum,
+    ...expectedVersion(formData),
   })
-  if (error) finish(returnPath, 'error', databaseMessage(error))
+  if (error) refuse(returnPath, error)
   refreshSession(sessionId)
   finish(returnPath, 'message', 'Venue and seats saved. Dates, times and trainer stay as they were.')
 }

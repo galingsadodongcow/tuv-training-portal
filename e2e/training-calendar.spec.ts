@@ -158,9 +158,11 @@ test.describe.serial('training calendar', () => {
     await page.goto(`/training?view=month&date=${day(7)}`)
     await expect(page.locator('.td-month')).toBeHidden()
     const items = page.locator(`.td-agenda-item[href*="session=${sessionId}"]`)
-    await expect(items).toHaveCount(2)
+    // The agenda lists the days of the open month. A session that crosses a month end shows its first day here.
+    const sameMonth = day(7).slice(0, 7) === day(8).slice(0, 7)
+    await expect(items).toHaveCount(sameMonth ? 2 : 1)
     await expect(items.first()).toContainText('Day 1 of 2')
-    await expect(items.last()).toContainText('Day 2 of 2')
+    if (sameMonth) await expect(items.last()).toContainText('Day 2 of 2')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
     await items.first().click()
     await expect(panel(page)).toBeInViewport()

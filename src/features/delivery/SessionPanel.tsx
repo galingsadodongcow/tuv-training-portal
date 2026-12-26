@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ActionForm } from '@/components/ui/ActionForm'
+import { Notice } from '@/components/ui/Notice'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { assignTrainerAction, moveSessionAction, setVenueSeatsAction } from './actions'
 import { formatCalendarDay } from './calendar'
@@ -15,10 +16,12 @@ interface SessionPanelProps {
   closeHref: string
   /** Where a save comes back to: the calendar as it is now, with this panel open. */
   returnTo: string
+  message?: string
+  error?: string
 }
 
 /** Quick review and the two most frequent changes, beside the calendar. The session page keeps the rest. */
-export function SessionPanel({ view, all, workspace, canManage, closeHref, returnTo }: SessionPanelProps) {
+export function SessionPanel({ view, all, workspace, canManage, closeHref, returnTo, message, error }: SessionPanelProps) {
   const { session } = view
   const editable = canManage && (session.status === 'scheduled' || session.status === 'open')
   const first = view.days[0]
@@ -44,13 +47,14 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
 
   return (
     <aside className="td-panel" aria-labelledby="td-panel-title">
+      <Notice message={message} error={error} inline />
       <header>
         <div>
           <p className="td-panel-kicker">{view.number} · {formatCalendarDay(first, { day: 'numeric', month: 'short' })}{first !== last ? ` to ${formatCalendarDay(last, { day: 'numeric', month: 'short', year: 'numeric' })} · ${view.days.length} days` : ` ${first.slice(0, 4)}`}</p>
-          <h2 id="td-panel-title">{view.title}</h2>
+          <h2 id="td-panel-title" tabIndex={-1}>{view.title}</h2>
           <p className="td-panel-seminar">Seminar number: {seminar ? <span>{seminar}</span> : 'to be confirmed'}</p>
         </div>
-        <Link className="td-panel-close" href={closeHref} scroll={false} aria-label="Close session panel">×</Link>
+        <Link className="td-panel-close" href={closeHref} scroll={false} aria-label="Close session panel" title="Close (Esc)">×</Link>
       </header>
 
       <div className="td-chips">
@@ -92,6 +96,7 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
           <ActionForm name="panel-move" action={moveSessionAction} className="td-panel-form">
             <input type="hidden" name="session_id" value={session.id} />
             <input type="hidden" name="return_to" value={returnTo} />
+            <input type="hidden" name="expected_version" value={session.updated_at} />
             <h3>Move to new dates</h3>
             <label className="field"><span>New first day <em>required</em></span><input name="start_date" type="date" required defaultValue={first} /></label>
             <p className="td-help">Every day moves by the same number of days. Times, venue and trainer stay. Go/No-Go resets to pending.{session.offering_type === 'public' && session.publication_status === 'published' ? ' Marketing gets a work item to update the webshop.' : ''}</p>
@@ -101,6 +106,7 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
           <ActionForm name="panel-trainer" action={assignTrainerAction} className="td-panel-form">
             <input type="hidden" name="session_id" value={session.id} />
             <input type="hidden" name="return_to" value={returnTo} />
+            <input type="hidden" name="expected_version" value={session.updated_at} />
             <h3>{session.trainer_id ? 'Change trainer' : 'Assign trainer'}</h3>
             <label className="field"><span>Trainer <em>required</em></span>
               <select name="trainer_id" required defaultValue={session.trainer_id ?? ''}>
@@ -120,6 +126,7 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
           <ActionForm name="panel-place" action={setVenueSeatsAction} className="td-panel-form">
             <input type="hidden" name="session_id" value={session.id} />
             <input type="hidden" name="return_to" value={returnTo} />
+            <input type="hidden" name="expected_version" value={session.updated_at} />
             <h3>Venue and seats</h3>
             <label className="field"><span>Venue and room <em>required</em></span>
               <select name="place" required defaultValue={currentPlace}>
@@ -141,7 +148,7 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
 
       <footer>
         <Link className="button" href={`/training/sessions/${session.id}`}>Open full session page</Link>
-        <p className="td-help">Venue, room, seats, Go/No-Go, participants and cancel are on the full page.</p>
+        <p className="td-help">Go/No-Go, participants, single-day changes and cancel are on the full page.</p>
       </footer>
     </aside>
   )

@@ -15,6 +15,7 @@ import {
 } from './calendar'
 import { CalendarControls } from './CalendarControls'
 import { layoutMonth, type WeekBar } from './monthLayout'
+import { CalendarAssist } from './CalendarAssist'
 import { SessionPanel } from './SessionPanel'
 import { buildSessionViews, kindLabel, matchesSearch, modeLabel, offeringLabel, type CourseKind, type SessionView } from './sessionView'
 import type { DeliveryWorkspace, SessionStatus } from './types'
@@ -111,6 +112,7 @@ function SessionBar({ view, bar, state, wide }: { view: SessionView; bar: Pick<W
       className={classes}
       style={{ gridColumn: `${bar.column} / span ${bar.span}`, gridRow: bar.lane + 1 }}
       data-days={bar.span}
+      data-session={view.session.id}
       href={calendarHref(state, { session: view.session.id })}
       scroll={false}
       aria-current={selected ? 'true' : undefined}
@@ -190,7 +192,7 @@ function Agenda({ views, state, days }: { views: SessionView[]; state: CalendarS
         <section key={day} aria-label={formatCalendarDay(day, { weekday: 'long', day: 'numeric', month: 'long' })}>
           <h3>{formatCalendarDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}</h3>
           {groups.get(day)!.map((view) => (
-            <Link className={`td-agenda-item td-bar-${view.kind} td-bar-${view.session.learning_type} td-bar-${view.session.offering_type}${state.session === view.session.id ? ' td-bar-selected' : ''}`} href={calendarHref(state, { session: view.session.id })} scroll={false} key={view.session.id}>
+            <Link className={`td-agenda-item td-bar-${view.kind} td-bar-${view.session.learning_type} td-bar-${view.session.offering_type}${state.session === view.session.id ? ' td-bar-selected' : ''}`} href={calendarHref(state, { session: view.session.id })} scroll={false} key={view.session.id} data-session={view.session.id}>
               <b>{view.title}</b>
               <span>{view.days.length > 1 ? `Day ${view.days.indexOf(day) + 1} of ${view.days.length} · ` : ''}{view.mode} · {view.offering} · {seatText(view)} · {goShort(view)}</span>
               <span>{view.venueName} · {view.trainerName ?? 'No trainer yet'}</span>
@@ -243,7 +245,7 @@ function ListView({ views, state, allDates }: { views: SessionView[]; state: Cal
             {rows.map((view) => (
               <tr key={view.session.id} className={state.session === view.session.id ? 'td-row-selected' : undefined}>
                 <td className="td-nowrap">{dayRange(view)}{view.days.length > 1 ? <small> · {view.days.length} days</small> : null}</td>
-                <th scope="row" className="td-col-course"><Link href={calendarHref(state, { session: view.session.id })} scroll={false}>{view.title}</Link><small>{view.number}{view.customerName ? ` · ${view.customerName}` : ''}</small></th>
+                <th scope="row" className="td-col-course"><Link href={calendarHref(state, { session: view.session.id })} scroll={false} data-session={view.session.id}>{view.title}</Link><small>{view.number}{view.customerName ? ` · ${view.customerName}` : ''}</small></th>
                 <td className="td-col-extra">{view.mode}<small>{kindLabel(view.kind)}</small></td>
                 <td className="td-col-extra">{view.offering}</td>
                 <td className="td-nowrap">{view.trainerName ?? <span className="td-attention">No trainer yet</span>}</td>
@@ -270,9 +272,12 @@ interface DeliveryCalendarProps {
   state: CalendarState
   today: string
   canManage: boolean
+  /** The result of the last save. Shown inside the session panel while it is open. */
+  message?: string
+  error?: string
 }
 
-export function DeliveryCalendar({ workspace, state, today, canManage }: DeliveryCalendarProps) {
+export function DeliveryCalendar({ workspace, state, today, canManage, message, error }: DeliveryCalendarProps) {
   const sessions = [...workspace.sessions].sort((a, b) => a.starts_at.localeCompare(b.starts_at))
   const all = buildSessionViews(workspace, sessions)
   const categoryOf = new Map(workspace.courses.map((item) => [item.id, item.category_id]))
@@ -380,7 +385,8 @@ export function DeliveryCalendar({ workspace, state, today, canManage }: Deliver
         ) : null}
       </div>
 
-      {selected ? <SessionPanel view={selected} all={all} workspace={workspace} canManage={canManage} closeHref={calendarHref(state, { session: '' })} returnTo={calendarHref(state)} /> : null}
+      {selected ? <SessionPanel view={selected} all={all} workspace={workspace} canManage={canManage} closeHref={calendarHref(state, { session: '' })} returnTo={calendarHref(state)} message={message} error={error} /> : null}
+      <CalendarAssist sessionId={selected?.session.id ?? ''} closeHref={calendarHref(state, { session: '' })} />
     </div>
   )
 }

@@ -35,6 +35,8 @@ export interface DeliverySession {
   notes: string | null
   cancellation_reason: string | null
   created_at: string
+  /** Changes on every save. The side panel sends it back so that a stale screen cannot overwrite a colleague. */
+  updated_at: string
 }
 
 export interface Participant {

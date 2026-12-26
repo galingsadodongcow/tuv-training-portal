@@ -81,8 +81,9 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
             <Link prefetch={false} className="button button-quiet" href="/api/exports/sessions">Export sessions</Link>
           </div>
         </div>
-        <Notice message={query.message} error={query.error} />
-        <DeliveryCalendar workspace={workspace} state={state} today={today} canManage={canManage} />
+        {/* With a session open the result shows inside its panel, which covers a phone screen. */}
+        {state.session ? null : <Notice message={query.message} error={query.error} />}
+        <DeliveryCalendar workspace={workspace} state={state} today={today} canManage={canManage} message={query.message} error={query.error} />
         <p className="td-legend">Dates and times are shown in Manila time. {canManage ? 'The database blocks trainer and venue clashes on every save.' : 'Your role has read-only access.'}</p>
       </div>
 
