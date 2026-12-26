@@ -10,8 +10,8 @@ import type { Role } from '@/types/auth'
 
 const PATH = '/marketing'
 
-function finish(kind: 'message' | 'error', message: string): never {
-  redirect(`${PATH}?${kind}=${encodeURIComponent(message)}`)
+function finish(kind: 'message' | 'error', message: string, month = ''): never {
+  redirect(`${PATH}?${new URLSearchParams({ ...(month ? { month } : {}), [kind]: message })}`)
 }
 
 function value(formData: FormData, key: string): string {
@@ -30,11 +30,11 @@ async function requireAccess(allowed: (role: Role) => boolean) {
   if (!profile?.is_active || !allowed(profile.role)) finish('error', 'Your role does not allow this action.')
 }
 
-function done(error: { code: string; message: string } | null, message: string): never {
-  if (error) finish('error', databaseMessage(error))
+function done(error: { code: string; message: string } | null, message: string, month = ''): never {
+  if (error) finish('error', databaseMessage(error), month)
   revalidatePath(PATH)
   revalidatePath('/my-work')
-  finish('message', message)
+  finish('message', message, month)
 }
 
 export async function saveProductAction(formData: FormData) {
@@ -52,7 +52,7 @@ export async function saveListingAction(formData: FormData) {
   const { error } = await supabase.rpc('set_session_webshop', {
     p_session_id: value(formData, 'session_id'), p_docebo_id: value(formData, 'docebo_id') || null, p_is_live: value(formData, 'is_live') === 'true',
   })
-  done(error, 'Docebo session saved.')
+  done(error, 'Docebo session saved.', value(formData, 'month'))
 }
 
 export async function createRequestAction(formData: FormData) {

@@ -1,3 +1,4 @@
+import { fetchAll } from '@/lib/supabase/fetchAll'
 import { createClient } from '@/lib/supabase/server'
 import type { CommercialWorkspace } from './types'
 
@@ -14,7 +15,7 @@ export async function getCommercialWorkspace(): Promise<CommercialWorkspace> {
     supabase.from('profiles').select('id, full_name, role, is_sales_supervisor').eq('is_active', true).order('full_name'),
     supabase.from('courses').select('id, code, title').eq('is_active', true).order('title'),
     supabase.from('course_prices').select('course_id, learning_type, amount, currency').eq('is_active', true),
-    supabase.from('sessions').select('id, session_number, course_id, learning_type, starts_at, capacity, minimum_participants, status, offering_type, publication_status').order('starts_at'),
+    fetchAll((from, to) => supabase.from('sessions').select('id, session_number, course_id, learning_type, starts_at, capacity, minimum_participants, status, offering_type, publication_status').order('starts_at').order('id').range(from, to)),
     supabase.from('session_reservations').select('id, session_id, order_line_id, requested_seats, confirmed_seats, waitlisted_seats, status'),
   ])
 

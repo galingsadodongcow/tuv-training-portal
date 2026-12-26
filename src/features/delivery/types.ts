@@ -16,7 +16,7 @@ export interface DeliverySession {
   order_line_id: string | null
   course_id: string
   learning_type: LearningType
-  trainer_id: string
+  trainer_id: string | null
   venue_id: string
   room_id: string | null
   operations_owner_id: string
@@ -125,7 +125,7 @@ export interface DeliveryScheduleBlock {
   id: string
   session_id: string
   block_number: number
-  trainer_id: string
+  trainer_id: string | null
   venue_id: string
   room_id: string | null
   starts_at: string

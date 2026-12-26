@@ -37,6 +37,11 @@ export default async function QuotationPage({
   const contact = workspace.contacts.find((item) => item.id === quotation.contact_id)
   const owner = workspace.profiles.find((item) => item.id === quotation.owner_id)
   const courseName = new Map(workspace.courses.map((item) => [item.id, `${item.code} · ${item.title}`]))
+  const sellable = workspace.sessions.filter((session) => session.offering_type === 'public' && session.publication_status === 'published' && ['scheduled', 'open'].includes(session.status))
+  // Same course order as the course list, then by date.
+  const sessionsByCourse = workspace.courses
+    .map((course) => [course.id, sellable.filter((session) => session.course_id === course.id)] as const)
+    .filter(([, sessions]) => sessions.length)
   const order = workspace.orders.find((item) => item.quotation_id === quotation.id)
   const canReview = canApproveDiscount(profile) && quotation.owner_id !== profile.id
   // A Manager opens a quotation to decide its discount and edits nothing else.
@@ -66,7 +71,7 @@ export default async function QuotationPage({
               <label className="field"><span>Unit price</span><input name="unit_price" type="number" min="0" step="0.01" required /></label>
               <label className="field"><span>Currency</span><input name="currency" defaultValue="PHP" minLength={3} maxLength={3} required /></label>
               <label className="field"><span>Delivery plan</span><select name="delivery_intent" defaultValue="operations_to_assign"><option value="operations_to_assign">Let Operations assign (recommended)</option><option value="existing_session">Reserve existing public session</option><option value="private_session">Create private session</option></select></label>
-              <label className="field field-wide"><span>Public session <small>required only for existing-session delivery</small></span><select name="session_id" defaultValue=""><option value="">Choose a published public session</option>{workspace.sessions.filter((session) => session.offering_type === 'public' && session.publication_status === 'published' && ['scheduled', 'open'].includes(session.status)).map((session) => <option value={session.id} key={session.id}>{displayNumber('SES', session.session_number)} · {courseName.get(session.course_id)} · {session.learning_type} · {new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' }).format(new Date(session.starts_at))}</option>)}</select></label>
+              <label className="field field-wide"><span>Public session <small>required only for existing-session delivery</small></span><select name="session_id" defaultValue=""><option value="">Choose a published public session</option>{sessionsByCourse.map(([courseId, sessions]) => <optgroup label={courseName.get(courseId) ?? 'Course unavailable'} key={courseId}>{sessions.map((session) => <option value={session.id} key={session.id}>{new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' }).format(new Date(session.starts_at))} · {session.learning_type} · {displayNumber('SES', session.session_number)}</option>)}</optgroup>)}</select></label>
             </div>
             <p className="form-help">Existing-session selections are validated against course and modality, then capacity is reserved atomically at order creation. Standard references: {workspace.prices.slice(0, 6).map((price) => `${courseName.get(price.course_id)} (${price.learning_type}: ${money(Number(price.amount), price.currency)})`).join(' · ')}</p>
             <Button type="submit">Add line</Button>

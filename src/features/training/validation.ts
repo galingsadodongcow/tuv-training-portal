@@ -30,7 +30,7 @@ export function parseCourse(formData: FormData): ValidationResult<{
   const hours = Number(text(formData.get('duration_hours')))
   const capacity = positiveInteger(text(formData.get('default_capacity')), 'Default capacity')
   if (!category_id) return { ok: false, message: 'Choose a category.' }
-  if (!/^[A-Z0-9][A-Z0-9._-]{1,29}$/.test(code)) return { ok: false, message: 'Course code must be 2–30 letters, numbers, dots, dashes, or underscores.' }
+  if (!/^[A-Z0-9][A-Z0-9._&:-]{1,59}$/.test(code)) return { ok: false, message: 'Course code must be 2–60 letters, numbers, or . _ - & :.' }
   if (title.length < 3 || title.length > 160) return { ok: false, message: 'Course title must be 3–160 characters.' }
   if (!Number.isFinite(hours) || hours < 0.5 || hours > 1000) return { ok: false, message: 'Duration must be between 0.5 and 1,000 hours.' }
   if (!capacity.ok) return capacity

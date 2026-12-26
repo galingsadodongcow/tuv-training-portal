@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { EmptyState } from '@/components/ui/EmptyState'
 import {
   CALENDAR_VIEWS,
+  UNASSIGNED_TRAINER,
   SESSION_STATUSES,
   WEEKDAY_LABELS,
   calendarPeriodLabel,
@@ -76,19 +77,19 @@ function CalendarEvent({ occurrence, workspace, compact = false }: { occurrence:
     <Link
       className={`calendar-event calendar-event-${signal}${compact ? ' calendar-event-compact' : ''}`}
       href={`/training/sessions/${session.id}`}
-      title={`${displaySessionNumber(session.session_number)} · ${course?.title ?? 'Course unavailable'} · ${seats.occupied}/${session.capacity} seats`}
+      title={`${displaySessionNumber(session.session_number)} · ${course ? `${course.code} · ${course.title}` : 'Course unavailable'} · ${seats.occupied}/${session.capacity} seats`}
     >
       <span className="calendar-event-time">{formatSessionTime(occurrence.starts_at)}</span>
-      <strong>{course?.code ?? 'Course'}</strong>
-      {!compact ? <span>{seats.occupied}/{session.capacity} seats</span> : null}
+      <strong>{compact ? course?.title ?? 'Course' : course?.code ?? 'Course'}</strong>
+      {!compact ? <><span>{course?.title}</span><span>{seats.occupied}/{session.capacity} seats</span></> : null}
     </Link>
   )
 }
 
-function MonthView({ workspace, sessions, anchorDate, today }: Omit<DeliveryCalendarProps, 'view' | 'filters'>) {
+function MonthView({ workspace, sessions, anchorDate, today, filters }: Omit<DeliveryCalendarProps, 'view'>) {
   const days = monthCalendarDays(anchorDate)
   const occurrences = calendarOccurrences(workspace, sessions)
-  const occurrencesByDay = new Map(days.map((day) => [day, occurrences.filter((item) => sessionDateKey(item) === day)]))
+  const occurrencesByDay = Map.groupBy(occurrences, sessionDateKey)
   return (
     <div className="calendar-scroll" tabIndex={0} aria-label="Monthly training calendar">
       <div className="month-calendar">
@@ -105,7 +106,7 @@ function MonthView({ workspace, sessions, anchorDate, today }: Omit<DeliveryCale
                 </div>
                 <div className="calendar-events">
                   {dayOccurrences.slice(0, 3).map((occurrence) => <CalendarEvent occurrence={occurrence} workspace={workspace} compact key={`${occurrence.session.id}-${occurrence.starts_at}`} />)}
-                  {dayOccurrences.length > 3 ? <span className="calendar-more">+{dayOccurrences.length - 3} more</span> : null}
+                  {dayOccurrences.length > 3 ? <Link className="calendar-more" href={calendarHref('week', day, filters)}>+{dayOccurrences.length - 3} more</Link> : null}
                 </div>
               </div>
             )
@@ -157,7 +158,7 @@ function ListView({ workspace, sessions, anchorDate }: Omit<DeliveryCalendarProp
               const seats = sessionSeatSummary(session, workspace.participants, workspace.reservations)
               return (
                 <Link className={`calendar-list-session calendar-event-${capacitySignal(session, workspace)}`} href={`/training/sessions/${session.id}`} key={`${session.id}-${occurrence.starts_at}`}>
-                  <div><span className="code">{displaySessionNumber(session.session_number)}</span><strong>{course?.title ?? 'Course unavailable'}</strong><span>{formatSessionTime(occurrence.starts_at)}–{formatSessionTime(occurrence.ends_at)} · {trainer?.name} · {venue?.name}</span></div>
+                  <div><span className="code">{displaySessionNumber(session.session_number)}</span><strong>{course?.title ?? 'Course unavailable'}</strong><span>{formatSessionTime(occurrence.starts_at)}–{formatSessionTime(occurrence.ends_at)} · {trainer?.name ?? 'Trainer to be assigned'} · {venue?.name}</span></div>
                   <div className="calendar-list-meta"><span className={`workflow-status status-${session.status}`}>{session.status.replaceAll('_', ' ')}</span><span>{seats.occupied}/{session.capacity} seats{seats.waitlisted ? ` · ${seats.waitlisted} waiting` : ''}</span></div>
                 </Link>
               )
@@ -182,7 +183,7 @@ export function DeliveryCalendar({ workspace, sessions, view, anchorDate, today,
       <form className="calendar-filters" method="get">
         <input type="hidden" name="view" value={view} />
         <input type="hidden" name="date" value={anchorDate} />
-        <label className="field"><span>Trainer</span><select name="trainer" defaultValue={filters.trainerId}><option value="">All trainers</option>{workspace.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+        <label className="field"><span>Trainer</span><select name="trainer" defaultValue={filters.trainerId}><option value="">All trainers</option><option value={UNASSIGNED_TRAINER}>To be assigned</option>{workspace.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
         <label className="field"><span>Venue</span><select name="venue" defaultValue={filters.venueId}><option value="">All venues</option>{workspace.venues.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
         <label className="field"><span>Status</span><select name="status" defaultValue={filters.status}><option value="">All statuses</option>{SESSION_STATUSES.map((status) => <option value={status} key={status}>{status.replaceAll('_', ' ')}</option>)}</select></label>
         <label className="field"><span>Category</span><select name="category" defaultValue={filters.categoryId}><option value="">All categories</option>{workspace.categories.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
@@ -207,7 +208,7 @@ export function DeliveryCalendar({ workspace, sessions, view, anchorDate, today,
       <div className="calendar-legend" aria-label="Capacity legend"><span><i className="legend-open" />Seats available</span><span><i className="legend-full" />Full</span><span><i className="legend-waitlist" />Waitlist</span></div>
 
       {sessions.length === 0 ? <EmptyState>No sessions match these filters.</EmptyState> : null}
-      {sessions.length > 0 && view === 'month' ? <MonthView workspace={workspace} sessions={sessions} anchorDate={anchorDate} today={today} /> : null}
+      {sessions.length > 0 && view === 'month' ? <MonthView workspace={workspace} sessions={sessions} anchorDate={anchorDate} today={today} filters={filters} /> : null}
       {sessions.length > 0 && view === 'week' ? <WeekView workspace={workspace} sessions={sessions} anchorDate={anchorDate} today={today} /> : null}
       {sessions.length > 0 && view === 'list' ? <ListView workspace={workspace} sessions={sessions} anchorDate={anchorDate} /> : null}
     </>
