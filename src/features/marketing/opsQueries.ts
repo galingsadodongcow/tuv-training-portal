@@ -1,0 +1,187 @@
+import { fetchAll } from '@/lib/supabase/fetchAll'
+import { createClient } from '@/lib/supabase/server'
+import type { Campaign, CampaignTouch, CourseProduct, ImportBatch, ImportBatchRow, OpsRequest, Person, RequestActivity, SessionListing } from './opsTypes'
+
+const REQUEST_COLUMNS = 'id, request_number, kind, title, details, needed_by, status, response_note, version, requested_by, session_id, created_at, updated_at, assigned_to, priority, origin, due_agreed, course_id, campaign_id, completion_evidence, completed_at, completed_by, verified_at, verified_by'
+const VERIFICATION_COLUMNS = 'last_verified_at, verified_by, verification_method, verification_evidence, discrepancy_status, discrepancy_note, corrective_action, resolved_at, resolved_by'
+const MISSING = ['PGRST205', 'PGRST204', 'PGRST202', '42P01', '42703', '42883']
+const RECHECK_MS = 5 * 60_000
+let known: boolean | null = null
+let checkedAt = 0
+
+type Failure = { code?: string } | null
+const absent = (error: Failure) => Boolean(error && MISSING.includes(error.code ?? ''))
+
+/**
+ * True when the database holds the Marketing operations update (campaigns, request owners, verification, imports).
+ * Until then these views say that the update is waiting, and the earlier Marketing views work as before.
+ */
+export async function hasMarketingOps(): Promise<boolean> {
+  if (known === true || (known === false && Date.now() - checkedAt < RECHECK_MS)) return known
+  const supabase = await createClient()
+  const { error } = await supabase.from('campaigns').select('id', { head: true, count: 'exact' }).limit(1)
+  checkedAt = Date.now()
+  known = !absent(error)
+  return known
+}
+
+function rows<Row>(result: { data: unknown[] | null; error: unknown }, what: string): Row[] {
+  if (result.error) throw new Error(`${what} could not be loaded.`)
+  return (result.data ?? []) as Row[]
+}
+
+export async function getMarketingPeople(): Promise<Person[]> {
+  const supabase = await createClient()
+  return rows<Person>(await supabase.rpc('marketing_people'), 'Marketing owners')
+}
+
+export async function getNonWorkingDays(): Promise<{ day: string; label: string | null }[]> {
+  const supabase = await createClient()
+  return rows(await supabase.from('non_working_days').select('day, label').order('day'), 'Non-working days')
+}
+
+export interface RequestFilter { search?: string; status?: string[]; assignee?: string | 'none'; priority?: string; kind?: string; origin?: string; dueFrom?: string; dueTo?: string; dueBefore?: string; campaignId?: string }
+export interface RequestPage { rows: OpsRequest[]; total: number }
+
+/** One page of requests, filtered, sorted and counted by the database. */
+export async function getRequestPage(filter: RequestFilter, sort: { column: string; ascending: boolean }, page: number, size: number): Promise<RequestPage> {
+  const supabase = await createClient()
+  let query = supabase.from('marketing_requests').select(REQUEST_COLUMNS, { count: 'exact' })
+  if (filter.status?.length) query = query.in('status', filter.status)
+  if (filter.assignee === 'none') query = query.is('assigned_to', null)
+  else if (filter.assignee) query = query.eq('assigned_to', filter.assignee)
+  if (filter.priority) query = query.eq('priority', filter.priority)
+  if (filter.kind) query = query.eq('kind', filter.kind)
+  if (filter.origin) query = query.eq('origin', filter.origin)
+  if (filter.campaignId) query = query.eq('campaign_id', filter.campaignId)
+  if (filter.dueBefore) query = query.lt('needed_by', filter.dueBefore)
+  if (filter.dueFrom) query = query.gte('needed_by', filter.dueFrom)
+  if (filter.dueTo) query = query.lte('needed_by', filter.dueTo)
+  const search = filter.search?.trim()
+  if (search) {
+    const number = /^(?:mkt-?)?0*(\d{1,9})$/i.exec(search)?.[1]
+    // Commas, brackets and wildcard signs have a meaning in the filter text, so they are taken out of the words.
+    const words = search.replace(/[,()%_\\*"]/g, ' ').trim()
+    const parts = [number ? `request_number.eq.${number}` : '', words ? `title.ilike.%${words}%` : '', words ? `details.ilike.%${words}%` : ''].filter(Boolean)
+    if (parts.length) query = query.or(parts.join(','))
+  }
+  const from = (page - 1) * size
+  const result = await query.order(sort.column, { ascending: sort.ascending }).order('id').range(from, from + size - 1)
+  // A page past the end is not an error. The caller shows the last page instead.
+  if (result.error && (result.error as { code?: string }).code === 'PGRST103') return { rows: [], total: result.count ?? 0 }
+  return { rows: rows<OpsRequest>(result, 'Marketing requests'), total: result.count ?? 0 }
+}
+
+/** Open requests only, for counts and workload. Open work stays small, closed work is paged. */
+export async function getOpenRequests(): Promise<OpsRequest[]> {
+  const supabase = await createClient()
+  const result = await fetchAll((from, to) => supabase.from('marketing_requests').select(REQUEST_COLUMNS).in('status', ['new', 'in_progress', 'awaiting_info']).order('needed_by').order('id').range(from, to))
+  return rows<OpsRequest>(result, 'Open Marketing requests')
+}
+
+export async function getRequest(id: string): Promise<{ request: OpsRequest; activity: RequestActivity[] } | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null
+  const supabase = await createClient()
+  const [request, activity] = await Promise.all([
+    supabase.from('marketing_requests').select(REQUEST_COLUMNS).eq('id', id).maybeSingle(),
+    supabase.from('marketing_request_activity').select('id, request_id, actor_id, action, from_value, to_value, note, occurred_at').eq('request_id', id).order('occurred_at').order('id').limit(500),
+  ])
+  if (request.error || !request.data) return null
+  return { request: request.data as unknown as OpsRequest, activity: rows<RequestActivity>(activity, 'Request history') }
+}
+
+export async function getListings(): Promise<{ sessions: SessionListing[]; courses: CourseProduct[] }> {
+  const supabase = await createClient()
+  const [sessions, courses] = await Promise.all([
+    fetchAll((from, to) => supabase.from('session_webshop').select(`session_id, docebo_id, is_live, listed_starts_at, webshop_url, ${VERIFICATION_COLUMNS}`).order('session_id').range(from, to)),
+    fetchAll((from, to) => supabase.from('course_webshop').select(`course_id, pimcore_id, is_live, ${VERIFICATION_COLUMNS}`).order('course_id').range(from, to)),
+  ])
+  return { sessions: rows<SessionListing>(sessions, 'Session listings'), courses: rows<CourseProduct>(courses, 'Course products') }
+}
+
+const CAMPAIGN_COLUMNS = 'id, campaign_number, code, name, description, objective, campaign_type, market, business_stream, target_audience, channel, owner_id, starts_on, ends_on, status, planned_budget, actual_spend, currency, landing_url, tracking_url, utm_source, utm_medium, utm_campaign, utm_content, utm_term, eloqua_ref, salesforce_ref, external_ref, remarks, version, created_by, created_at, updated_by, updated_at'
+
+export async function getCampaigns(): Promise<Campaign[]> {
+  const supabase = await createClient()
+  return rows<Campaign>(await fetchAll((from, to) => supabase.from('campaigns').select(CAMPAIGN_COLUMNS).order('campaign_number', { ascending: false }).range(from, to)), 'Campaigns')
+}
+
+export interface CampaignDetail {
+  campaign: Campaign
+  courseIds: string[]
+  sessionIds: string[]
+  links: { id: string; label: string; url: string; created_at: string }[]
+}
+
+export async function getCampaign(id: string): Promise<CampaignDetail | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null
+  const supabase = await createClient()
+  const [campaign, courses, sessions, links] = await Promise.all([
+    supabase.from('campaigns').select(CAMPAIGN_COLUMNS).eq('id', id).maybeSingle(),
+    supabase.from('campaign_courses').select('course_id').eq('campaign_id', id).limit(1000),
+    supabase.from('campaign_sessions').select('session_id').eq('campaign_id', id).limit(1000),
+    supabase.from('campaign_tracking_links').select('id, label, url, created_at').eq('campaign_id', id).order('created_at', { ascending: false }).limit(200),
+  ])
+  if (campaign.error || !campaign.data) return null
+  return {
+    campaign: campaign.data as unknown as Campaign,
+    courseIds: rows<{ course_id: string }>(courses, 'Campaign courses').map((item) => item.course_id),
+    sessionIds: rows<{ session_id: string }>(sessions, 'Campaign sessions').map((item) => item.session_id),
+    links: rows(links, 'Tracking links'),
+  }
+}
+
+export async function getTouches(campaignId?: string): Promise<CampaignTouch[]> {
+  const supabase = await createClient()
+  return rows<CampaignTouch>(await fetchAll((from, to) => {
+    const query = supabase.from('lead_campaign_touches').select('inquiry_id, campaign_id, touch_type, note, created_at')
+    return (campaignId ? query.eq('campaign_id', campaignId) : query).order('created_at').order('id').range(from, to)
+  }), 'Campaign contacts')
+}
+
+export interface CampaignOption { id: string; code: string; name: string; status: string; channel: string }
+
+/** Campaign names for tagging a lead. Empty until the database holds campaigns. */
+export async function getCampaignOptions(): Promise<CampaignOption[] | null> {
+  if (!await hasMarketingOps()) return null
+  const supabase = await createClient()
+  const result = await supabase.rpc('campaign_options')
+  return result.error ? null : (result.data ?? []) as CampaignOption[]
+}
+
+export async function getLeadTouches(inquiryId: string): Promise<CampaignTouch[]> {
+  const supabase = await createClient()
+  const result = await supabase.from('lead_campaign_touches').select('inquiry_id, campaign_id, touch_type, note, created_at').eq('inquiry_id', inquiryId).order('created_at').limit(100)
+  return result.error ? [] : (result.data ?? []) as CampaignTouch[]
+}
+
+const BATCH_COLUMNS = 'id, batch_number, kind, file_name, status, total_rows, summary, created_by, created_at, applied_at, reverted_at'
+
+export async function getImportBatches(limit = 30): Promise<ImportBatch[]> {
+  const supabase = await createClient()
+  return rows<ImportBatch>(await supabase.from('import_batches').select(BATCH_COLUMNS).order('created_at', { ascending: false }).limit(limit), 'Imports')
+}
+
+export async function getImportBatch(id: string, status: string | undefined, page: number, size: number): Promise<{ batch: ImportBatch; rows: ImportBatchRow[]; total: number } | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null
+  const supabase = await createClient()
+  const batch = await supabase.from('import_batches').select(BATCH_COLUMNS).eq('id', id).maybeSingle()
+  if (batch.error || !batch.data) return null
+  let query = supabase.from('import_rows').select('id, batch_id, row_number, external_id, payload, match_status, course_id, session_id, message, applied', { count: 'exact' }).eq('batch_id', id)
+  if (status) query = query.eq('match_status', status)
+  const from = (page - 1) * size
+  const result = await query.order('row_number').range(from, from + size - 1)
+  return { batch: batch.data as unknown as ImportBatch, rows: result.error ? [] : (result.data ?? []) as ImportBatchRow[], total: result.count ?? 0 }
+}
+
+/** Rows of every import that found no portal record, for the reconciliation classes. */
+export async function getUnmatchedImportCourses(): Promise<Set<string>> {
+  const supabase = await createClient()
+  const result = await supabase.from('import_rows').select('course_id, import_batches!inner(kind, status)').eq('match_status', 'unmatched').not('course_id', 'is', null).eq('import_batches.kind', 'docebo_sessions').neq('import_batches.status', 'reverted').limit(5000)
+  return new Set(result.error ? [] : (result.data ?? []).map((item) => (item as { course_id: string }).course_id))
+}
+
+export async function getRejectedRows(batchId: string): Promise<ImportBatchRow[]> {
+  const supabase = await createClient()
+  return rows<ImportBatchRow>(await fetchAll((from, to) => supabase.from('import_rows').select('id, batch_id, row_number, external_id, payload, match_status, course_id, session_id, message, applied').eq('batch_id', batchId).in('match_status', ['unmatched', 'ambiguous', 'duplicate', 'invalid']).order('row_number').range(from, to)), 'Rejected rows')
+}

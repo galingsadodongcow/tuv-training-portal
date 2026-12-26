@@ -8,4 +8,6 @@ export interface Profile {
   role: Role
   is_active: boolean
   is_sales_supervisor: boolean
+  /** Marketing capability on top of the role. Absent until the database holds it, then false by default. */
+  is_marketing?: boolean
 }

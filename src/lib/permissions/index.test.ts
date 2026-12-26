@@ -29,6 +29,7 @@ import {
   capabilitiesForProfile,
 } from './index'
 import type { Profile } from '@/types/auth'
+import * as access from './index'
 
 describe('permissions', () => {
   it('limits catalogue writes to operations and administrators', () => {
@@ -158,5 +159,33 @@ describe('permissions', () => {
     expect(capabilitiesForProfile(profile('sales', true)).find((item) => item.area === 'Discount exception')?.access).toBe('none')
     expect(capabilitiesForProfile(profile('manager')).find((item) => item.area === 'Reporting')?.access).toBe('view')
     expect(capabilitiesForProfile(profile('auditor')).find((item) => item.area === 'Sales pipeline')?.access).toBe('none')
+  })
+})
+
+describe('Marketing capability', () => {
+  const person = (changes: Partial<Profile>): Profile => ({ id: 'p', full_name: 'Test Person', role: 'sales', is_active: true, is_sales_supervisor: false, ...changes })
+
+  it('opens Marketing work to an administrator and to people with the capability', () => {
+    expect(access.canManageMarketingAs(person({ is_marketing: true }))).toBe(true)
+    expect(access.canManageMarketingAs(person({ is_marketing: false }))).toBe(false)
+    expect(access.canManageMarketingAs(person({}))).toBe(false)
+    expect(access.canManageMarketingAs(person({ role: 'administrator' }))).toBe(true)
+    expect(access.canManageMarketingAs(person({ role: 'auditor', is_marketing: true }))).toBe(false)
+    expect(access.canManageMarketingAs(person({ is_marketing: true, is_active: false }))).toBe(false)
+  })
+
+  it('shows campaigns to Marketing, management and audit', () => {
+    expect(access.canViewCampaigns(person({ role: 'manager' }))).toBe(true)
+    expect(access.canViewCampaigns(person({ role: 'auditor' }))).toBe(true)
+    expect(access.canViewCampaigns(person({ role: 'operations' }))).toBe(false)
+  })
+
+  it('adds no finance, approval or sign-off right', () => {
+    const marketer = person({ is_marketing: true })
+    const plain = person({})
+    for (const rule of [access.canViewPnl, access.canSignPnl, access.canApproveDiscount, access.canSignCertificates, access.canApproveBids, access.canAssignLeads, access.canConfirmCosts]) {
+      expect(rule(marketer)).toBe(rule(plain))
+    }
+    expect(access.canViewAudit(marketer.role)).toBe(access.canViewAudit(plain.role))
   })
 })
