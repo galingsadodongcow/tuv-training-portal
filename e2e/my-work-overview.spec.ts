@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './support/test'
 
 const PASSWORD = process.env.ACADEMY_DEV_PASSWORD ?? 'portaldev123'
 
@@ -36,6 +36,8 @@ test('My Work is one list: each line says why, who and where, and the views keep
   await expect(webshop).toHaveCount(1)
   await webshop.getByRole('link', { name: /^Open the webshop list/ }).click()
   await expect(page).toHaveURL(/\/marketing\?tab=webshop&gap=listing/)
+  // The list is on screen before the test moves on. Firefox refuses a new address while this page still loads.
+  await expect(page.getByRole('heading', { level: 1, name: 'Webshop' })).toBeVisible()
 
   await page.goto('/my-work?view=waiting')
   await expect(page.getByRole('heading', { level: 1, name: 'Waiting on others' })).toBeVisible()

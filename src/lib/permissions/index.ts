@@ -219,6 +219,20 @@ export function canManageMarketing(role: Role): boolean {
   return role === 'administrator'
 }
 
+/**
+ * Marketing work is open to an administrator and to anyone with the Marketing capability.
+ * The capability adds Marketing work only. It gives no user administration, no finance and no approval right.
+ */
+export function canManageMarketingAs(profile: { role: Role; is_marketing?: boolean; is_active?: boolean }): boolean {
+  if (profile.is_active === false) return false
+  return profile.role === 'administrator' || (profile.is_marketing === true && profile.role !== 'auditor')
+}
+
+/** Campaign budgets and spend: Marketing, management and audit. */
+export function canViewCampaigns(profile: { role: Role; is_marketing?: boolean }): boolean {
+  return canManageMarketingAs(profile) || profile.role === 'manager' || profile.role === 'auditor'
+}
+
 export function canRequestMarketing(role: Role): boolean {
   return role === 'administrator' || role === 'operations' || role === 'sales'
 }

@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { isDateKey } from '@/features/delivery/calendar'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canManageMarketing, canRequestMarketing } from '@/lib/permissions'
+import { canManageMarketing, canRequestMarketing, canManageMarketingAs } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 import type { Role } from '@/types/auth'
 
@@ -37,7 +37,8 @@ function databaseMessage(error: { code: string; message: string }): string {
 
 async function requireAccess(allowed: (role: Role) => boolean, back = PATH) {
   const profile = await getCurrentProfile()
-  if (!profile?.is_active || !allowed(profile.role)) finish('error', 'Your role does not allow this action.', back)
+  // The Marketing capability opens the Marketing records to a person of another role. The database checks it again.
+  if (!profile?.is_active || !(allowed(profile.role) || canManageMarketingAs(profile))) finish('error', 'Your role does not allow this action.', back)
 }
 
 /** After a save the open form closes. After a refusal it stays open with what was typed. */

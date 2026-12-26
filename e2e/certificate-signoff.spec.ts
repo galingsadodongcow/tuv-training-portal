@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Page } from './support/test'
 
 // The certificate path of one session of its own, from a new draft to issued certificates:
 // Operations prepares, a manager decides on missed time and signs off, Operations issues.

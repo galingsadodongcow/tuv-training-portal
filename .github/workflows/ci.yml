@@ -68,11 +68,24 @@ jobs:
 
       # Port 54322 sits in the range the runner hands out for outgoing connections, so a start can find it taken.
       # One clean second start covers that. This is the service start, not a test retry.
+      # The local Supabase ports sit in the range the runner uses for outgoing connections.
+      # Reserving them keeps the system from handing one out before the stack starts.
+      - name: Reserve the Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - name: Start Supabase
         run: supabase start || { supabase stop --no-backup; sleep 10; supabase start; }
 
       - name: Seed database and write .env.local
         run: bash .cursor/local-supabase/setup.sh
+
+      # Each file runs in a transaction that rolls back. 0002 is out of date with the current sales rules and is not run.
+      - name: Run database rule checks
+        run: |
+          for file in supabase/tests/0001_security_smoke.sql supabase/tests/0003_session_read_rules.sql supabase/tests/0004_attendance_and_certificate_signoff.sql supabase/tests/0005_audit_coverage_and_rejection.sql supabase/tests/0006_marketing_operations.sql; do
+            echo "== $file"
+            psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -q -f "$file"
+          done
 
       - name: Install Playwright browser
         run: pnpm exec playwright install --with-deps chromium

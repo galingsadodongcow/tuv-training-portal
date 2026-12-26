@@ -13,7 +13,8 @@ import { getCommercialWorkspace } from '@/features/sales/queries'
 import { NextStepBar } from '@/features/sales/RecordParts'
 import { displayNumber, LEAD_CHANNELS, leadNextStep } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canManageLead } from '@/lib/permissions'
+import { LeadCampaigns } from '@/features/marketing/LeadCampaigns'
+import { canManageLead, canManageMarketingAs } from '@/lib/permissions'
 
 export const metadata = { title: 'Lead' }
 
@@ -67,6 +68,7 @@ export default async function LeadPage({ params, searchParams }: {
         {order ? <Link className="button button-secondary" href={`/sales/orders/${order.id}`}>Open {displayNumber('ORD', order.order_number)}</Link> : null}
       </aside>
     </div>
+    <LeadCampaigns inquiryId={id} mayRecord={canWork || canManageMarketingAs(profile)} mayManageMarketing={canManageMarketingAs(profile)} />
     {record ? <MailboxImportPanel record={record} /> : null}
   </AppShell>
 }

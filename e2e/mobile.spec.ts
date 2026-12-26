@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './support/test'
 
 // Layout checks for the main workspaces. The cross-browser workflow runs this file on two phone profiles.
 // On the default desktop project the same checks hold. Phone profiles are emulation, not a physical device.

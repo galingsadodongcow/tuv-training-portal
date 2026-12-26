@@ -44,7 +44,10 @@ describe('record links and search', () => {
     expect(recordPath('order', 'o1', {})).toBe('/sales/orders/o1')
     expect(recordPath('participant', 'p1', { session_id: 's1' })).toBe('/training/sessions/s1?tab=participants')
     expect(recordPath('participant', 'p1', {})).toBeNull()
-    expect(recordPath('course', 'c1', {})).toBeNull()
+    expect(recordPath('course', 'c1', {})).toBe('/administration?tab=catalogue')
+    expect(recordPath('contact', 'k1', { customer_id: 'c9' })).toBe('/customers/c9?tab=contacts')
+    expect(recordPath('contact', 'k1', {})).toBeNull()
+    expect(recordPath('configuration', 'x', {})).toBeNull()
   })
   it('reads a record number', () => {
     expect(numberSearch('SES-00012')).toEqual({ table: 'sessions', column: 'session_number', value: 12 })

@@ -2,6 +2,7 @@ import { addCalendarDays, sessionDateKey, startOfCalendarWeek } from '../deliver
 import { ACTIVE_SEAT_STATUSES } from '../delivery/rules'
 import { seminarNumber, webshopLink } from '../delivery/sessionView'
 import type { DeliverySession, DeliveryWorkspace } from '../delivery/types'
+import { PROMOTION_QUEUE, promotionIndicators, type CapacityStatus, type PromotionIndicators, type PromotionUrgency } from './priority'
 import { isOpenRequest, webshopGaps, isSellable, type WebshopGap } from './rules'
 import type { MarketingRequest, MarketingWorkspace } from './types'
 
@@ -109,6 +110,8 @@ export interface MarketingRow {
   gaps: WebshopGap[]
   missing: MissingFact[]
   enrollment: Enrollment
+  /** Promotion urgency, capacity and waitlist as separate indicators, each with its reason. */
+  promotion: PromotionIndicators
   /** Open request that a change of this session created. */
   changeRequest: MarketingRequest | null
 }
@@ -130,6 +133,7 @@ export function marketingRows(delivery: DeliveryWorkspace, marketing: MarketingW
     if (!sellable && !gaps.length) continue
     const facts = course.get(session.course_id)
     const dateKey = sessionDateKey(session)
+    const held = seats.get(session.id) ?? { occupied: 0, waitlisted: 0 }
     const missing: MissingFact[] = []
     if (sellable) {
       if (!webshopLink(facts)) missing.push('url')
@@ -141,7 +145,8 @@ export function marketingRows(delivery: DeliveryWorkspace, marketing: MarketingW
       seminar: seminarNumber(facts), webshopUrl: webshopLink(facts), venue: venue.get(session.venue_id) ?? '',
       sellable, productLive: Boolean(product.get(session.course_id)?.is_live), pimcoreId: product.get(session.course_id)?.pimcore_id ?? null,
       listingLive: Boolean(listing.get(session.id)?.is_live), doceboId: listing.get(session.id)?.docebo_id ?? null,
-      gaps, missing, enrollment: enrollment(session, seats.get(session.id) ?? { occupied: 0, waitlisted: 0 }), changeRequest: change.get(session.id) ?? null,
+      gaps, missing, enrollment: enrollment(session, held), changeRequest: change.get(session.id) ?? null,
+      promotion: promotionIndicators({ confirmed: held.occupied, waitlisted: held.waitlisted, minimum: session.minimum_participants, capacity: session.capacity, days: daysBetween(today, dateKey) }),
     })
   }
   return rows.sort((a, b) => a.session.starts_at.localeCompare(b.session.starts_at) || a.session.session_number - b.session.session_number)
@@ -176,13 +181,16 @@ export function matchesWebshopView(row: MarketingRow, view: WebshopView): boolea
   return true
 }
 
-export interface EnrollmentView { search?: string; within?: number; state?: EnrollmentState | '' }
+export interface EnrollmentView { search?: string; within?: number; state?: EnrollmentState | ''; urgency?: PromotionUrgency | 'queue' | ''; capacity?: CapacityStatus | ''; waitlist?: boolean }
 
 /** The one rule for the Enrollment list. Sessions on sale only. Fully booked and waitlist are separate states. */
 export function matchesEnrollmentView(row: MarketingRow, view: EnrollmentView): boolean {
   if (!row.sellable) return false
   if (!matchesRow(row, view.search ?? '')) return false
   if (view.within && row.days > view.within) return false
+  if (view.urgency === 'queue' ? !PROMOTION_QUEUE.includes(row.promotion.urgency) : view.urgency && row.promotion.urgency !== view.urgency) return false
+  if (view.capacity && row.promotion.capacity !== view.capacity) return false
+  if (view.waitlist && !row.promotion.waitlist) return false
   return !view.state || row.enrollment.state === view.state
 }
 

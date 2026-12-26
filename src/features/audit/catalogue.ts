@@ -2,14 +2,14 @@
 
 export const AUDIT_MODULES = {
   sales: { label: 'Leads, quotations and orders', prefixes: ['inquiry', 'quotation', 'order', 'bid_request'] },
-  customers: { label: 'Customers', prefixes: ['customer'] },
+  customers: { label: 'Customers', prefixes: ['customer', 'contact'] },
   training: { label: 'Training sessions', prefixes: ['session'] },
   participants: { label: 'Participants and certificates', prefixes: ['participant'] },
   evaluations: { label: 'Surveys and evaluations', prefixes: ['survey', 'evaluation'] },
   finance: { label: 'Session PnL', prefixes: ['pnl'] },
-  marketing: { label: 'Marketing', prefixes: ['marketing_request', 'webshop'] },
+  marketing: { label: 'Marketing', prefixes: ['marketing_request', 'webshop', 'campaign', 'import'] },
   access: { label: 'Users and access', prefixes: ['profile'] },
-  setup: { label: 'Setup', prefixes: ['venue_rooms', 'trainer_unavailability'] },
+  setup: { label: 'Setup', prefixes: ['venue_rooms', 'trainer_unavailability', 'course', 'course_price', 'trainer', 'trainer_qualification', 'venue'] },
   sample: { label: 'Sample data', prefixes: ['demo'] },
 } as const
 export type AuditModule = keyof typeof AUDIT_MODULES
@@ -31,6 +31,9 @@ export const AUDIT_ACTIONS = [
   'quotation.created', 'quotation.approval_requested', 'quotation.approved', 'quotation.rejected', 'quotation.sent', 'quotation.accepted',
   'session.scheduled', 'session.catalogue_created', 'session.published', 'session.open', 'session.go', 'session.no_go', 'session.cancelled', 'session.in_progress', 'session.completed', 'session.moved', 'session.rescheduled', 'session.schedule_block_added', 'session.schedule_block_removed',
   'session.trainer_assigned', 'session.venue_seats_changed', 'session.certificate_signoff_requested', 'session.certificate_signoff_withdrawn', 'session.certificates_signed',
+  'customer.created', 'customer.updated', 'contact.created', 'contact.updated', 'inquiry.created', 'inquiry.updated',
+  'course.created', 'course.updated', 'course_price.created', 'course_price.updated', 'trainer.created', 'trainer.updated',
+  'trainer_qualification.created', 'trainer_qualification.updated', 'venue.created', 'venue.updated',
   'survey.open', 'survey.close', 'trainer_unavailability.insert', 'trainer_unavailability.update', 'venue_rooms.insert', 'venue_rooms.update', 'webshop.product_updated', 'webshop.session_updated',
 ] as const
 
@@ -38,6 +41,7 @@ const ENTITY_LABELS: Record<string, string> = {
   inquiry: 'Lead', quotation: 'Quotation', order: 'Order', bid_request: 'RFQ or RFP', customer: 'Customer', session: 'Session', participant: 'Participant',
   session_evaluation: 'Evaluation', session_pnl: 'Session PnL', marketing_request: 'Marketing request', course: 'Course', profile: 'User', venue_rooms: 'Room',
   trainer_unavailability: 'Trainer time off', demo_seed: 'Sample data', configuration: 'Configuration',
+  contact: 'Contact', course_price: 'Standard price', trainer: 'Trainer', trainer_qualification: 'Trainer qualification', venue: 'Venue', campaign: 'Campaign', import_batch: 'Data import',
 }
 export const AUDIT_ENTITIES = Object.keys(ENTITY_LABELS)
 
@@ -52,7 +56,7 @@ export function entityLabel(type: string): string {
 const ACTION_WORDING: Record<string, string> = {
   'survey.open': 'Survey opened', 'survey.close': 'Survey closed', 'session.go': 'Go decided', 'session.no_go': 'No-Go decided',
   'session.open': 'Opened for registration', 'session.in_progress': 'Started', 'marketing_request.in_progress': 'Started', 'marketing_request.done': 'Marked done',
-  'venue_rooms.insert': 'Added', 'venue_rooms.update': 'Changed', 'trainer_unavailability.insert': 'Added', 'trainer_unavailability.update': 'Changed',
+  'inquiry.updated': 'Status changed', 'venue_rooms.insert': 'Added', 'venue_rooms.update': 'Changed', 'trainer_unavailability.insert': 'Added', 'trainer_unavailability.update': 'Changed',
 }
 
 export function actionLabel(action: string): string {
@@ -76,6 +80,14 @@ export function recordPath(entityType: string, entityId: string, details: Record
     case 'participant': return session ? `/training/sessions/${session}?tab=participants` : null
     case 'marketing_request': return session ? `/training/sessions/${session}` : '/marketing?tab=queue&view=all'
     case 'profile': return `/administration?tab=users&edit=${entityId}`
+    case 'contact': return typeof details.customer_id === 'string' ? `/customers/${details.customer_id}?tab=contacts` : null
+    case 'course': return '/administration?tab=catalogue'
+    case 'course_price': return '/administration?tab=catalogue&view=prices'
+    case 'trainer': return '/administration?tab=trainers'
+    case 'trainer_qualification': return '/administration?tab=trainers&view=qualifications'
+    case 'venue': return '/administration?tab=venues'
+    case 'campaign': return `/marketing/campaigns/${entityId}`
+    case 'import_batch': return `/marketing?tab=reconcile&batch=${entityId}`
     default: return null
   }
 }

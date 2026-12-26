@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './support/test'
 
 // These end-to-end tests require the local Supabase stack and dev server from the
 // Cloud Agent environment (see .cursor/README.md). Run with `pnpm test:e2e`.

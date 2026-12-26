@@ -64,3 +64,17 @@ export async function getCustomerDirectoryData(): Promise<CustomerDirectoryData>
     orders: (orders.data ?? []) as CustomerDirectoryData['orders'],
   }
 }
+
+export interface QuotationRejection { reason: string; decidedAt: string; decidedBy: string | null; discountPercent: number | null }
+
+/**
+ * The latest rejection of a quotation's discount, for people who read the quotation.
+ * Null when there is none, and null while the database does not hold the function yet.
+ */
+export async function getQuotationRejection(quotationId: string): Promise<QuotationRejection | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('quotation_rejection', { p_quotation_id: quotationId })
+  const row = error ? null : (Array.isArray(data) ? data[0] : data) as { reason: string | null; decided_at: string; decided_by: string | null; discount_percent: number | null } | null
+  if (!row?.reason) return null
+  return { reason: row.reason, decidedAt: row.decided_at, decidedBy: row.decided_by, discountPercent: row.discount_percent === null ? null : Number(row.discount_percent) }
+}

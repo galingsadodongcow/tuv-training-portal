@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Page } from './support/test'
 
 // The paths beside the main journey: a rejected discount, missing master data, an order returned by Operations,
 // a cancelled order, a full session with a waitlist, a transfer, and a cancelled session.
@@ -106,9 +106,15 @@ test('a rejected discount stops the quotation, and a returned order goes back to
   await manager.goto(quotePath)
   await manager.locator('form', { hasText: 'Reject discount' }).locator('textarea[name="reason"]').fill(reason)
   await manager.getByRole('button', { name: 'Reject discount' }).click()
-  await expect(manager.getByText('Discount rejected.')).toBeVisible()
+  await expect(manager.locator('.notice')).toContainText('Discount rejected.')
   await rep.goto(quotePath)
   await expect(rep.getByRole('main')).toContainText('Lower the discount, then submit again.')
+  // The rep reads the manager's reason, who decided and what was asked.
+  const decision = rep.getByRole('note', { name: 'Discount decision' })
+  await expect(decision).toContainText(reason)
+  await expect(decision).toContainText('Pinky')
+  await expect(decision).toContainText('15% was asked')
+  await expect(decision).toContainText('submit the quotation again')
   await expect(rep.getByRole('button', { name: 'Record customer acceptance' })).toHaveCount(0)
 
   // The rep lowers the discount to the level Sales may give, and the quotation moves on.

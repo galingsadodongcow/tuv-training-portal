@@ -29,10 +29,12 @@ export async function updateProfileAccessAction(formData: FormData) {
     finish('error', 'You cannot remove your own administrator access.')
   }
 
+  // The form holds this field only when the database has the Marketing capability. An auditor never holds it.
+  const marketing = formData.has('marketing_scope') ? { is_marketing: role !== 'auditor' && String(formData.get('marketing_scope')) === 'yes' } : {}
   const supabase = await createClient()
   const { error } = await supabase
     .from('profiles')
-    .update({ role, is_active: isActive, is_sales_supervisor: isSalesSupervisor })
+    .update({ role, is_active: isActive, is_sales_supervisor: isSalesSupervisor, ...marketing })
     .eq('id', id)
   if (error) finish('error', 'The access change could not be saved.')
 

@@ -13,7 +13,8 @@ import {
   transitionQuotationAction,
   updateQuotationDiscountAction,
 } from '@/features/sales/actions'
-import { getCommercialWorkspace } from '@/features/sales/queries'
+import { getCommercialWorkspace, getQuotationRejection } from '@/features/sales/queries'
+import { formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
 import { NextStepBar, RecordUnavailable } from '@/features/sales/RecordParts'
 import { displayNumber, quotationNextStep, quotationTotals } from '@/features/sales/rules'
 import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
@@ -40,7 +41,7 @@ export default async function QuotationPage({
   const quotation = workspace.quotations.find((item) => item.id === id)
   if (!quotation) return <AppShell profile={profile} active={canWriteSales(profile) ? 'sales' : 'overview'}><RecordUnavailable what="quotation" backHref={canWriteSales(profile) ? '/sales?tab=quotations' : '/overview'} backLabel={canWriteSales(profile) ? 'Back to quotations' : 'Back to reports'} /></AppShell>
 
-  const mailboxImport = await getMailboxImport(quotation.inquiry_id)
+  const [mailboxImport, rejection] = await Promise.all([getMailboxImport(quotation.inquiry_id), quotation.approval_status === 'rejected' ? getQuotationRejection(quotation.id) : null])
   const webshopOrder = mailboxImport?.details.kind === 'order' ? mailboxImport.details : null
   const lines = workspace.quotationLines.filter((item) => item.quotation_id === id)
   const totals = quotationTotals(lines, Number(quotation.discount_percent))
@@ -97,6 +98,11 @@ export default async function QuotationPage({
           {canEdit && quotation.status === 'draft' ? <ActionForm name="sales-quotes-id-3" action={updateQuotationDiscountAction} className="action-form"><input type="hidden" name="quotation_id" value={quotation.id} /><label className="field"><span>Discount percent</span><input name="discount_percent" type="number" min="0" max="100" step="0.01" defaultValue={Number(quotation.discount_percent)} /></label><SubmitButton className="button-secondary">Save discount</SubmitButton></ActionForm> : null}
           {canEdit && quotation.status === 'draft' && quotation.approval_status !== 'pending' ? <ActionForm name="sales-quotes-id-4" action={transitionQuotationAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="submit" /><SubmitButton disabled={!lines.length}>Submit quotation</SubmitButton></ActionForm> : null}
           {quotation.approval_status === 'pending' ? <p className="action-note">A discount above 10% is waiting for the Business Owner&apos;s approval.</p> : null}
+          {quotation.approval_status === 'rejected' ? <div className="action-note" role="note" aria-label="Discount decision">
+            <p><strong>Discount rejected</strong>{rejection ? <> on {formatCalendarDay(manilaDateKey(rejection.decidedAt), { day: 'numeric', month: 'short', year: 'numeric' })}{rejection.decidedBy ? ` by ${rejection.decidedBy}` : ''}{rejection.discountPercent !== null ? ` (${rejection.discountPercent}% was asked)` : ''}</> : null}.</p>
+            {rejection ? <p><strong>Reason:</strong> {rejection.reason}</p> : null}
+            {quotation.status === 'draft' ? <p>What to do: lower the discount or change the lines, then submit the quotation again. A discount above 10% goes back to the Business Owner.</p> : null}
+          </div> : null}
           {quotation.approval_status === 'pending' && canReview ? <div className="action-stack"><ActionForm name="sales-quotes-id-5" action={transitionQuotationAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="approve" /><SubmitButton>Approve and issue</SubmitButton></ActionForm><ActionForm name="sales-quotes-id-6" action={transitionQuotationAction} className="action-form"><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="reject" /><label className="field"><span>Rejection reason</span><textarea name="reason" minLength={5} rows={2} required /></label><SubmitButton className="button-secondary">Reject discount</SubmitButton></ActionForm></div> : null}
           {canEdit && quotation.status === 'sent' ? <ActionForm name="sales-quotes-id-7" action={transitionQuotationAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="accept" /><SubmitButton>Record customer acceptance</SubmitButton></ActionForm> : null}
           {canEdit && quotation.status === 'accepted' && !order ? <ActionForm name="sales-quotes-id-8" action={convertQuotationAction}><input type="hidden" name="quotation_id" value={quotation.id} /><SubmitButton>Create order</SubmitButton></ActionForm> : null}
