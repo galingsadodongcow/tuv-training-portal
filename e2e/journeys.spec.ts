@@ -112,7 +112,11 @@ test('a new customer goes from first contact to an order accepted by Operations'
   await expect(rep.getByRole('button', { name: 'Accept handoff' })).toHaveCount(0)
 
   await operations.goto('/my-work')
-  await expect(operations.getByRole('region', { name: 'Orders awaiting handoff decision' }).getByRole('row').filter({ hasText: company })).toHaveCount(1)
+  await operations.getByRole('navigation', { name: 'By kind of work' }).getByRole('link', { name: /Handoffs to decide/ }).click()
+  await expect(operations).toHaveURL(/queue=handoffs/)
+  const handoff = operations.getByRole('row').filter({ hasText: company })
+  await expect(handoff).toHaveCount(1)
+  await expect(handoff.getByRole('link', { name: /^Review handoff/ })).toHaveAttribute('href', orderPath)
   await operations.goto(orderPath)
   await operations.getByRole('button', { name: 'Accept handoff' }).click()
   await expect(operations.getByText('Handoff accepted. Operations now owns delivery.')).toBeVisible()

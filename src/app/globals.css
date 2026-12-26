@@ -697,3 +697,5 @@ th[aria-sort] .sort-mark { color: var(--navy); }
 .plan-due { margin: 0 0 10px; padding: 0; list-style: none; font-size: var(--text-sm); }
 .plan-due li { padding: 4px 0; }
 @media (min-width: 761px) { .marketing-table .table-link { white-space: nowrap; } }
+.overview-counts { list-style: none; margin: 0; padding: 0; }
+.overview-counts li { display: contents; }

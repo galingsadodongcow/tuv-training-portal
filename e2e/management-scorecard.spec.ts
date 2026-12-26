@@ -17,14 +17,14 @@ test('management reports show channels, PnL and feedback by role', async ({ brow
     signedInPage(browser, 'pinky.test@tuv-portal.local'),
     signedInPage(browser, 'alan.test@tuv-portal.local'),
   ])
-  await manager.goto('/overview')
+  await manager.goto('/overview?tab=reports')
   const scorecard = manager.getByRole('region', { name: 'Channels, PnL and participant feedback' })
   await expect(scorecard.getByRole('heading', { name: 'Leads by channel' })).toBeVisible()
   await expect(scorecard.getByRole('row').filter({ hasText: 'Webshop' })).toBeVisible()
   await expect(scorecard.getByRole('heading', { name: 'Signed session PnL' })).toBeVisible()
   await expect(scorecard.getByRole('heading', { name: 'Participant feedback', exact: true })).toBeVisible()
 
-  await operations.goto('/overview')
+  await operations.goto('/overview?tab=reports')
   await expect(operations.getByRole('heading', { name: 'Leads by channel' })).toBeVisible()
   await expect(operations.getByRole('heading', { name: 'Participant feedback', exact: true })).toBeVisible()
 

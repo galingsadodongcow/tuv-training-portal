@@ -83,7 +83,8 @@ test('a save from an out-of-date panel is refused and shows the latest values', 
   await openPanel(first, id, day(0))
   await seatsForm(second).locator('input[name="capacity"]').fill('14')
   await seatsForm(second).getByRole('button', { name: 'Save venue and seats' }).click()
-  await expect(panel(second).getByRole('status')).toContainText('Venue and seats saved.')
+  // The notice of the earlier save is still on screen, so wait for the new seat count instead.
+  await expect(panel(second)).toContainText('0 of 14 taken')
   const move = panel(first).locator('form', { hasText: 'Move to new dates' })
   await move.locator('input[name="start_date"]').fill(day(2))
   await move.getByRole('button', { name: 'Move session' }).click()
