@@ -264,6 +264,30 @@ export async function moveSessionAction(formData: FormData) {
   finish(returnPathFor(formData, returnPath, { date: firstDay }), 'message', 'Session moved. Every day keeps its times, venue and trainer.')
 }
 
+export async function setVenueSeatsAction(formData: FormData) {
+  const sessionId = value(formData, 'session_id')
+  const returnPath = returnPathFor(formData, `/training/sessions/${sessionId}`)
+  await requireDeliveryManager(returnPath)
+  // One control holds venue and room: "venue" or "venue|room".
+  const [venueId, roomId] = value(formData, 'place').split('|')
+  const capacity = positiveInteger(value(formData, 'capacity'))
+  const minimum = positiveInteger(value(formData, 'minimum_participants'))
+  if (!venueId) finish(returnPath, 'error', 'Choose a venue.')
+  if (!capacity || !minimum) finish(returnPath, 'error', 'Enter seats and minimum participants as whole numbers above zero.')
+  if (minimum > capacity) finish(returnPath, 'error', 'Minimum participants cannot be higher than the seats.')
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('set_session_venue_and_seats', {
+    p_session_id: sessionId,
+    p_venue_id: venueId,
+    p_room_id: roomId || null,
+    p_capacity: capacity,
+    p_minimum_participants: minimum,
+  })
+  if (error) finish(returnPath, 'error', databaseMessage(error))
+  refreshSession(sessionId)
+  finish(returnPath, 'message', 'Venue and seats saved. Dates, times and trainer stay as they were.')
+}
+
 export async function transitionSessionAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
   const returnPath = `/training/sessions/${sessionId}`

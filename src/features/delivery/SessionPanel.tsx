@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
-import { assignTrainerAction, moveSessionAction } from './actions'
+import { assignTrainerAction, moveSessionAction, setVenueSeatsAction } from './actions'
 import { formatCalendarDay } from './calendar'
 import { formatSessionTime } from './rules'
 import { kindLabel, seminarNumber, trainerClashes, webshopLink, type SessionView } from './sessionView'
@@ -29,6 +29,15 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
   const clashes = editable ? trainerClashes(view, all) : new Map()
   const trainers = [...workspace.trainers].sort((a, b) => Number(qualified.has(b.id)) - Number(qualified.has(a.id)) || a.name.localeCompare(b.name))
   const currentClash = session.trainer_id ? clashes.get(session.trainer_id) : undefined
+  // Venues of the right kind for this delivery mode, each followed by its rooms.
+  const venueKind = session.learning_type === 'virtual' ? 'virtual' : 'physical'
+  const places = workspace.venues.filter((venue) => venue.venue_type === venueKind).flatMap((venue) => [
+    { value: venue.id, label: `${venue.name}${venue.capacity ? ` · up to ${venue.capacity} seats` : ''}` },
+    ...workspace.rooms.filter((room) => room.venue_id === venue.id).map((room) => ({ value: `${venue.id}|${room.id}`, label: `${venue.name} · ${room.name} · up to ${room.capacity} seats` })),
+  ])
+  const currentPlace = session.room_id ? `${session.venue_id}|${session.room_id}` : session.venue_id
+  if (!places.some((place) => place.value === currentPlace)) places.unshift({ value: currentPlace, label: `${view.venueName}${view.roomName ? ` · ${view.roomName}` : ''}` })
+  const severalPlaces = new Set(view.blocks.map((block) => `${block.venue_id}|${block.room_id ?? ''}`)).size > 1
   const seminar = seminarNumber(view.course)
   const shopUrl = webshopLink(view.course)
   const published = session.publication_status === 'published'
@@ -106,6 +115,24 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
             {currentClash ? <p className="td-clash" role="alert">The current trainer is also booked on {formatCalendarDay(currentClash.day, { day: 'numeric', month: 'short' })} for {currentClash.sessionNumber}.</p> : null}
             <p className="td-help">The trainer is set for every day of this session. The database checks qualification and clashes when you save.</p>
             <SubmitButton className="button-secondary">Save trainer</SubmitButton>
+          </ActionForm>
+
+          <ActionForm name="panel-place" action={setVenueSeatsAction} className="td-panel-form">
+            <input type="hidden" name="session_id" value={session.id} />
+            <input type="hidden" name="return_to" value={returnTo} />
+            <h3>Venue and seats</h3>
+            <label className="field"><span>Venue and room <em>required</em></span>
+              <select name="place" required defaultValue={currentPlace}>
+                {places.map((place) => <option value={place.value} key={place.value}>{place.label}</option>)}
+              </select>
+            </label>
+            <div className="td-field-pair">
+              <label className="field"><span>Seats <em>required</em></span><input name="capacity" type="number" inputMode="numeric" min={Math.max(1, view.seats.occupied)} step={1} required defaultValue={session.capacity} /></label>
+              <label className="field"><span>Minimum <em>required</em></span><input name="minimum_participants" type="number" inputMode="numeric" min={1} step={1} required defaultValue={session.minimum_participants} /></label>
+            </div>
+            {severalPlaces ? <p className="td-clash" role="note">The days of this session use different venues today. A save here sets one venue for every day.</p> : null}
+            <p className="td-help">Applies to every day of this session. Dates, times, trainer and Go/No-Go stay.{view.seats.occupied ? ` ${view.seats.occupied} seats are taken, so seats cannot go below ${view.seats.occupied}.` : ''} The database checks venue size and clashes when you save.{session.offering_type === 'public' && session.publication_status === 'published' ? ' Marketing gets a work item to update the webshop.' : ''}</p>
+            <SubmitButton className="button-secondary">Save venue and seats</SubmitButton>
           </ActionForm>
         </>
       ) : (

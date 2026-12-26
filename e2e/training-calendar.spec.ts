@@ -198,3 +198,52 @@ test('the panel warns about a booked trainer, keeps the choice after a refused s
   await expect(panel(page).locator('.td-facts')).toContainText(free)
   await expect(page).toHaveURL(/\/training\?/)
 })
+
+test('the panel changes venue and seats and keeps both days of the schedule', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const page = await signedIn(browser, 'alan.test@tuv-portal.local')
+  const session = await createSession(page, day(21))
+  await page.getByText('Add schedule block').click()
+  const block = page.locator('details', { hasText: 'Add schedule block' }).locator('form')
+  await block.locator('input[name="starts_at"]').fill(`${day(22)}T08:30`)
+  await block.locator('input[name="ends_at"]').fill(`${day(22)}T16:30`)
+  await block.getByRole('button', { name: 'Validate and add' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Schedule block added' })).toBeVisible()
+
+  await page.goto(`/training?view=month&date=${day(21)}`)
+  await bars(page, session.id).click()
+  const form = panel(page).locator('form', { hasText: 'Venue and seats' })
+  await expect(form.locator('input[name="capacity"]')).toHaveValue('20')
+
+  // Nothing changed: the save is refused with the reason.
+  await form.getByRole('button', { name: 'Save venue and seats' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Change the venue, the room or the seats before you save' })).toBeInViewport()
+
+  // A minimum above the seats is refused, and the typed numbers stay.
+  await form.locator('input[name="capacity"]').fill('12')
+  await form.locator('input[name="minimum_participants"]').fill('15')
+  await form.getByRole('button', { name: 'Save venue and seats' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Minimum participants cannot be higher than the seats' })).toBeInViewport()
+  await expect(form.locator('input[name="capacity"]')).toHaveValue('12')
+  await expect(form.locator('input[name="minimum_participants"]')).toHaveValue('15')
+
+  // Other online venue, 12 seats, minimum 6, with a double click: one save.
+  const place = form.locator('select[name="place"]')
+  await place.selectOption(await place.locator('option').filter({ hasText: /^Online/ }).first().getAttribute('value'))
+  await form.locator('input[name="minimum_participants"]').fill('6')
+  await form.getByRole('button', { name: 'Save venue and seats' }).dblclick()
+  await expect(page.getByRole('status').filter({ hasText: 'Venue and seats saved.' })).toBeInViewport()
+  await expect(page.getByText('Change the venue, the room or the seats before you save')).toHaveCount(0)
+
+  // The panel is still open on the same month, with the new values and both days.
+  expect(new URL(page.url()).searchParams.get('date')).toBe(day(21))
+  await expect(panel(page)).toContainText('0 of 12 taken · minimum 6')
+  await expect(panel(page)).toContainText('2 days')
+  await expect(panel(page).locator('.td-facts')).toContainText('Online')
+  await expect(bars(page, session.id)).toHaveAttribute('data-days', '2')
+
+  // The full session page still lists two schedule blocks.
+  await page.goto(`/training/sessions/${session.id}`)
+  await expect(page.locator('.schedule-block')).toHaveCount(2)
+  await page.context().close()
+})
