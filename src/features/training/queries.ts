@@ -14,12 +14,16 @@ export async function getTrainingCatalogue(): Promise<TrainingCatalogue> {
     supabase.from('trainer_unavailability').select('id, trainer_id, starts_at, ends_at, reason, is_active').order('starts_at'),
   ])
 
+  // Read apart: before the setting reaches the database, Setup works as before, without the column.
+  const assessment = await supabase.from('courses').select('id, assessment_required')
+  const assessmentOf = new Map(((assessment.error ? [] : assessment.data) ?? []).map((row) => [row.id as string, Boolean(row.assessment_required)]))
+
   const failed = [categories, courses, prices, trainers, trainerCourses, venues, rooms, trainerUnavailability].find((result) => result.error)
   if (failed?.error) throw new Error('The training catalogue could not be loaded.')
 
   return {
     categories: (categories.data ?? []) as TrainingCatalogue['categories'],
-    courses: (courses.data ?? []) as TrainingCatalogue['courses'],
+    courses: ((courses.data ?? []) as TrainingCatalogue['courses']).map((course) => assessment.error ? course : { ...course, assessment_required: assessmentOf.get(course.id) ?? false }),
     prices: (prices.data ?? []) as TrainingCatalogue['prices'],
     trainers: (trainers.data ?? []) as TrainingCatalogue['trainers'],
     trainerCourses: (trainerCourses.data ?? []) as TrainingCatalogue['trainerCourses'],

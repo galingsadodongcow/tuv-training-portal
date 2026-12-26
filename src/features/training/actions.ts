@@ -102,6 +102,20 @@ export async function createTrainerUnavailabilityAction(formData: FormData) {
   }, 'Trainer unavailability recorded and conflict checks updated.')
 }
 
+/** Says if a course ends with an assessment. The attendance sheet and the outcome rule read it. */
+export async function setCourseAssessmentAction(formData: FormData) {
+  await requireWriter()
+  const id = String(formData.get('id') ?? '')
+  const required = String(formData.get('assessment_required')) === 'true'
+  if (!id) finish('error', 'The requested record is invalid.')
+  const supabase = await createClient()
+  const { error } = await supabase.from('courses').update({ assessment_required: required }).eq('id', id)
+  if (error) finish('error', databaseMessage(error.code))
+  revalidatePath('/administration')
+  revalidatePath('/training')
+  finish('message', required ? 'Assessment turned on for this course.' : 'Assessment turned off for this course.')
+}
+
 export async function setActiveAction(formData: FormData) {
   await requireWriter()
   const entity = String(formData.get('entity') ?? '') as Entity
