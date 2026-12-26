@@ -62,6 +62,8 @@ jobs:
       - name: Run end-to-end tests on ${{ matrix.label }}
         env:
           PLAYWRIGHT_BROWSERS: ${{ matrix.browser }}
+          # The engines test the production Next.js build, the one Netlify ships. The dev server's error overlay covers the page on WebKit.
+          PLAYWRIGHT_SERVER: next
         run: pnpm exec playwright test ${{ matrix.tests }}
 
       - name: Write failure summary

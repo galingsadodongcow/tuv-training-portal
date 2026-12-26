@@ -111,9 +111,8 @@ test('a new customer goes from first contact to an order accepted by Operations'
   await expect(rep.getByText('Order sent to Operations.')).toBeVisible()
   await expect(rep.getByRole('button', { name: 'Accept handoff' })).toHaveCount(0)
 
-  await operations.goto('/my-work')
-  await operations.getByRole('navigation', { name: 'By kind of work' }).getByRole('link', { name: /Handoffs to decide/ }).click()
-  await expect(operations).toHaveURL(/queue=handoffs/)
+  // My Work offers the links by kind of work only when more than one kind is open, so open the queue by its address.
+  await operations.goto('/my-work?queue=handoffs')
   const handoff = operations.getByRole('row').filter({ hasText: company })
   await expect(handoff).toHaveCount(1)
   await expect(handoff.getByRole('link', { name: /^Review handoff/ })).toHaveAttribute('href', orderPath)
