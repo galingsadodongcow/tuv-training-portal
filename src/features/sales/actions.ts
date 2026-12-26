@@ -410,5 +410,7 @@ export async function transitionOrderAction(formData: FormData) {
     complete: 'Order marked completed.',
     cancel: 'Order cancelled and its public-session reservations released.',
   }
-  finish(returnPath, 'message', messages[action] ?? 'Order updated.')
+  // A returned order goes back to Sales, and Operations no longer reads it. The result then shows on My Work.
+  const { data: stillReadable } = await supabase.from('orders').select('id').eq('id', orderId).maybeSingle()
+  finish(stillReadable ? returnPath : '/my-work', 'message', messages[action] ?? 'Order updated.')
 }

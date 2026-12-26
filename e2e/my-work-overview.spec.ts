@@ -47,6 +47,7 @@ test('the overview shows each role its own counts, and a count opens its records
   const titles = (page: Page) => page.locator('main section > .section-heading h2').allInnerTexts()
 
   await expect(admin.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
+  await expect(admin).toHaveTitle(/^Overview · /)
   for (const title of ['Sales', 'Training delivery', 'Finance', 'Marketing', 'Setup and master data']) expect(await titles(admin)).toContain(title)
   expect(await titles(operations)).toContain('Training delivery')
   expect(await titles(operations)).not.toContain('Sales')

@@ -21,6 +21,7 @@ import { operationsReadiness } from '@/features/workspaces/derive'
 import { filterWork, groupedLine, sortWork, WORK_QUEUES, WORK_WHEN, workCounts, workWhen, type WorkItem, type WorkQueue, type WorkWhen } from '@/features/workspaces/myWork'
 import { daysBetween } from '@/features/marketing/workspace'
 import { getCurrentProfile } from '@/lib/auth/profile'
+import { Notice } from '@/components/ui/Notice'
 import { listHref, pageRows } from '@/lib/listState'
 import { canAssignLeads, canManageLead, canConfirmCosts, canConfirmRevenue, canManageMarketing, canViewMyWork, canViewPnl, canWriteSales } from '@/lib/permissions'
 
@@ -186,6 +187,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
 
   return (
     <AppShell profile={profile} active="my-work">
+      <Notice message={query.message} error={query.error} />
       <div className="page-heading"><div><p className="eyebrow">My Work</p><h1>{view === 'waiting' ? 'Waiting on others' : 'To do'}</h1><p>{view === 'waiting' ? 'Work that is with someone else. Nothing to do here until it comes back.' : 'What needs you, why, and where to do it. An item leaves the list when the work is done on its record.'}</p></div></div>
       <nav className="tabs" aria-label="My Work views">
         <Link href={PATH} className={`tab${view === 'todo' ? ' tab-active' : ''}`} aria-current={view === 'todo' ? 'page' : undefined}>To do <span className="tab-count">{todo.length}</span></Link>
