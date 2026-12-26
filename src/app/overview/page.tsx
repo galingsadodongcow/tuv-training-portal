@@ -4,7 +4,7 @@ import { AppShell } from '@/components/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { MetricCard } from '@/components/ui/MetricCard'
 import { getRecentAuditEvents } from '@/features/access/queries'
-import { currentManilaDate } from '@/features/delivery/calendar'
+import { addCalendarDays, currentManilaDate } from '@/features/delivery/calendar'
 import { getMarketingWorkspace } from '@/features/marketing/queries'
 import { isOpenRequest } from '@/features/marketing/rules'
 import { marketingRows } from '@/features/marketing/workspace'
@@ -19,7 +19,10 @@ import { displaySessionNumber, formatSessionDate } from '@/features/delivery/rul
 import { buildManagementReport, buildSimulationReport } from '@/features/reporting/derive'
 import { DeliveryVolumeChart, OutcomeChart, PipelineChart } from '@/features/reporting/ReportCharts'
 import { channelPerformance, feedbackSummary, pnlSummary } from '@/features/reporting/scorecard'
-import type { ReportingFilters, ReportingMode } from '@/features/reporting/types'
+import { datePresets, kpisFor, REPORT_VIEWS, reportView } from '@/features/reporting/kpis'
+import type { CountPoint, ReportingFilters, ReportingMode } from '@/features/reporting/types'
+import { listHref } from '@/lib/listState'
+import { MARKETING_STATUS_LABELS } from '@/features/marketing/rules'
 import { getSessionPnls } from '@/features/pnl/queries'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber } from '@/features/sales/rules'
@@ -55,6 +58,8 @@ export default async function OverviewPage({
 }: {
   searchParams: Promise<{
     tab?: string
+    report?: string
+    all?: string
     mode?: string
     from?: string
     to?: string
@@ -84,7 +89,8 @@ export default async function OverviewPage({
   if (allowedPaths.includes('/participants')) allowedPaths.push('/certificates')
   const tab = query.tab === 'reports' || query.mode === 'simulation' ? 'reports' : 'overview'
   const today = currentManilaDate()
-  const marketing = tab === 'overview' && allowedPaths.includes('/marketing') && (profile.role === 'administrator' || profile.role === 'manager') ? await getMarketingWorkspace() : null
+  const wantsMarketing = tab === 'overview' || query.report === 'marketing'
+  const marketing = wantsMarketing && query.mode !== 'simulation' && allowedPaths.includes('/marketing') && (profile.role === 'administrator' || profile.role === 'manager') ? await getMarketingWorkspace() : null
   const sections: OverviewSection[] = []
   if (tab === 'overview') {
     const isSalesSide = profile.role !== 'operations'
@@ -135,9 +141,6 @@ export default async function OverviewPage({
     return names.length ? [{ session, names }] : []
   }) : []
   const discountsForApproval = canApproveDiscount(profile) ? commercial.quotations.filter((item) => item.approval_status === 'pending') : []
-  const channels = channelPerformance(commercial.inquiries)
-  const pnlTotals = pnlSummary(pnls)
-  const satisfaction = feedback ? feedbackSummary(feedback.responses) : null
   const bidsForApproval = bids.filter((item) => item.status === 'pending_approval').length
   const mode: ReportingMode = query.mode === 'simulation' ? 'simulation' : 'live'
   const availableCurrencies = Array.from(new Set(commercial.orderLines.map((line) => line.currency))).sort()
@@ -153,6 +156,46 @@ export default async function OverviewPage({
   const report = mode === 'simulation'
     ? buildSimulationReport()
     : buildManagementReport(commercial, delivery, filters)
+  // Every section of the report reads the same filtered records.
+  const scopedInquiries = new Set(report.scope?.inquiryIds ?? [])
+  const scopedSessions = new Set(report.scope?.sessionIds ?? [])
+  const channels = channelPerformance(commercial.inquiries.filter((item) => scopedInquiries.has(item.id)))
+  const pnlTotals = pnlSummary(pnls.filter((item) => scopedSessions.has(item.session_id)))
+  const satisfaction = feedback ? feedbackSummary(feedback.responses.filter((item) => scopedSessions.has(item.session_id))) : null
+  const view = mode === 'simulation' ? 'summary' : reportView(query.report, canViewPnl(profile))
+  const views = REPORT_VIEWS.filter((item) => item.key !== 'finance' || canViewPnl(profile))
+  const kept = { tab: 'reports', from: filters.from, to: filters.to, customer: filters.customerId, course: filters.courseId, trainer: filters.trainerId, venue: filters.venueId, currency: filters.currency }
+  const reportHref = (next: string, changes: Record<string, string | undefined> = {}) => listHref('/overview', { ...kept, report: next === 'summary' ? undefined : next }, changes)
+  const presets = datePresets(today)
+  const period = filters.from || filters.to ? `Period: ${filters.from || 'the first record'} to ${filters.to || 'the latest record'}` : 'Period: all dates'
+  const definitions = kpisFor(view)
+  // Without a date range the chart shows twelve months around today, so that a long calendar stays readable.
+  const fromMonth = `${addCalendarDays(today, -150).slice(0, 7)}`
+  const ranged = Boolean(filters.from || filters.to) || mode === 'simulation'
+  const chartMonths = ranged ? report.monthlyDelivery.slice(0, 24) : report.monthlyDelivery.filter((point) => point.key >= fromMonth).slice(0, 12)
+  const chartNote = report.monthlyDelivery.length > chartMonths.length ? `${chartMonths.length} of ${report.monthlyDelivery.length} months shown. Set a date range to see other months.` : null
+  const shownTrainers = query.all === 'trainers' ? report.trainers : report.trainers.slice(0, 15)
+  const shownCourses = query.all === 'courses' ? report.courses : report.courses.slice(0, 15)
+  const countTable = (first: string, second: string, points: CountPoint[]) => <div className="table-wrap"><table><thead><tr><th scope="col">{first}</th><th scope="col">{second}</th></tr></thead><tbody>{points.map((point) => <tr key={point.key}><td className="cell-strong">{point.label}</td><td>{point.count}</td></tr>)}</tbody></table></div>
+  const marketingFigures = marketing && tab === 'reports' ? (() => {
+    const rows = marketingRows(delivery, marketing, new Date(), today)
+    const selling = rows.filter((row) => row.sellable)
+    const open = marketing.requests.filter(isOpenRequest)
+    return {
+      readiness: [
+        { key: 'sale', label: 'On sale in the calendar', count: selling.length },
+        { key: 'live', label: 'Recorded live on Docebo', count: selling.filter((row) => row.listingLive).length },
+        { key: 'listing', label: 'To list on Docebo', count: rows.filter((row) => row.gaps.includes('listing')).length },
+        { key: 'product', label: 'Course without a live PIMCore product', count: rows.filter((row) => row.gaps.includes('product')).length },
+        { key: 'dates', label: 'Date change to copy to Docebo', count: rows.filter((row) => row.gaps.includes('dates')).length },
+        { key: 'remove', label: 'To take off Docebo', count: rows.filter((row) => row.gaps.includes('remove')).length },
+      ],
+      requests: [
+        ...(Object.keys(MARKETING_STATUS_LABELS) as (keyof typeof MARKETING_STATUS_LABELS)[]).map((key) => ({ key, label: MARKETING_STATUS_LABELS[key], count: marketing.requests.filter((item) => item.status === key).length })),
+        { key: 'overdue', label: 'Open and past the needed-by date', count: open.filter((item) => item.needed_by < today).length },
+      ],
+    }
+  })() : null
   const generatedAt = dateTime(new Date().toISOString())
   const isAuditor = profile.role === 'auditor'
   const money = (value: number) => formatMoney(value, report.currency)
@@ -220,17 +263,25 @@ export default async function OverviewPage({
         </section>
       ) : null}
       </> : <>
-      <div className={`report-scope-banner ${mode === 'simulation' ? 'report-scope-simulation' : ''}`}>
-        <div>
-          <strong>{mode === 'simulation' ? 'Simulation scenario' : 'Live Supabase data'}</strong>
-          <span>{mode === 'simulation' ? 'Synthetic six-month scenario for safely testing dashboard behavior. No database records are changed.' : `Role-scoped portal records, refreshed when this page loaded at ${generatedAt}.`}</span>
+      {mode === 'simulation' ? (
+        <div className="simulation-banner" role="status">
+          <div><strong>Simulation. These are not your figures.</strong><span>A made-up six-month scenario for trying the report. Nothing here comes from portal records, and nothing is saved.</span></div>
+          <Link className="button" href={reportHref('summary')}>Return to live data</Link>
         </div>
-        <span>No emails, reminders, or notifications are sent.</span>
-      </div>
+      ) : (
+        <div className="report-scope-banner"><div><strong>Live portal records</strong><span>What your role sees, read when this page loaded at {generatedAt}. {report.currency} for money figures.</span></div><Link className="table-link" href="/overview?tab=reports&mode=simulation">Try the report with simulated figures</Link></div>
+      )}
 
-      {mode === 'live' ? (
-        <form className="report-filters" method="get">
-          <input type="hidden" name="tab" value="reports" />
+      {mode === 'live' ? <>
+        <nav className="month-tabs report-views" aria-label="Report views">
+          {views.map((item) => <Link key={item.key} href={reportHref(item.key)} className={item.key === view ? 'active' : ''} aria-current={item.key === view ? 'page' : undefined}>{item.label}</Link>)}
+        </nav>
+        <>
+          <nav className="summary-line" aria-label="Date range">
+            {presets.map((item) => { const active = filters.from === item.from && filters.to === item.to; return <Link key={item.key} className={`summary-item${active ? ' summary-item-active' : ''}`} aria-current={active ? 'true' : undefined} href={reportHref(view, { from: item.from || undefined, to: item.to || undefined })} scroll={false}>{item.label}</Link> })}
+          </nav>
+          <form className="report-filters" method="get">
+          <input type="hidden" name="tab" value="reports" /><input type="hidden" name="report" value={view === 'summary' ? '' : view} />
           <label className="field"><span>From</span><input type="date" name="from" defaultValue={filters.from} /></label>
           <label className="field"><span>To</span><input type="date" name="to" defaultValue={filters.to} /></label>
           <label className="field"><span>Customer</span><select name="customer" defaultValue={filters.customerId}><option value="">All customers</option>{commercial.customers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
@@ -238,11 +289,14 @@ export default async function OverviewPage({
           <label className="field"><span>Trainer</span><select name="trainer" defaultValue={filters.trainerId}><option value="">All trainers</option>{delivery.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
           <label className="field"><span>Venue</span><select name="venue" defaultValue={filters.venueId}><option value="">All venues</option>{delivery.venues.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
           {availableCurrencies.length > 1 ? <label className="field"><span>Currency</span><select name="currency" defaultValue={report.currency}>{availableCurrencies.map((item) => <option value={item} key={item}>{item}</option>)}</select></label> : null}
-          <div className="report-filter-actions"><button className="button" type="submit">Apply filters</button><Link className="button button-quiet" href="/overview?tab=reports">Reset</Link></div>
+          <div className="report-filter-actions"><button className="button" type="submit">Apply filters</button><Link className="button button-quiet" href={reportHref(view, { from: undefined, to: undefined, customer: undefined, course: undefined, trainer: undefined, venue: undefined, currency: undefined })}>Reset</Link></div>
         </form>
-      ) : null}
+          <p className="muted report-period">{period}. Commercial records by creation date, sessions by start date in Asia/Manila.</p>
+        </>
+      </> : null}
 
-      <section className="metric-grid report-metric-grid" aria-label="Management performance indicators">
+      {view === 'summary' ? <>
+        <section className="metric-grid report-metric-grid" aria-label="Management performance indicators">
         {report.metrics.map((metric) => (
           <MetricCard
             key={metric.label}
@@ -252,63 +306,119 @@ export default async function OverviewPage({
           />
         ))}
       </section>
+        {mode === 'live' ? <ul className="summary-line overview-counts" aria-label="Committed orders">
+          <li><span className="summary-item"><strong>{report.committedOrders ?? 0}</strong> committed orders</span></li>
+          <li><span className="summary-item"><strong>{report.committedOrders ? money((report.committedValue ?? 0) / report.committedOrders) : '—'}</strong> average committed order value</span></li>
+        </ul> : null}
+        <section className="report-chart-grid" aria-label="Summary charts">
+          <article className="workspace-section report-panel">
+            <div className="section-heading"><div><h2>Orders by status</h2><p>Order count and order line value per workflow status, in {report.currency}.</p></div></div>
+            {report.pipeline.length ? <PipelineChart points={report.pipeline} formatCurrency={money} /> : <EmptyState>No orders are available for this scope.</EmptyState>}
+          </article>
+          <article className="workspace-section report-panel">
+            <div className="section-heading"><div><h2>Delivery volume</h2><p>Enrolled participants against capacity, by session month.</p></div></div>
+            {report.monthlyDelivery.length ? <><div className="report-chart-legend"><span><i className="report-legend-enrolled" />Enrolled</span><span><i className="report-legend-capacity" />Capacity</span></div><DeliveryVolumeChart points={chartMonths} />{chartNote ? <p className="action-note">{chartNote}</p> : null}</> : <EmptyState>No session activity is available for this scope.</EmptyState>}
+          </article>
+          <article className="workspace-section report-panel report-source-panel">
+            <div className="section-heading"><div><h2>Records in this report</h2><p>After the access of your role and the filters above.</p></div></div>
+            <dl className="report-coverage-grid"><div><dt>Inquiries</dt><dd>{report.sourceCounts.inquiries}</dd></div><div><dt>Orders</dt><dd>{report.sourceCounts.orders}</dd></div><div><dt>Sessions</dt><dd>{report.sourceCounts.sessions}</dd></div><div><dt>Participants</dt><dd>{report.sourceCounts.participants}</dd></div></dl>
+          </article>
+        </section>
+      </> : null}
 
-      <section className="report-chart-grid" aria-label="Performance charts">
-        <article className="workspace-section report-panel">
-          <div className="section-heading"><div><h2>Delivery volume</h2><p>Enrolled participants against available capacity by session month.</p></div></div>
-          {report.monthlyDelivery.length ? <><div className="report-chart-legend"><span><i className="report-legend-enrolled" />Enrolled</span><span><i className="report-legend-capacity" />Capacity</span></div><DeliveryVolumeChart points={report.monthlyDelivery} /></> : <EmptyState>No session activity is available for this scope.</EmptyState>}
-        </article>
-        <article className="workspace-section report-panel">
-          <div className="section-heading"><div><h2>Order pipeline</h2><p>Current order volume and value by workflow status.</p></div></div>
-          {report.pipeline.length ? <PipelineChart points={report.pipeline} formatCurrency={money} /> : <EmptyState>No orders are available for this scope.</EmptyState>}
-        </article>
-        <article className="workspace-section report-panel">
-          <div className="section-heading"><div><h2>Participant outcomes</h2><p>Finalization, waitlist pressure, and certificate issuance.</p></div></div>
-          <OutcomeChart points={report.outcomes} />
-        </article>
-        <article className="workspace-section report-panel report-source-panel">
-          <div className="section-heading"><div><h2>Reporting coverage</h2><p>Records included after role scope and selected filters.</p></div></div>
-          <dl className="report-coverage-grid"><div><dt>Inquiries</dt><dd>{report.sourceCounts.inquiries}</dd></div><div><dt>Orders</dt><dd>{report.sourceCounts.orders}</dd></div><div><dt>Sessions</dt><dd>{report.sourceCounts.sessions}</dd></div><div><dt>Participants</dt><dd>{report.sourceCounts.participants}</dd></div></dl>
-          <p className="action-note">{mode === 'simulation' ? 'Fixture-only values are intentionally isolated from live portal records.' : 'Commercial dates use record creation; delivery dates use the session start in Asia/Manila.'}</p>
-        </article>
-      </section>
-
-      <section className="workspace-section" aria-labelledby="course-performance-title">
-        <div className="section-heading"><div><h2 id="course-performance-title">Course performance</h2><p>Volume, seat usage, outcome closure, and certificates by course.</p></div></div>
-        {report.courses.length ? <div className="table-wrap"><table><thead><tr><th>Course</th><th>Sessions</th><th>Enrollment</th><th>Utilization</th><th>Outcomes complete</th><th>Certificates</th></tr></thead><tbody>{report.courses.map((row) => <tr key={row.id}><td><span className="code">{row.code}</span><span className="cell-title">{row.title}</span></td><td>{row.sessions}</td><td>{row.enrolled}/{row.capacity}</td><td>{row.utilization === null ? '—' : formatPercent(row.utilization)}</td><td>{row.completedOutcomes}</td><td>{row.certificates}</td></tr>)}</tbody></table></div> : <EmptyState>No course delivery activity is available.</EmptyState>}
-      </section>
-
-      {mode === 'live' ? (
-        <section className="workspace-section" aria-labelledby="scorecard-title">
-          <div className="section-heading"><div><h2 id="scorecard-title">Channels, PnL and participant feedback</h2><p>All dates and all records your role sees. The filters above do not change this section.</p></div></div>
-          <h3 className="report-subheading">Leads by channel</h3>
+      {view === 'sales' ? <>
+        <section className="report-chart-grid" aria-label="Sales figures">
+          <article className="workspace-section report-panel">
+            <div className="section-heading"><div><h2>Leads by stage</h2><p>The stage each lead holds today.</p></div></div>
+            {countTable('Stage', 'Leads', report.funnel ?? [])}
+          </article>
+          <article className="workspace-section report-panel">
+            <div className="section-heading"><div><h2>Quotations by status</h2><p>Date range and customer apply. Course, trainer and venue do not.</p></div></div>
+            {countTable('Status', 'Quotations', report.quotes ?? [])}
+          </article>
+          <article className="workspace-section report-panel">
+            <div className="section-heading"><div><h2>Orders by status</h2><p>Order count and order line value, in {report.currency}.</p></div></div>
+            {report.pipeline.length ? <PipelineChart points={report.pipeline} formatCurrency={money} /> : <EmptyState>No orders are available for this scope.</EmptyState>}
+          </article>
+        </section>
+        <section className="workspace-section" aria-labelledby="channels-title">
+          <div className="section-heading"><div><h2 id="channels-title">Leads by channel</h2><p>The channel recorded on each lead.</p></div></div>
           {channels.some((row) => row.leads) ? <div className="table-wrap"><table><thead><tr><th>Channel</th><th>Leads</th><th>Open</th><th>Won</th><th>Lost</th><th>Conversion</th></tr></thead><tbody>{channels.map((row) => <tr key={row.key}><td className="cell-strong">{row.label}</td><td>{row.leads}</td><td>{row.open}</td><td>{row.won}</td><td>{row.lost}</td><td>{row.conversion === null ? '—' : formatPercent(row.conversion)}</td></tr>)}</tbody></table></div> : <EmptyState>No leads are recorded yet.</EmptyState>}
-          {canViewPnl(profile) ? <>
-            <h3 className="report-subheading">Signed session PnL</h3>
-            {pnlTotals.some((row) => row.signed || row.waiting) ? <div className="table-wrap"><table><thead><tr><th>Currency</th><th>Signed sessions</th><th>Revenue</th><th>Costs</th><th>Margin</th><th>Margin %</th><th>Waiting for sign-off</th></tr></thead><tbody>{pnlTotals.map((row) => <tr key={row.currency}><td className="code">{row.currency}</td><td>{row.signed}</td><td>{formatMoney(row.revenue, row.currency)}</td><td>{formatMoney(row.cost, row.currency)}</td><td>{formatMoney(row.margin, row.currency)}</td><td>{row.marginPercent === null ? '—' : formatPercent(row.marginPercent)}</td><td>{row.waiting ? <Link className="table-link" href="/pnl">{row.waiting}</Link> : 0}</td></tr>)}</tbody></table></div> : <EmptyState>No session PnL is signed or waiting for sign-off yet.</EmptyState>}
-          </> : null}
-          {satisfaction ? <>
-            <h3 className="report-subheading">Participant feedback</h3>
-            {satisfaction.responses ? <dl className="report-coverage-grid"><div><dt>Survey answers</dt><dd>{satisfaction.responses}</dd></div><div><dt>Sessions with answers</dt><dd>{satisfaction.sessions}</dd></div><div><dt>Course content</dt><dd>{formatRating(satisfaction.course)}</dd></div><div><dt>Trainer</dt><dd>{formatRating(satisfaction.trainer)}</dd></div><div><dt>Materials</dt><dd>{formatRating(satisfaction.materials)}</dd></div><div><dt>Venue or online setup</dt><dd>{formatRating(satisfaction.logistics)}</dd></div><div><dt>Net Promoter Score</dt><dd>{satisfaction.nps}</dd></div></dl> : <EmptyState>No participant has answered a survey yet.</EmptyState>}
-          </> : null}
+        </section>
+        <section className="workspace-section" aria-labelledby="owners-title">
+          <div className="section-heading"><div><h2 id="owners-title">Leads by sales owner</h2><p>Conversion is won leads divided by closed leads.</p></div></div>
+          {report.owners?.length ? <div className="table-wrap"><table><thead><tr><th scope="col">Owner</th><th scope="col">Leads</th><th scope="col">Open</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Conversion</th></tr></thead><tbody>{report.owners.map((row) => <tr key={row.id}><td className="cell-strong">{row.name}</td><td>{row.leads}</td><td>{row.open}</td><td>{row.won}</td><td>{row.lost}</td><td>{row.conversion === null ? '—' : formatPercent(row.conversion)}</td></tr>)}</tbody></table></div> : <EmptyState>No leads in this scope.</EmptyState>}
+        </section>
+      </> : null}
+
+      {view === 'training' ? <>
+        <section className="report-chart-grid" aria-label="Training figures">
+          <article className="workspace-section report-panel">
+            <div className="section-heading"><div><h2>Sessions by status</h2><p>Sessions whose first day falls in the date range.</p></div></div>
+            {countTable('Status', 'Sessions', report.sessionStatus ?? [])}
+          </article>
+          <article className="workspace-section report-panel">
+            <div className="section-heading"><div><h2>Delivery volume</h2><p>Enrolled participants against capacity, by session month.</p></div></div>
+            {report.monthlyDelivery.length ? <><div className="report-chart-legend"><span><i className="report-legend-enrolled" />Enrolled</span><span><i className="report-legend-capacity" />Capacity</span></div><DeliveryVolumeChart points={chartMonths} />{chartNote ? <p className="action-note">{chartNote}</p> : null}</> : <EmptyState>No session activity is available for this scope.</EmptyState>}
+          </article>
+          <article className="workspace-section report-panel">
+            <div className="section-heading"><div><h2>Participant outcomes</h2><p>Recorded outcomes, waitlist and certificates.</p></div></div>
+            <OutcomeChart points={report.outcomes} />
+          </article>
+        </section>
+        <section className="workspace-section" aria-labelledby="course-performance-title">
+          <div className="section-heading"><div><h2 id="course-performance-title">Course performance</h2><p>Sessions, seats taken, recorded outcomes and certificates per course.</p></div></div>
+          {report.courses.length ? <div className="table-wrap"><table><thead><tr><th>Course</th><th>Sessions</th><th>Enrollment</th><th>Utilization</th><th>Outcomes complete</th><th>Certificates</th></tr></thead><tbody>{shownCourses.map((row) => <tr key={row.id}><td><span className="code">{row.code}</span><span className="cell-title">{row.title}</span></td><td>{row.sessions}</td><td>{row.enrolled}/{row.capacity}</td><td>{row.utilization === null ? '—' : formatPercent(row.utilization)}</td><td>{row.completedOutcomes}</td><td>{row.certificates}</td></tr>)}</tbody></table></div> : <EmptyState>No course delivery activity is available.</EmptyState>}
+          {report.courses.length > shownCourses.length ? <p className="action-note"><Link className="table-link" href={reportHref('training', { all: 'courses' })} scroll={false}>Show all {report.courses.length} courses</Link>. The 15 courses with the most sessions are shown.</p> : null}
+        </section>
+        <section className="report-detail-grid">
+          <article className="workspace-section">
+            <div className="section-heading"><div><h2>Trainer delivery hours</h2><p>Hours from session start to session end, per trainer.</p></div></div>
+            {report.trainers.length ? <div className="table-wrap"><table><thead><tr><th>Trainer</th><th>Sessions</th><th>Hours</th><th>Enrolled</th><th>Waiting</th></tr></thead><tbody>{shownTrainers.map((row) => <tr key={row.id}><td className="cell-strong">{row.name}</td><td>{row.sessions}</td><td>{row.deliveryHours.toFixed(1)}</td><td>{row.enrolled}</td><td>{row.waitlisted}</td></tr>)}</tbody></table></div> : <EmptyState>No trainer activity is available.</EmptyState>}
+            {report.trainers.length > shownTrainers.length ? <p className="action-note"><Link className="table-link" href={reportHref('training', { all: 'trainers' })} scroll={false}>Show all {report.trainers.length} trainers</Link></p> : null}
+          </article>
+          <article className="workspace-section">
+            <div className="section-heading"><div><h2>Sessions to follow up</h2><p>Full, with a waitlist, or with outcomes not yet recorded. The first ten by date.</p></div></div>
+            {report.followUps.length ? <div className="report-follow-up-list">{report.followUps.map((item) => {
+            const content = <><div><span className="code">{displaySessionNumber(item.sessionNumber)}</span><strong>{item.course}</strong><span>{formatSessionDate(item.startsAt)} · {item.enrolled}/{item.capacity} seats</span></div><div><span className={`workflow-status status-${item.status}`}>{item.status.replaceAll('_', ' ')}</span><span>{item.waitlisted ? `${item.waitlisted} waiting` : `${item.pendingOutcomes} outcomes pending`}</span></div></>
+            return mode === 'live' ? <Link className="report-follow-up" href={`/training/sessions/${item.id}`} key={item.id}>{content}</Link> : <div className="report-follow-up" key={item.id}>{content}</div>
+          })}</div> :<EmptyState>No session in this scope needs follow-up.</EmptyState>}
+          </article>
+        </section>
+        {satisfaction ? <section className="workspace-section" aria-labelledby="feedback-title">
+          <div className="section-heading"><div><h2 id="feedback-title">Participant feedback</h2><p>Survey answers for the sessions in this scope. Ratings from 1 to 5.</p></div></div>
+          {satisfaction.responses ? <dl className="report-coverage-grid"><div><dt>Survey answers</dt><dd>{satisfaction.responses}</dd></div><div><dt>Sessions with answers</dt><dd>{satisfaction.sessions}</dd></div><div><dt>Course content</dt><dd>{formatRating(satisfaction.course)}</dd></div><div><dt>Trainer</dt><dd>{formatRating(satisfaction.trainer)}</dd></div><div><dt>Materials</dt><dd>{formatRating(satisfaction.materials)}</dd></div><div><dt>Venue or online setup</dt><dd>{formatRating(satisfaction.logistics)}</dd></div><div><dt>Net Promoter Score</dt><dd>{satisfaction.nps}</dd></div></dl> : <EmptyState>No participant has answered a survey yet.</EmptyState>}
+        </section> : null}
+      </> : null}
+
+      {view === 'marketing' ? <>
+        <section className="workspace-section" aria-labelledby="marketing-channels-title">
+          <div className="section-heading"><div><h2 id="marketing-channels-title">Leads by channel</h2><p>The channel recorded on each lead. The date and record filters above apply.</p></div></div>
+          {channels.some((row) => row.leads) ? <div className="table-wrap"><table><thead><tr><th>Channel</th><th>Leads</th><th>Open</th><th>Won</th><th>Lost</th><th>Conversion</th></tr></thead><tbody>{channels.map((row) => <tr key={row.key}><td className="cell-strong">{row.label}</td><td>{row.leads}</td><td>{row.open}</td><td>{row.won}</td><td>{row.lost}</td><td>{row.conversion === null ? '—' : formatPercent(row.conversion)}</td></tr>)}</tbody></table></div> : <EmptyState>No leads are recorded yet.</EmptyState>}
+          <p className="action-note">The portal records one channel per lead. It holds no campaign, no cost and no order value per channel, so campaign results and Marketing-attributed booking value are not reported.</p>
+        </section>
+        {marketingFigures ? <>
+          <section className="workspace-section" aria-labelledby="readiness-title">
+            <div className="section-heading"><div><h2 id="readiness-title">Webshop readiness today</h2><p>Public sessions on sale against the records Marketing keeps in the portal. The filters above do not apply.</p></div><Link className="table-link" href="/marketing?tab=webshop">Open the webshop list</Link></div>
+            {countTable('Position', 'Public sessions', marketingFigures.readiness)}
+          </section>
+          <section className="workspace-section" aria-labelledby="requests-title">
+            <div className="section-heading"><div><h2 id="requests-title">Marketing requests</h2><p>All requests by status. The filters above do not apply.</p></div><Link className="table-link" href="/marketing?tab=queue&view=all">Open the queue</Link></div>
+            {countTable('Status', 'Requests', marketingFigures.requests)}
+          </section>
+        </> : null}
+      </> : null}
+
+      {view === 'finance' && canViewPnl(profile) ? (
+        <section className="workspace-section" aria-labelledby="pnl-title">
+          <div className="section-heading"><div><h2 id="pnl-title">Signed session PnL</h2><p>Sessions in this scope. Only signed PnLs are added. One line per currency.</p></div><Link className="table-link" href="/pnl">Open PnL</Link></div>
+          {pnlTotals.some((row) => row.signed || row.waiting) ? <div className="table-wrap"><table><thead><tr><th>Currency</th><th>Signed sessions</th><th>Revenue</th><th>Costs</th><th>Margin</th><th>Margin %</th><th>Waiting for sign-off</th></tr></thead><tbody>{pnlTotals.map((row) => <tr key={row.currency}><td className="code">{row.currency}</td><td>{row.signed}</td><td>{formatMoney(row.revenue, row.currency)}</td><td>{formatMoney(row.cost, row.currency)}</td><td>{formatMoney(row.margin, row.currency)}</td><td>{row.marginPercent === null ? '—' : formatPercent(row.marginPercent)}</td><td>{row.waiting ? <Link className="table-link" href="/pnl">{row.waiting}</Link> : 0}</td></tr>)}</tbody></table></div> : <EmptyState>No session PnL is signed or waiting for sign-off yet.</EmptyState>}
         </section>
       ) : null}
 
-      <section className="report-detail-grid">
-        <article className="workspace-section">
-          <div className="section-heading"><div><h2>Trainer utilization</h2><p>Assigned delivery hours and roster demand.</p></div></div>
-          {report.trainers.length ? <div className="table-wrap"><table><thead><tr><th>Trainer</th><th>Sessions</th><th>Hours</th><th>Enrolled</th><th>Waiting</th></tr></thead><tbody>{report.trainers.map((row) => <tr key={row.id}><td className="cell-strong">{row.name}</td><td>{row.sessions}</td><td>{row.deliveryHours.toFixed(1)}</td><td>{row.enrolled}</td><td>{row.waitlisted}</td></tr>)}</tbody></table></div> : <EmptyState>No trainer activity is available.</EmptyState>}
-        </article>
-        <article className="workspace-section">
-          <div className="section-heading"><div><h2>Operational follow-up</h2><p>Full, waitlisted, or outcome-incomplete sessions requiring attention.</p></div></div>
-          {report.followUps.length ? <div className="report-follow-up-list">{report.followUps.map((item) => {
-            const content = <><div><span className="code">{displaySessionNumber(item.sessionNumber)}</span><strong>{item.course}</strong><span>{formatSessionDate(item.startsAt)} · {item.enrolled}/{item.capacity} seats</span></div><div><span className={`workflow-status status-${item.status}`}>{item.status.replaceAll('_', ' ')}</span><span>{item.waitlisted ? `${item.waitlisted} waiting` : `${item.pendingOutcomes} outcomes pending`}</span></div></>
-            return mode === 'live' ? <Link className="report-follow-up" href={`/training/sessions/${item.id}`} key={item.id}>{content}</Link> : <div className="report-follow-up" key={item.id}>{content}</div>
-          })}</div> : <EmptyState>No sessions currently need reporting follow-up.</EmptyState>}
-        </article>
-      </section>
-
-      <details className="report-definitions"><summary>Metric definitions and source notes</summary><div><p><strong>Committed value</strong> sums participant count × unit price for Pending Operations, With Operations, Fulfillment, and Completed orders in the selected currency.</p><p><strong>Seat utilization</strong> divides enrolled, confirmed, completed, and no-show participants by non-cancelled session capacity.</p><p><strong>Outcome completion</strong> requires both attendance and assessment to be finalized for enrolled participants.</p><p><strong>Inquiry conversion</strong> divides Won inquiries by all closed Won or Lost inquiries.</p><p>Live values are calculated server-side from role-scoped Supabase tables. The catalogue currently contains {catalogue.courses.length} visible courses.</p></div></details>
+      <details className="report-definitions"><summary>How these figures are computed</summary><div>
+        {definitions.map((item) => <div key={item.key} className="kpi-definition"><h3>{item.name}</h3><p>{item.definition}</p><dl><div><dt>Formula</dt><dd>{item.formula}</dd></div><div><dt>Source</dt><dd>{item.source}</dd></div><div><dt>Included</dt><dd>{item.includes}</dd></div><div><dt>Left out</dt><dd>{item.excludes}</dd></div><div><dt>Date</dt><dd>{item.dateBasis}</dd></div><div><dt>Currency</dt><dd>{item.currency}</dd></div></dl></div>)}
+      </div></details>
       </>}
     </AppShell>
   )

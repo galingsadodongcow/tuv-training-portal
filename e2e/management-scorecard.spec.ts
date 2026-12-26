@@ -12,23 +12,67 @@ async function signedInPage(browser: Browser, email: string): Promise<Page> {
   return page
 }
 
-test('management reports show channels, PnL and feedback by role', async ({ browser }) => {
+test('reports are split by subject, and each role gets its views', async ({ browser }) => {
   const [manager, operations] = await Promise.all([
     signedInPage(browser, 'pinky.test@tuv-portal.local'),
     signedInPage(browser, 'alan.test@tuv-portal.local'),
   ])
   await manager.goto('/overview?tab=reports')
-  const scorecard = manager.getByRole('region', { name: 'Channels, PnL and participant feedback' })
-  await expect(scorecard.getByRole('heading', { name: 'Leads by channel' })).toBeVisible()
-  await expect(scorecard.getByRole('row').filter({ hasText: 'Webshop' })).toBeVisible()
-  await expect(scorecard.getByRole('heading', { name: 'Signed session PnL' })).toBeVisible()
-  await expect(scorecard.getByRole('heading', { name: 'Participant feedback', exact: true })).toBeVisible()
+  const views = manager.getByRole('navigation', { name: 'Report views' })
+  await expect(views.getByRole('link')).toHaveText(['Summary', 'Sales', 'Training', 'Marketing', 'Finance'])
+  await expect(manager.getByRole('heading', { name: 'Orders by status' })).toBeVisible()
 
-  await operations.goto('/overview?tab=reports')
+  await views.getByRole('link', { name: 'Sales' }).click()
+  const channels = manager.getByRole('region', { name: 'Leads by channel' })
+  await expect(channels.getByRole('row').filter({ hasText: 'Webshop' })).toBeVisible()
+  await expect(manager.getByRole('region', { name: 'Leads by sales owner' })).toBeVisible()
+
+  await views.getByRole('link', { name: 'Finance' }).click()
+  await expect(manager.getByRole('heading', { name: 'Signed session PnL' })).toBeVisible()
+  await views.getByRole('link', { name: 'Training' }).click()
+  await expect(manager.getByRole('heading', { name: 'Participant feedback', exact: true })).toBeVisible()
+  await views.getByRole('link', { name: 'Marketing' }).click()
+  await expect(manager.getByRole('heading', { name: 'Webshop readiness today' })).toBeVisible()
+  await expect(manager.getByText('campaign results and Marketing-attributed booking value are not reported')).toBeVisible()
+
+  // Each view explains its own figures.
+  await manager.getByText('How these figures are computed').click()
+  await expect(manager.locator('.kpi-definition h3')).toHaveText(['Lead conversion (win rate)', 'Leads by channel', 'Webshop readiness', 'Marketing requests'])
+
+  await operations.goto('/overview?tab=reports&report=sales')
   await expect(operations.getByRole('heading', { name: 'Leads by channel' })).toBeVisible()
+  await operations.goto('/overview?tab=reports&report=training')
   await expect(operations.getByRole('heading', { name: 'Participant feedback', exact: true })).toBeVisible()
+})
 
-  // The scorecard reads live records only.
-  await manager.goto('/overview?mode=simulation')
+test('the filters follow from view to view, and a preset fills the dates', async ({ browser }) => {
+  const manager = await signedInPage(browser, 'pinky.test@tuv-portal.local')
+  await manager.goto('/overview?tab=reports')
+  await manager.getByRole('navigation', { name: 'Date range' }).getByRole('link', { name: 'This year', exact: true }).click()
+  const year = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric' }).format(new Date())
+  await expect(manager).toHaveURL(new RegExp(`from=${year}-01-01`))
+  await expect(manager.locator('input[name="from"]')).toHaveValue(`${year}-01-01`)
+  await expect(manager.getByText(`Period: ${year}-01-01 to ${year}-12-31`)).toBeVisible()
+
+  await manager.getByRole('navigation', { name: 'Report views' }).getByRole('link', { name: 'Training' }).click()
+  await expect(manager).toHaveURL(/report=training/)
+  await expect(manager).toHaveURL(new RegExp(`to=${year}-12-31`))
+  await expect(manager.locator('input[name="to"]')).toHaveValue(`${year}-12-31`)
+
+  // A range with no records shows zeros, not the figures of another period.
+  await manager.goto('/overview?tab=reports&report=sales&from=1990-01-01&to=1990-12-31')
+  await expect(manager.getByRole('region', { name: 'Leads by sales owner' })).toContainText('No leads in this scope.')
+})
+
+test('simulation is marked, holds no live figure, and leads back to live data', async ({ browser }) => {
+  const manager = await signedInPage(browser, 'pinky.test@tuv-portal.local')
+  await manager.goto('/overview?tab=reports&mode=simulation')
+  const banner = manager.getByRole('status').filter({ hasText: 'Simulation. These are not your figures.' })
+  await expect(banner).toBeVisible()
+  await expect(manager.getByRole('navigation', { name: 'Report views' })).toHaveCount(0)
+  await expect(manager.locator('form.report-filters')).toHaveCount(0)
   await expect(manager.getByRole('heading', { name: 'Leads by channel' })).toHaveCount(0)
+  await banner.getByRole('link', { name: 'Return to live data' }).click()
+  await expect(manager).not.toHaveURL(/mode=simulation/)
+  await expect(manager.getByText('Live portal records')).toBeVisible()
 })
