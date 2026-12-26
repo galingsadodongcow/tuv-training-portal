@@ -23,11 +23,15 @@ test('the main workspaces load without sideways scrolling', async ({ page }) => 
 
   for (const path of PAGES) {
     await test.step(path, async () => {
-      const response = await page.goto(path)
+      // A page of its own per workspace. The calendar moves itself to the week view on a narrow screen,
+      // and that late move must not cut into the next page load.
+      const view = await page.context().newPage()
+      const response = await view.goto(path)
       expect(response?.status(), `${path} answers`).toBeLessThan(400)
-      await expect(page.locator('main h1').first(), `${path} shows its title`).toBeVisible()
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      await expect(view.locator('main h1').first(), `${path} shows its title`).toBeVisible()
+      const overflow = await view.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       expect(overflow, `${path} is ${overflow}px wider than the screen`).toBeLessThanOrEqual(1)
+      await view.close()
     })
   }
 })
