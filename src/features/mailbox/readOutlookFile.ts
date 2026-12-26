@@ -1,6 +1,12 @@
-import MsgReader from '@kenjiuno/msgreader'
+import * as msgreader from '@kenjiuno/msgreader'
 
-export const MAX_OUTLOOK_FILE_BYTES = 5_000_000
+// The package is CommonJS. Bundlers disagree on where its default export lands.
+type Reader = typeof msgreader.default
+const interop = msgreader as unknown as { default: Reader | { default: Reader } }
+const MsgReader = typeof interop.default === 'function' ? interop.default : interop.default.default
+
+// Server Actions accept requests up to 1 MB.
+export const MAX_OUTLOOK_FILE_BYTES = 900_000
 
 export interface OutlookEmail {
   messageId: string | null
@@ -14,7 +20,7 @@ export interface OutlookEmail {
 const COMPOUND_FILE_SIGNATURE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]
 
 export function readOutlookFile(file: ArrayBuffer): OutlookEmail {
-  if (file.byteLength > MAX_OUTLOOK_FILE_BYTES) throw new Error('The Outlook file must be 5 MB or smaller.')
+  if (file.byteLength > MAX_OUTLOOK_FILE_BYTES) throw new Error('The Outlook file must be 900 KB or smaller.')
   const start = new Uint8Array(file, 0, Math.min(8, file.byteLength))
   if (!COMPOUND_FILE_SIGNATURE.every((byte, index) => start[index] === byte)) {
     throw new Error('Choose an Outlook message file (.msg).')

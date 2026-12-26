@@ -1,6 +1,6 @@
 import type { Profile, Role } from '@/types/auth'
 
-export type WorkArea = 'administration' | 'my-work' | 'sales' | 'customers' | 'training' | 'participants' | 'overview' | 'audit' | 'pnl' | 'rfq' | 'evaluations' | 'marketing'
+export type WorkArea = 'administration' | 'my-work' | 'leads' | 'sales' | 'customers' | 'training' | 'participants' | 'overview' | 'audit' | 'pnl' | 'rfq' | 'evaluations' | 'marketing'
 
 export interface NavigationItem {
   href: `/${string}`
@@ -18,6 +18,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
   administrator: [
     { href: '/administration', label: 'Administration', area: 'administration' },
     { href: '/my-work', label: 'My Work', area: 'my-work' },
+    { href: '/leads', label: 'Leads', area: 'leads' },
     { href: '/training', label: 'Training calendar', area: 'training' },
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
     { href: '/evaluations', label: 'Evaluations', area: 'evaluations' },
@@ -31,6 +32,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
   ],
   operations: [
     { href: '/my-work', label: 'My Work', area: 'my-work' },
+    { href: '/leads', label: 'Leads', area: 'leads' },
     { href: '/training', label: 'Training calendar', area: 'training' },
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
     { href: '/evaluations', label: 'Evaluations', area: 'evaluations' },
@@ -42,6 +44,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
   ],
   sales: [
     { href: '/my-work', label: 'My Work', area: 'my-work' },
+    { href: '/leads', label: 'Leads', area: 'leads' },
     { href: '/sales', label: 'Sales', area: 'sales' },
     { href: '/rfq', label: 'RFQ and RFP', area: 'rfq' },
     { href: '/training', label: 'Training calendar', area: 'training' },
@@ -51,6 +54,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
   ],
   manager: [
     { href: '/overview', label: 'Management reports', area: 'overview' },
+    { href: '/leads', label: 'Leads', area: 'leads' },
     { href: '/pnl', label: 'PnL', area: 'pnl' },
     { href: '/rfq', label: 'RFQ and RFP', area: 'rfq' },
     { href: '/training', label: 'Training calendar', area: 'training' },
@@ -60,6 +64,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
   ],
   auditor: [
     { href: '/overview', label: 'Reports', area: 'overview' },
+    { href: '/leads', label: 'Leads', area: 'leads' },
     { href: '/pnl', label: 'PnL', area: 'pnl' },
     { href: '/rfq', label: 'RFQ and RFP', area: 'rfq' },
     { href: '/audit', label: 'Audit trail', area: 'audit' },
@@ -127,6 +132,15 @@ export function canAssignLeads(profile: Profile): boolean {
   return profile.role === 'administrator' || (profile.role === 'sales' && profile.is_sales_supervisor)
 }
 
+export function canTakeLeads(profile: Profile): boolean {
+  return profile.role === 'sales'
+}
+
+// Every role sees every lead. Only its owner, a Sales Supervisor or an Administrator works on it.
+export function canManageLead(profile: Profile, ownerId: string | null): boolean {
+  return canAssignLeads(profile) || (profile.role === 'sales' && profile.id === ownerId)
+}
+
 export function canConfirmRevenue(profile: Profile): boolean {
   return profile.role === 'administrator' || (profile.role === 'sales' && profile.is_sales_supervisor)
 }
@@ -179,7 +193,7 @@ export function capabilitiesForProfile(profile: Profile): RoleCapability[] {
   return [
     { area: 'Training catalogue', access: canManageTraining(profile.role) ? 'manage' : 'view', detail: canManageTraining(profile.role) ? 'Create and maintain courses, prices, trainers, and venues.' : 'Use active catalogue facts in permitted workflows.' },
     { area: 'Sales pipeline', access: canWriteSales(profile) ? 'manage' : canViewSales(profile.role) ? 'view' : 'none', detail: canWriteSales(profile) ? 'Own inquiries, quotes, orders, and operations handoff.' : 'No commercial write authority.' },
-    { area: 'Lead assignment', access: canAssignLeads(profile) ? 'manage' : 'none', detail: canAssignLeads(profile) ? 'Assign new and qualified leads to the Sales team.' : 'Cannot assign leads to others.' },
+    { area: 'Lead assignment', access: canAssignLeads(profile) || canTakeLeads(profile) ? 'manage' : 'view', detail: canAssignLeads(profile) ? 'Assign and reassign leads across the Sales team.' : canTakeLeads(profile) ? 'Take unassigned leads and see who owns the others.' : 'See every lead and its Sales owner.' },
     { area: 'Discount exception', access: canApproveDiscount(profile) ? 'approve' : 'none', detail: canApproveDiscount(profile) ? 'Approve or reject discounts above 10%.' : 'Cannot approve pricing exceptions.' },
     { area: 'Training delivery', access: canManageDelivery(profile.role) ? 'manage' : canViewDelivery(profile.role) ? 'view' : 'none', detail: canManageDelivery(profile.role) ? 'Schedule, register, record outcomes, and issue certificates.' : 'Read-only, database-scoped delivery evidence.' },
     { area: 'Customers', access: canViewCustomers(profile.role) ? 'view' : 'none', detail: canViewCustomers(profile.role) ? 'See customer records permitted by database scope.' : 'No customer access.' },

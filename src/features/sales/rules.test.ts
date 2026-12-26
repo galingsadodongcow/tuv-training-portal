@@ -30,12 +30,13 @@ describe('sales workflow rules', () => {
     expect(isSapCustomerNumber('20A4517')).toBe(false)
   })
 
-  it('separates unassigned leads and locks ownership once quoted', () => {
+  it('separates unassigned leads and locks ownership once lost', () => {
     const lead = { status: 'new', owner_id: null } as Inquiry
     expect(isUnassignedLead(lead)).toBe(true)
     expect(isUnassignedLead({ ...lead, owner_id: 'sales-1' })).toBe(false)
     expect(canReassignInquiry({ ...lead, status: 'qualified' })).toBe(true)
-    expect(canReassignInquiry({ ...lead, status: 'quoted' })).toBe(false)
+    expect(canReassignInquiry({ ...lead, status: 'quoted' })).toBe(true)
+    expect(canReassignInquiry({ ...lead, status: 'lost' })).toBe(false)
   })
 
   it('formats stable human-readable workflow references', () => {

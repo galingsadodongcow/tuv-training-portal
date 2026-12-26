@@ -1,0 +1,65 @@
+import Link from 'next/link'
+import { notFound, redirect } from 'next/navigation'
+import { AppShell } from '@/components/AppShell'
+import { Button } from '@/components/ui/Button'
+import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
+import { getMailboxImport } from '@/features/mailbox/queries'
+import { createQuotationAction, qualifyInquiryAction } from '@/features/sales/actions'
+import { LeadOwner } from '@/features/sales/LeadOwner'
+import { getCommercialWorkspace } from '@/features/sales/queries'
+import { displayNumber, LEAD_CHANNELS } from '@/features/sales/rules'
+import { getCurrentProfile } from '@/lib/auth/profile'
+import { canManageLead } from '@/lib/permissions'
+
+export default async function LeadPage({ params, searchParams }: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ message?: string; error?: string }>
+}) {
+  const profile = await getCurrentProfile()
+  if (!profile?.is_active) redirect('/')
+  const [{ id }, notice, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace()])
+  const inquiry = workspace.inquiries.find((item) => item.id === id)
+  if (!inquiry) notFound()
+
+  const record = await getMailboxImport(id)
+  const isOrder = record?.details.kind === 'order'
+  const customer = workspace.customers.find((item) => item.id === inquiry.customer_id)
+  const contact = workspace.contacts.find((item) => item.id === inquiry.contact_id)
+  const course = workspace.courses.find((item) => item.id === inquiry.course_id)
+  // Quotations and orders keep their own access rules, so these exist only for people allowed to open them.
+  const quotation = workspace.quotations.find((item) => item.inquiry_id === id)
+  const order = workspace.orders.find((item) => item.inquiry_id === id)
+  const canWork = inquiry.owner_id !== null && canManageLead(profile, inquiry.owner_id)
+  const readyToQuote = inquiry.status === 'qualified' || (isOrder && inquiry.status === 'new')
+
+  return <AppShell profile={profile} active="leads">
+    <div className="breadcrumb"><Link href="/leads">Leads</Link><span>/</span><span>{displayNumber('INQ', inquiry.inquiry_number)}</span></div>
+    <div className="page-heading"><div><p className="eyebrow">{isOrder ? 'Webshop order' : record ? 'Online enquiry' : 'Lead'}</p><h1>{displayNumber('INQ', inquiry.inquiry_number)} · {customer?.name}</h1><p>{inquiry.channel ? LEAD_CHANNELS[inquiry.channel] : 'Channel not recorded'}</p></div><span className={`workflow-status status-${inquiry.status}`}>{inquiry.status}</span></div>
+    {notice.message ? <div className="alert alert-success" role="status">{notice.message}</div> : null}
+    {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
+
+    <div className="detail-layout">
+      <section className="workspace-section" aria-labelledby="lead-title">
+        <div className="section-heading"><h2 id="lead-title">Lead details</h2></div>
+        <dl className="detail-grid">
+          <div><dt>Customer</dt><dd><Link className="table-link" href={`/customers/${inquiry.customer_id}`}>{customer?.name}</Link></dd></div>
+          <div><dt>Contact</dt><dd>{contact ? [contact.full_name, contact.email, contact.phone].filter(Boolean).join(' · ') : 'Not recorded'}</dd></div>
+          <div><dt>Course</dt><dd>{course ? `${course.code} · ${course.title}` : isOrder ? 'See the webshop order' : 'To confirm'}</dd></div>
+          <div><dt>Participants</dt><dd>{inquiry.participant_estimate ?? (isOrder ? 'See the webshop order' : 'Not recorded')}</dd></div>
+          <div><dt>Next action</dt><dd>{inquiry.next_action ?? 'Not recorded'}</dd></div>
+          <div><dt>Follow-up date</dt><dd>{inquiry.follow_up_on ?? 'Not recorded'}</dd></div>
+          {record ? null : <div className="detail-wide"><dt>Requirement</dt><dd>{inquiry.requirement_summary}</dd></div>}
+        </dl>
+      </section>
+      <aside className="action-panel" aria-label="Lead actions">
+        <h2>Sales owner</h2>
+        <LeadOwner inquiry={inquiry} profile={profile} salesProfiles={workspace.profiles.filter((item) => item.role === 'sales')} returnTo={`/leads/${id}`} />
+        {canWork && inquiry.status === 'new' && !isOrder ? <form action={qualifyInquiryAction}><input type="hidden" name="inquiry_id" value={id} /><Button type="submit">Qualify</Button></form> : null}
+        {canWork && readyToQuote ? <form action={createQuotationAction}><input type="hidden" name="inquiry_id" value={id} /><Button type="submit">Create quote</Button></form> : null}
+        {quotation && canWork ? <Link className="button button-secondary" href={`/sales/quotes/${quotation.id}`}>Open {displayNumber('Q', quotation.quotation_number)}</Link> : null}
+        {order ? <Link className="button button-secondary" href={`/sales/orders/${order.id}`}>Open {displayNumber('ORD', order.order_number)}</Link> : null}
+      </aside>
+    </div>
+    {record ? <MailboxImportPanel record={record} /> : null}
+  </AppShell>
+}

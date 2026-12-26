@@ -1,9 +1,12 @@
+import type { LearningType } from '@/features/training/types'
+
+export type { LearningType }
+
 export type InquiryStatus = 'new' | 'qualified' | 'quoted' | 'won' | 'lost'
 export type LeadChannel = 'webshop' | 'shared_mailbox' | 'referral' | 'social_media'
 export type QuotationStatus = 'draft' | 'sent' | 'accepted' | 'declined' | 'expired'
 export type ApprovalStatus = 'not_required' | 'pending' | 'approved' | 'rejected'
 export type OrderStatus = 'draft' | 'pending_operations' | 'returned' | 'with_operations' | 'fulfillment' | 'completed' | 'cancelled'
-export type LearningType = 'classroom' | 'virtual' | 'onsite'
 export type DeliveryIntent = 'existing_session' | 'private_session' | 'operations_to_assign'
 
 export interface Customer {

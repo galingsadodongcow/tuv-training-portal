@@ -1,7 +1,8 @@
 import { burn } from '@kenjiuno/msgreader/lib/Burner'
 import { TypeEnum } from '@kenjiuno/msgreader/lib/Reader'
 import { describe, expect, it } from 'vitest'
-import { parseWebshopEmail } from './parseWebshopEmail'
+import { matchCourse, matchSession, requirementSummary } from './match'
+import { parseWebshopEmail, type WebshopOrder } from './parseWebshopEmail'
 import { readOutlookFile, type OutlookEmail } from './readOutlookFile'
 
 // All names, companies and numbers below are made up. This repository is public.
@@ -63,7 +64,40 @@ describe('webshop order email', () => {
 
   it('warns when the totals or participant counts disagree', () => {
     expect(parseWebshopEmail(email(ORDER_BODY.replace('₱55,000.00', '₱54,000.00'))).warnings).toEqual(['The course prices do not add up to the order total.'])
-    expect(parseWebshopEmail(email(ORDER_BODY.replace('1 Participants', '2 Participants'))).warnings).toEqual(['Sample Awareness states 2 participants but lists 1.'])
+    expect(parseWebshopEmail(email(ORDER_BODY.replace('1 Participants', '2 Participants'))).warnings).toContain('Sample Awareness states 2 participants but lists 1.')
+  })
+})
+
+describe('unit price', () => {
+  const twoSeats = (total: string) => parseWebshopEmail(email(ORDER_BODY.replace('1 Participants', '2 Participants').replace('₱55,000.00', total))) as WebshopOrder
+
+  it('uses the order total to tell a price per participant from a line price', () => {
+    expect(twoSeats('₱60,000.00').lines.map((line) => line.unitPrice)).toEqual([5000, 50000])
+    expect(twoSeats('₱55,000.00').lines.map((line) => line.unitPrice)).toEqual([2500, 50000])
+    expect(twoSeats('₱99,000.00').lines.map((line) => line.unitPrice)).toEqual([null, null])
+  })
+})
+
+describe('catalogue matching', () => {
+  const courses = [{ id: 'aw', code: 'PH-X01-AW', title: 'Sample Awareness' }, { id: 'tr', code: 'PH-X02-TR', title: 'Sample Transition' }]
+  const session = { id: 'one', session_number: 1, course_id: 'aw', learning_type: 'virtual' as const, starts_at: '2027-02-15T00:30:00Z', capacity: 20, minimum_participants: 8, status: 'open', offering_type: 'public' as const, publication_status: 'published' as const }
+
+  it('matches a course by code, then by title', () => {
+    expect(matchCourse(courses, 'PH-X01-Aw', 'Other title')?.id).toBe('aw')
+    expect(matchCourse(courses, '', 'sample transition')?.id).toBe('tr')
+    expect(matchCourse(courses, 'PH-X01-LA-EL', 'Sample Lead Auditor')).toBeUndefined()
+  })
+
+  it('matches one published session on the Manila start date', () => {
+    const line = { startsOn: '2027-02-15', deliveryType: 'virtual' as const }
+    expect(matchSession([session], 'aw', line)?.id).toBe('one')
+    expect(matchSession([session, { ...session, id: 'two' }], 'aw', line)).toBeUndefined()
+    expect(matchSession([session], 'aw', { ...line, startsOn: '2027-02-16' })).toBeUndefined()
+  })
+
+  it('keeps the summary within the database limit', () => {
+    expect(requirementSummary(parseWebshopEmail(email(ORDER_BODY, 'booking 60000000000001')))).toContain('Webshop booking 60000000000001')
+    expect(requirementSummary(parseWebshopEmail(email(ENQUIRY_BODY.replace('First question.', 'x'.repeat(3000))))).length).toBe(1000)
   })
 })
 

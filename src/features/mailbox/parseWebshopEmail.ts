@@ -18,6 +18,8 @@ export interface WebshopOrderLine {
   deliveryType: DeliveryType | null
   netPrice: number | null
   grossPrice: number | null
+  /** Net price per participant, once the order total shows how the webshop counted. */
+  unitPrice: number | null
   participantCount: number | null
   participants: WebshopParticipant[]
 }
@@ -122,10 +124,28 @@ function parseOrderLine(title: string, eventNumber: string, lines: string[]): We
     deliveryType: netLabel >= 2 ? deliveryType(lines[netLabel - 2]) : null,
     netPrice: amount(lines[netLabel - 1]),
     grossPrice: amount(lines[grossLabel - 1]),
+    unitPrice: null,
     participantCount: count ? Number(count[1]) : null,
     participants: lines.map((line) => line.match(PARTICIPANT)).filter((match) => match !== null)
       .map((match) => ({ name: match[1].trim(), email: match[2].trim().toLowerCase(), remark: match[3].trim() })),
   }
+}
+
+// The email does not say if a course price covers one participant or the whole line.
+// The order total does.
+function setUnitPrices(lines: WebshopOrderLine[], netTotal: number): boolean {
+  const total = (value: (line: WebshopOrderLine) => number) => lines.reduce((sum, line) => sum + value(line), 0)
+  const matches = (sum: number) => Math.abs(sum - netTotal) < 0.01
+  const count = (line: WebshopOrderLine) => line.participantCount || 1
+  if (matches(total((line) => (line.netPrice ?? 0) * count(line)))) {
+    for (const line of lines) line.unitPrice = line.netPrice
+    return true
+  }
+  if (matches(total((line) => line.netPrice ?? 0))) {
+    for (const line of lines) line.unitPrice = line.netPrice === null ? null : Math.round(line.netPrice / count(line) * 100) / 100
+    return true
+  }
+  return false
 }
 
 export function parseWebshopOrder(email: OutlookEmail): WebshopOrder {
@@ -172,12 +192,8 @@ export function parseWebshopOrder(email: OutlookEmail): WebshopOrder {
       warnings.push(`${line.title} states ${line.participantCount ?? 'no'} participants but lists ${line.participants.length}.`)
     }
   }
-  // The email does not say if a line price is per person, so the total is only checked for one-person lines.
   if (order.netTotal === null) warnings.push('No order total found.')
-  else if (orderLines.every((line) => line.participantCount === 1 && line.netPrice !== null)) {
-    const sum = orderLines.reduce((value, line) => value + (line.netPrice ?? 0), 0)
-    if (Math.abs(sum - order.netTotal) > 0.01) warnings.push('The course prices do not add up to the order total.')
-  }
+  else if (!setUnitPrices(orderLines, order.netTotal)) warnings.push('The course prices do not add up to the order total.')
   return order
 }
 

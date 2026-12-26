@@ -18,7 +18,7 @@ import {
   setActiveAction,
 } from '@/features/training/actions'
 import { getTrainingCatalogue } from '@/features/training/queries'
-import { LEARNING_TYPES } from '@/features/training/types'
+import { LEARNING_TYPES, LEARNING_TYPE_LABELS } from '@/features/training/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageTraining } from '@/lib/permissions'
 import { ROLES } from '@/types/auth'
@@ -170,7 +170,7 @@ export default async function AdministrationPage({
             <h3>Add standard price</h3>
             <label className="field"><span>Course</span><select name="course_id" required defaultValue=""><option value="" disabled>Choose course</option>{activeCourses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.title}</option>)}</select></label>
             <div className="field-grid">
-              <label className="field"><span>Learning type</span><select name="learning_type">{LEARNING_TYPES.map((type) => <option key={type} value={type}>{type[0].toUpperCase() + type.slice(1)}</option>)}</select></label>
+              <label className="field"><span>Learning type</span><select name="learning_type">{LEARNING_TYPES.map((type) => <option key={type} value={type}>{LEARNING_TYPE_LABELS[type]}</option>)}</select></label>
               <label className="field"><span>Currency</span><input name="currency" defaultValue="PHP" minLength={3} maxLength={3} required /></label>
               <label className="field field-wide"><span>Amount</span><input name="amount" type="number" min="0" step="0.01" required /></label>
             </div>
@@ -186,7 +186,7 @@ export default async function AdministrationPage({
               <tbody>{catalogue.prices.map((price) => (
                 <tr key={price.id}>
                   <td>{courseName.get(price.course_id) ?? '—'}</td>
-                  <td className="capitalize">{price.learning_type}</td>
+                  <td>{LEARNING_TYPE_LABELS[price.learning_type]}</td>
                   <td>{money(price.amount, price.currency)}</td>
                   <td>{new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' }).format(new Date(`${price.effective_from}T00:00:00`))}</td>
                   <td><StatusBadge active={price.is_active} /></td>
