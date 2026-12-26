@@ -1,100 +1,388 @@
-import { Notice } from '@/components/ui/Notice'
-import { ActionForm } from '@/components/ui/ActionForm'
-import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import type { ReactNode } from 'react'
 import { AppShell } from '@/components/AppShell'
+import { ActionForm } from '@/components/ui/ActionForm'
+import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { MetricCard } from '@/components/ui/MetricCard'
-import { currentManilaDate, formatCalendarDay, sessionDateKey } from '@/features/delivery/calendar'
+import { Pager, SortHeader } from '@/components/ui/ListParts'
+import { Notice } from '@/components/ui/Notice'
+import { SubmitButton } from '@/components/ui/SubmitButton'
+import { addCalendarDays, currentManilaDate, formatCalendarDay, isDateKey } from '@/features/delivery/calendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
-import { displaySessionNumber, formatSessionDate, sessionSeatSummary } from '@/features/delivery/rules'
-import { createRequestAction, saveListingAction, saveProductAction, transitionRequestAction } from '@/features/marketing/actions'
+import { displaySessionNumber } from '@/features/delivery/rules'
+import { modeLabel } from '@/features/delivery/sessionView'
+import { createRequestAction, requestRowAction, saveListingAction, saveProductAction, transitionRequestAction } from '@/features/marketing/actions'
 import { getMarketingWorkspace } from '@/features/marketing/queries'
-import { displayRequestNumber, isOpenRequest, MARKETING_KINDS, MARKETING_STATUS_LABELS, WEBSHOP_GAP_LABELS, webshopRows } from '@/features/marketing/rules'
-import type { MarketingRequest } from '@/features/marketing/types'
+import { displayRequestNumber, isOpenRequest, MARKETING_KINDS, MARKETING_STATUS_LABELS, WEBSHOP_GAP_LABELS, type WebshopGap } from '@/features/marketing/rules'
+import type { MarketingKind, MarketingRequest } from '@/features/marketing/types'
+import { dueText, ENROLLMENT_LABELS, MARKETING_TABS, marketingRows, marketingTab, matchesRequestView, matchesRow, MISSING_FACT_LABELS, planWeeks, REQUEST_VIEWS, type EnrollmentState, type MarketingRow, type MarketingTab, type MissingFact, type RequestView } from '@/features/marketing/workspace'
 import { getCurrentProfile } from '@/lib/auth/profile'
+import { listHref, pageRows, readListState, sortRows } from '@/lib/listState'
 import { canManageMarketing, canRequestMarketing } from '@/lib/permissions'
 
 export const metadata = { title: 'Marketing' }
 
-export default async function MarketingPage({ searchParams }: { searchParams: Promise<{ message?: string; error?: string; month?: string }> }) {
+const PATH = '/marketing'
+const GAPS: WebshopGap[] = ['listing', 'product', 'dates', 'remove']
+const FACTS: MissingFact[] = ['url', 'seminar', 'price']
+const STATES: EnrollmentState[] = ['below_minimum', 'minimum_reached', 'full', 'waitlist']
+const WINDOWS = ['14', '30', '60', '90']
+const PLAN_WEEKS = 8
+const STATE_CLASS: Record<EnrollmentState, string> = { below_minimum: 'pending', minimum_reached: 'active', full: 'open', waitlist: 'waitlisted' }
+const TITLES: Record<MarketingTab, [string, string]> = {
+  overview: ['Marketing overview', 'What needs Marketing now, from the training calendar and the request queue.'],
+  queue: ['Action queue', 'Requests from Sales and Operations, and session changes to copy to the webshop.'],
+  webshop: ['Webshop', 'Every public session against what Marketing recorded for Docebo and PIMCore.'],
+  products: ['Products', 'One PIMCore product per course. All its sessions share the product.'],
+  enrollment: ['Enrollment', 'Confirmed seats of each upcoming public session against its minimum and its capacity.'],
+  plan: ['Plan', 'Public sessions and requests due, week by week.'],
+}
+
+type Query = Partial<Record<'tab' | 'q' | 'gap' | 'month' | 'state' | 'view' | 'kind' | 'source' | 'cls' | 'within' | 'from' | 'sort' | 'dir' | 'page' | 'edit' | 'act' | 'new' | 'message' | 'error', string>>
+
+const day = (key: string, year = true) => formatCalendarDay(key, year ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' })
+const inDays = (days: number) => days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+
+export default async function MarketingPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
-  const [delivery, marketing, notice] = await Promise.all([getDeliveryWorkspace(), getMarketingWorkspace(), searchParams])
+  const [delivery, marketing, query] = await Promise.all([getDeliveryWorkspace(), getMarketingWorkspace(), searchParams])
   const mayManage = canManageMarketing(profile.role)
   const mayRequest = canRequestMarketing(profile.role)
   const today = currentManilaDate()
-  const rows = webshopRows(delivery.sessions, marketing, new Date())
-  // A full year is hundreds of rows, so the table shows one month at a time.
-  const months = Map.groupBy(rows, (row) => sessionDateKey(row.session).slice(0, 7))
-  const month = notice.month && months.has(notice.month) ? notice.month : months.keys().next().value ?? ''
-  const courseName = new Map(delivery.courses.map((item) => [item.id, `${item.code} · ${item.title}`]))
+  const tab = marketingTab(query.tab)
+  const rows = marketingRows(delivery, marketing, new Date(), today)
+  const selling = rows.filter((row) => row.sellable)
   const names = new Map(delivery.profiles.map((item) => [item.id, item.full_name]))
-  const products = new Map(marketing.courses.map((item) => [item.course_id, item]))
-  const coursesOnSale = delivery.courses.filter((course) => rows.some((row) => row.sellable && row.session.course_id === course.id))
+  const sessionNumber = new Map(delivery.sessions.map((item) => [item.id, item.session_number]))
   const open = marketing.requests.filter(isOpenRequest)
-  const closed = marketing.requests.filter((item) => !isOpenRequest(item)).reverse()
+  const search = query.q?.trim() ?? ''
 
-  const step = (request: MarketingRequest, status: string, label: string, note?: 'required' | 'optional') => <ActionForm name="marketing-1" action={transitionRequestAction} className="action-form">
-    <input type="hidden" name="request_id" value={request.id} /><input type="hidden" name="version" value={request.version} /><input type="hidden" name="status" value={status} />
-    {note ? <label className="field"><span>Note {note === 'optional' ? <small>optional</small> : null}</span><input name="note" maxLength={1000} required={note === 'required'} /></label> : null}
-    <SubmitButton className="button-secondary button-small">{label}</SubmitButton>
-  </ActionForm>
+  // The address of this view with its filters. Saves return here.
+  const place: Query = { tab: tab === 'overview' ? undefined : tab, q: query.q, gap: query.gap, month: query.month, state: query.state, view: query.view, kind: query.kind, source: query.source, cls: query.cls, within: query.within, from: query.from, sort: query.sort, dir: query.dir, page: query.page }
+  const here = listHref(PATH, place)
+  const to = (key: MarketingTab, changes: Query = {}) => listHref(PATH, { tab: key === 'overview' ? undefined : key, ...changes })
+  const hidden = (extra: Query = {}) => <input type="hidden" name="return_to" value={listHref(PATH, { ...place, ...extra })} />
+  const formShell = (title: string, form: ReactNode) => <div className="setup-form"><div className="section-heading"><h3>{title}</h3><Link className="button button-quiet button-small" href={here}>Cancel</Link></div>{form}</div>
 
-  const requestTable = (items: MarketingRequest[]) => <div className="table-wrap"><table><thead><tr><th>Request</th><th>What</th><th>From</th><th>Needed by</th><th>Status</th></tr></thead><tbody>{items.map((request) => <tr key={request.id}>
-    <td className="code">{displayRequestNumber(request.request_number)}</td>
-    <td><span className="cell-title">{request.title}</span><span className="cell-subtitle">{MARKETING_KINDS[request.kind]}{request.details ? ` · ${request.details}` : ''}</span>{request.session_id ? <span className="cell-subtitle"><Link className="table-link" href={`/training/sessions/${request.session_id}`}>Open the session</Link></span> : null}{request.response_note ? <span className="cell-subtitle"><strong>Marketing:</strong> {request.response_note}</span> : null}</td>
-    <td>{names.get(request.requested_by) ?? '—'}</td>
-    <td>{request.needed_by}{isOpenRequest(request) && request.needed_by < today ? <span className="cell-subtitle"><strong>Overdue</strong></span> : null}</td>
-    <td><span className={`workflow-status status-${request.status}`}>{MARKETING_STATUS_LABELS[request.status]}</span>
-      {mayManage && request.status === 'new' ? step(request, 'in_progress', 'Start') : null}
-      {mayManage && isOpenRequest(request) ? <details><summary>Finish or decline</summary>{step(request, 'done', 'Mark as done', 'optional')}{step(request, 'declined', 'Decline', 'required')}</details> : null}
-      {request.status === 'new' && request.requested_by === profile.id && !request.session_id ? step(request, 'cancelled', 'Cancel request') : null}
-    </td>
-  </tr>)}</tbody></table></div>
+  const gapCount = (gap: WebshopGap) => rows.filter((row) => row.gaps.includes(gap)).length
+  const coursesMissing = (fact: MissingFact) => new Set(selling.filter((row) => row.missing.includes(fact)).map((row) => fact === 'price' ? `${row.session.course_id}|${row.session.learning_type}` : row.session.course_id)).size
+  const needsWork = rows.filter((row) => row.gaps.length).length
+  const productsNotLive = new Set(selling.filter((row) => !row.productLive).map((row) => row.session.course_id)).size
+  const belowMinimum = selling.filter((row) => row.enrollment.state === 'below_minimum').length
+  const counts: Record<MarketingTab, number | null> = { overview: null, queue: open.length, webshop: needsWork, products: productsNotLive, enrollment: belowMinimum, plan: null }
+
+  const stateBadge = (row: MarketingRow) => <span className={`workflow-status status-${STATE_CLASS[row.enrollment.state]}`}>{ENROLLMENT_LABELS[row.enrollment.state]}</span>
+  const sessionLink = (row: MarketingRow) => <Link className="code table-link" href={`/training/sessions/${row.session.id}`}>{displaySessionNumber(row.session.session_number)}</Link>
+  const webshopState = (row: MarketingRow) => row.gaps.length
+    ? <><span className="workflow-status status-pending">Needs work</span>{row.gaps.map((gap) => <span className="cell-subtitle" key={gap}>{WEBSHOP_GAP_LABELS[gap]}</span>)}</>
+    : <span className="workflow-status status-active">Recorded live</span>
+  const requestOrigin = (request: MarketingRequest) => request.session_id ? `Session change${sessionNumber.has(request.session_id) ? ` · ${displaySessionNumber(sessionNumber.get(request.session_id) as number)}` : ''}` : names.get(request.requested_by) ?? 'A colleague'
+
+  let content: ReactNode = null
+
+  if (tab === 'overview') {
+    const within = WINDOWS.includes(query.within ?? '') ? Number(query.within) : 30
+    const soon = selling.filter((row) => row.days <= within)
+    const item = (label: string, value: number, href: string, urgent = false) => <Link key={label} href={href} className={`summary-item${value === 0 ? ' summary-item-empty' : urgent ? ' summary-item-urgent' : ''}`}><strong>{value}</strong> {label}</Link>
+    const changes = open.filter((request) => request.session_id).length
+    const overdue = open.filter((request) => request.needed_by < today).length
+    content = <>
+      <section className="workspace-section" aria-labelledby="webshop-needs">
+        <div className="section-heading"><div><h2 id="webshop-needs">Webshop</h2><p>The calendar holds {plural(selling.length, 'public session', 'public sessions')} on sale. Status is what Marketing recorded here. The portal does not read Docebo or PIMCore.</p></div></div>
+        <nav className="summary-line" aria-label="Webshop work">
+          {item('sessions to list on Docebo', gapCount('listing'), to('webshop', { gap: 'listing' }))}
+          {item('courses without a live PIMCore product', productsNotLive, to('products', { state: 'notlive' }))}
+          {item('date changes to copy', gapCount('dates'), to('webshop', { gap: 'dates' }), true)}
+          {item('sessions to take off', gapCount('remove'), to('webshop', { gap: 'remove' }), true)}
+        </nav>
+        <nav className="summary-line" aria-label="Missing information">
+          {item('courses without a webshop page', coursesMissing('url'), to('webshop', { gap: 'url' }))}
+          {item('courses without a final seminar number', coursesMissing('seminar'), to('webshop', { gap: 'seminar' }))}
+          {item('course types without a standard price', coursesMissing('price'), to('webshop', { gap: 'price' }))}
+        </nav>
+      </section>
+
+      <section className="workspace-section" aria-labelledby="queue-needs">
+        <div className="section-heading"><div><h2 id="queue-needs">Requests</h2><p>{mayManage || !mayRequest ? 'Open work in the action queue.' : 'Requests you sent to Marketing.'}</p></div><Link className="table-link" href={to('queue')}>Open the queue</Link></div>
+        <nav className="summary-line" aria-label="Open requests">
+          {item('overdue', overdue, to('queue', { view: 'overdue' }), true)}
+          {item('new', open.filter((request) => request.status === 'new').length, to('queue', { view: 'new' }))}
+          {item('in progress', open.filter((request) => request.status === 'in_progress').length, to('queue', { view: 'in_progress' }))}
+          {item('session changes to copy', changes, to('queue', { source: 'session' }), true)}
+        </nav>
+        {open.length ? <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr><th scope="col">Request</th><th scope="col">What</th><th scope="col">From</th><th scope="col">Due</th></tr></thead><tbody>{open.slice(0, 5).map((request) => { const due = dueText(request, today); return <tr key={request.id}>
+          <td data-label="Request"><Link className="code table-link" href={to('queue', { q: displayRequestNumber(request.request_number) })}>{displayRequestNumber(request.request_number)}</Link></td>
+          <td data-label="What"><span className="cell-title">{request.title}</span><span className="cell-subtitle">{MARKETING_KINDS[request.kind]} · {MARKETING_STATUS_LABELS[request.status]}</span></td>
+          <td data-label="From">{requestOrigin(request)}</td>
+          <td data-label="Due">{due.urgent ? <strong>{due.text}</strong> : due.text}<span className="cell-subtitle">{day(request.needed_by)}</span></td>
+        </tr> })}</tbody></table></div> : <EmptyState>No open requests.</EmptyState>}
+      </section>
+
+      <section className="workspace-section" aria-labelledby="soon-title">
+        <div className="section-heading"><div><h2 id="soon-title">Public sessions in the next {within} days</h2><p>Soonest first. A session below its minimum needs seats before its go or no-go decision.</p></div>
+          <nav className="month-tabs" aria-label="Period">{WINDOWS.map((value) => <Link key={value} className={Number(value) === within ? 'active' : ''} aria-current={Number(value) === within ? 'true' : undefined} href={to('overview', { within: value === '30' ? undefined : value })} scroll={false}>{value} days</Link>)}</nav>
+        </div>
+        <nav className="summary-line" aria-label="Enrollment in this period">
+          {item(soon.length === 1 ? 'session' : 'sessions', soon.length, to('enrollment', { within: String(within) }))}
+          {item('below minimum', soon.filter((row) => row.enrollment.state === 'below_minimum').length, to('enrollment', { within: String(within), cls: 'below_minimum' }), true)}
+          {item('fully booked or with a waitlist', soon.filter((row) => row.enrollment.state === 'full' || row.enrollment.state === 'waitlist').length, to('enrollment', { within: String(within), cls: 'full' }))}
+          {item('not listed on Docebo', soon.filter((row) => row.gaps.includes('listing')).length, to('webshop', { gap: 'listing' }), true)}
+        </nav>
+        {soon.length ? <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr><th scope="col">Session</th><th scope="col">Course</th><th scope="col">Starts</th><th scope="col">Seats</th><th scope="col">Enrollment</th><th scope="col">Webshop</th></tr></thead><tbody>{soon.slice(0, 8).map((row) => <tr key={row.session.id}>
+          <td data-label="Session">{sessionLink(row)}</td>
+          <td data-label="Course"><span className="cell-title">{row.title}</span><span className="cell-subtitle">{row.code} · {modeLabel(row.session.learning_type)}</span></td>
+          <td data-label="Starts">{day(row.dateKey)}<span className="cell-subtitle">{inDays(row.days)}</span></td>
+          <td data-label="Seats">{row.enrollment.confirmed} of {row.enrollment.capacity}<span className="cell-subtitle">Minimum {row.enrollment.minimum}</span></td>
+          <td data-label="Enrollment">{stateBadge(row)}{row.enrollment.needed ? <span className="cell-subtitle">{row.enrollment.needed} more to reach the minimum</span> : null}</td>
+          <td data-label="Webshop">{webshopState(row)}</td>
+        </tr>)}</tbody></table></div> : <EmptyState>No public session starts in this period.</EmptyState>}
+        {soon.length > 8 ? <p className="muted"><Link className="table-link" href={to('enrollment', { within: String(within) })}>All {soon.length} sessions in this period</Link></p> : null}
+      </section>
+    </>
+  }
+
+  if (tab === 'queue') {
+    const view: RequestView = REQUEST_VIEWS.includes(query.view as RequestView) ? query.view as RequestView : 'open'
+    const kind = query.kind && query.kind in MARKETING_KINDS ? query.kind as MarketingKind : ''
+    const source = query.source === 'session' || query.source === 'person' ? query.source : ''
+    const columns = ['needed', 'request', 'status', 'updated'] as const
+    const state = readListState(query, columns, { sort: 'needed', dir: 'asc' })
+    const needle = search.toLowerCase()
+    const matching = marketing.requests.filter((request) => matchesRequestView(request, view, today) && (!kind || request.kind === kind)
+      && (!source || (source === 'session') === Boolean(request.session_id))
+      && (!needle || [displayRequestNumber(request.request_number), request.title, request.details, request.response_note, names.get(request.requested_by)].some((value) => value?.toLowerCase().includes(needle))))
+    const page = pageRows(sortRows(matching, (request) => state.sort === 'request' ? request.request_number : state.sort === 'status' ? MARKETING_STATUS_LABELS[request.status] : state.sort === 'updated' ? request.updated_at : request.needed_by, state.dir), state.page)
+    const acting = mayManage ? marketing.requests.find((request) => request.id === query.act && isOpenRequest(request)) : undefined
+    const creating = mayRequest && query.new === '1'
+    const filtered = Boolean(search || query.view || kind || source)
+    const sortProps = { path: PATH, query: place, state }
+    content = <section className="workspace-section" aria-labelledby="queue-title">
+      <div className="section-heading"><div><h2 id="queue-title">{mayManage || !mayRequest ? 'Requests' : 'Requests you sent'}</h2><p>Each line says what is asked, who asked, and when it is due.</p></div></div>
+      {creating ? formShell('Ask Marketing for support', <ActionForm name="marketing-new" action={createRequestAction} className="workflow-form" aria-label="New request">{hidden({ new: '1' })}<div className="field-grid field-grid-three">
+        <label className="field"><span>What do you need?</span><input name="title" minLength={5} maxLength={160} required /></label>
+        <label className="field"><span>Type</span><select name="kind" required defaultValue=""><option value="" disabled>Choose type</option>{Object.entries(MARKETING_KINDS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+        <label className="field"><span>Needed by</span><input name="needed_by" type="date" min={today} required /></label>
+        <label className="field field-wide"><span>Details <small>optional</small></span><textarea name="details" rows={3} maxLength={2000} /></label>
+      </div><SubmitButton>Send request</SubmitButton></ActionForm>) : null}
+      {acting ? formShell(`Close ${displayRequestNumber(acting.request_number)}: ${acting.title}`, <ActionForm name="marketing-close" action={transitionRequestAction} className="workflow-form" aria-label="Finish or decline request">{hidden({ act: acting.id })}
+        <input type="hidden" name="request_id" value={acting.id} /><input type="hidden" name="version" value={acting.version} />
+        {acting.details ? <p className="muted">{acting.details}</p> : null}
+        <label className="field field-wide"><span>Note <small>what was done, or why not. Needed to decline.</small></span><textarea name="note" rows={2} maxLength={1000} /></label>
+        <div className="row-actions"><SubmitButton name="status" value="done">Mark as done</SubmitButton><SubmitButton className="button-secondary" name="status" value="declined">Decline</SubmitButton></div>
+      </ActionForm>) : null}
+      <AutoFilters path={PATH} keep={{ tab: 'queue', sort: query.sort, dir: query.dir }} label="Find requests">
+        <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Number, title, details, person" /></label>
+        <label className="field"><span>Status</span><select name="view" defaultValue={query.view ?? ''}><option value="">Open</option><option value="overdue">Overdue</option><option value="new">New</option><option value="in_progress">In progress</option><option value="done">Done</option><option value="declined">Declined</option><option value="cancelled">Cancelled</option><option value="all">All</option></select></label>
+        <label className="field"><span>Type</span><select name="kind" defaultValue={kind}><option value="">All types</option>{Object.entries(MARKETING_KINDS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+        <label className="field"><span>From</span><select name="source" defaultValue={source}><option value="">Anyone</option><option value="session">Session changes</option><option value="person">Colleagues</option></select></label>
+        {filtered ? <Link className="button button-secondary" href={to('queue')}>Reset</Link> : null}
+      </AutoFilters>
+      {page.total === 0 ? <EmptyState>{marketing.requests.length === 0 ? 'No requests yet.' : 'No request matches this view.'}</EmptyState> : (
+        <ActionForm name="marketing-queue" action={requestRowAction} aria-label="Request steps">{hidden()}
+          <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
+            <SortHeader {...sortProps} column="request">Request</SortHeader><th scope="col">What</th><th scope="col">From</th>
+            <SortHeader {...sortProps} column="needed">Due</SortHeader><SortHeader {...sortProps} column="updated">Updated</SortHeader><SortHeader {...sortProps} column="status">Status</SortHeader><th scope="col">Next step</th>
+          </tr></thead><tbody>{page.rows.map((request) => { const due = dueText(request, today); const number = displayRequestNumber(request.request_number); return <tr key={request.id}>
+            <td data-label="Request"><span className="code">{number}</span></td>
+            <td data-label="What"><span className="cell-title">{request.title}</span><span className="cell-subtitle">{MARKETING_KINDS[request.kind]}{request.details ? ` · ${request.details}` : ''}</span>{request.session_id ? <span className="cell-subtitle"><Link className="table-link" href={`/training/sessions/${request.session_id}`}>Open the session</Link> · <Link className="table-link" href={to('webshop', { edit: request.session_id })}>Record the webshop change</Link></span> : null}{request.response_note ? <span className="cell-subtitle"><strong>Marketing:</strong> {request.response_note}</span> : null}</td>
+            <td data-label="From">{requestOrigin(request)}</td>
+            <td data-label="Due">{due.urgent ? <strong>{due.text}</strong> : due.text}{isOpenRequest(request) ? <span className="cell-subtitle">{day(request.needed_by)}</span> : null}</td>
+            <td data-label="Updated">{day(request.updated_at.slice(0, 10), false)}</td>
+            <td data-label="Status"><span className={`workflow-status status-${request.status === 'done' ? 'completed' : request.status === 'declined' ? 'rejected' : request.status === 'new' ? 'pending' : request.status}`}>{MARKETING_STATUS_LABELS[request.status]}</span></td>
+            <td data-label="Next step"><span className="row-actions">
+              {mayManage && request.status === 'new' ? <SubmitButton className="button-secondary button-small" name="step" value={`in_progress|${request.id}|${request.version}`} aria-label={`Start ${number}`}>Start</SubmitButton> : null}
+              {mayManage && isOpenRequest(request) ? <Link className="table-link" href={listHref(PATH, place, { act: request.id })} aria-label={`Finish or decline ${number}`}>Finish or decline</Link> : null}
+              {request.status === 'new' && request.requested_by === profile.id && !request.session_id ? <SubmitButton className="button-quiet button-small" name="step" value={`cancelled|${request.id}|${request.version}`} aria-label={`Cancel ${number}`}>Cancel</SubmitButton> : null}
+              {!isOpenRequest(request) || (!mayManage && request.requested_by !== profile.id) ? <span className="muted">—</span> : null}
+            </span></td>
+          </tr> })}</tbody></table></div>
+        </ActionForm>
+      )}
+      <Pager path={PATH} query={place} page={page} noun="requests" />
+    </section>
+  }
+
+  if (tab === 'webshop') {
+    const gap = query.gap ?? ''
+    const months = [...new Set(rows.map((row) => row.dateKey.slice(0, 7)))]
+    const month = months.includes(query.month ?? '') ? query.month as string : ''
+    const columns = ['starts', 'session', 'course', 'needs'] as const
+    const state = readListState(query, columns, { sort: 'starts', dir: 'asc' })
+    const matching = rows.filter((row) => matchesRow(row, search) && (!month || row.dateKey.startsWith(month))
+      && (!gap || (gap === 'any' ? row.gaps.length > 0 : gap === 'ready' ? row.sellable && !row.gaps.length : GAPS.includes(gap as WebshopGap) ? row.gaps.includes(gap as WebshopGap) : FACTS.includes(gap as MissingFact) ? row.missing.includes(gap as MissingFact) : true)))
+    const page = pageRows(sortRows(matching, (row) => state.sort === 'session' ? row.session.session_number : state.sort === 'course' ? row.title : state.sort === 'needs' ? row.gaps.length + row.missing.length : row.session.starts_at, state.dir), state.page)
+    const editing = mayManage ? rows.find((row) => row.session.id === query.edit) : undefined
+    const sortProps = { path: PATH, query: place, state }
+    const summary = [
+      { label: 'on sale', value: selling.length, gap: undefined as string | undefined },
+      { label: 'recorded live', value: selling.filter((row) => !row.gaps.length).length, gap: 'ready' },
+      { label: 'need work', value: needsWork, gap: 'any' },
+      ...GAPS.map((key) => ({ label: WEBSHOP_GAP_LABELS[key].charAt(0).toLowerCase() + WEBSHOP_GAP_LABELS[key].slice(1), value: gapCount(key), gap: key as string })),
+    ]
+    content = <section className="workspace-section" aria-labelledby="webshop-title">
+      <div className="section-heading"><div><h2 id="webshop-title">Public sessions</h2><p>Marketing records each listing by hand after the change is made in Docebo. The portal does not check the webshop.</p></div></div>
+      {editing ? formShell(`Docebo listing for ${displaySessionNumber(editing.session.session_number)}`, <ActionForm name="marketing-listing" action={saveListingAction} className="workflow-form" aria-label="Record Docebo listing">{hidden({ edit: editing.session.id })}
+        <input type="hidden" name="session_id" value={editing.session.id} />
+        <p className="muted">{editing.title} · {day(editing.dateKey)} · {modeLabel(editing.session.learning_type)} · {editing.venue}{editing.webshopUrl ? <> · <a className="table-link" href={editing.webshopUrl} target="_blank" rel="noreferrer">Webshop page</a></> : null}</p>
+        {editing.changeRequest ? <p className="muted"><strong>Changed on the calendar:</strong> {editing.changeRequest.details}</p> : null}
+        <div className="field-grid field-grid-three"><label className="field"><span>Docebo session ID</span><input name="docebo_id" maxLength={80} defaultValue={editing.doceboId ?? ''} /></label></div>
+        <div className="row-actions">
+          {editing.gaps.includes('remove') ? <SubmitButton name="is_live" value="false">Mark removed</SubmitButton>
+            : <SubmitButton name="is_live" value="true">{editing.gaps.includes('dates') ? 'Dates updated' : editing.listingLive ? 'Save ID' : 'Mark live'}</SubmitButton>}
+          {editing.listingLive && !editing.gaps.includes('remove') ? <SubmitButton className="button-secondary" name="is_live" value="false">Mark not live</SubmitButton> : null}
+        </div>
+      </ActionForm>) : null}
+      <nav className="summary-line" aria-label="Webshop counts">{summary.map((item) => { const active = gap === (item.gap ?? ''); return <Link key={item.label} href={listHref(PATH, { tab: 'webshop', q: query.q, month: query.month, gap: item.gap })} className={`summary-item${active ? ' summary-item-active' : ''}${item.value === 0 ? ' summary-item-empty' : ''}`} aria-current={active ? 'true' : undefined} scroll={false}><strong>{item.value}</strong> {item.label}</Link> })}</nav>
+      <AutoFilters path={PATH} keep={{ tab: 'webshop', sort: query.sort, dir: query.dir }} label="Find public sessions">
+        <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Session, course, seminar number, Docebo ID" /></label>
+        <label className="field"><span>Needs</span><select name="gap" defaultValue={gap}><option value="">Everything</option><option value="any">Any webshop work</option>{GAPS.map((key) => <option key={key} value={key}>{WEBSHOP_GAP_LABELS[key]}</option>)}<option value="ready">Nothing, recorded live</option>{FACTS.map((key) => <option key={key} value={key}>{MISSING_FACT_LABELS[key]}</option>)}</select></label>
+        <label className="field"><span>Month</span><select name="month" defaultValue={month}><option value="">All months</option>{months.map((key) => <option key={key} value={key}>{formatCalendarDay(`${key}-01`, { month: 'long', year: 'numeric' })}</option>)}</select></label>
+        {search || gap || month ? <Link className="button button-secondary" href={to('webshop')}>Reset</Link> : null}
+      </AutoFilters>
+      {page.total === 0 ? <EmptyState>{rows.length === 0 ? 'No upcoming public session is published.' : 'No session matches this view.'}</EmptyState> : (
+        <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
+          <SortHeader {...sortProps} column="session">Session</SortHeader><SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="starts">Starts</SortHeader>
+          <th scope="col">Type and venue</th><th scope="col">PIMCore product</th><th scope="col">Docebo listing</th><SortHeader {...sortProps} column="needs">Needs</SortHeader>{mayManage ? <th scope="col">Record</th> : null}
+        </tr></thead><tbody>{page.rows.map((row) => <tr key={row.session.id}>
+          <td data-label="Session">{sessionLink(row)}</td>
+          <td data-label="Course"><span className="cell-title">{row.title}</span><span className="cell-subtitle">{row.seminar ? `Seminar ${row.seminar}` : `${row.code} · not final`}{row.webshopUrl ? <> · <a className="table-link" href={row.webshopUrl} target="_blank" rel="noreferrer">Webshop page<span className="sr-only"> for {row.title}, opens in a new tab</span></a></> : null}</span></td>
+          <td data-label="Starts">{day(row.dateKey)}<span className="cell-subtitle">{row.days >= 0 ? inDays(row.days) : 'Started'}</span></td>
+          <td data-label="Type and venue">{modeLabel(row.session.learning_type)}<span className="cell-subtitle">{row.venue}</span></td>
+          <td data-label="PIMCore product">{row.productLive ? <span className="workflow-status status-active">Live</span> : <span className="workflow-status status-pending">Not live</span>}{row.pimcoreId ? <span className="cell-subtitle">{row.pimcoreId}</span> : null}</td>
+          <td data-label="Docebo listing">{row.listingLive ? <span className="workflow-status status-active">Live</span> : <span className="workflow-status status-pending">Not live</span>}{row.doceboId ? <span className="cell-subtitle">{row.doceboId}</span> : null}</td>
+          <td data-label="Needs">{row.gaps.length + row.missing.length === 0 ? <span className="muted">Nothing</span> : <>{row.gaps.map((key) => <span className="cell-subtitle" key={key}><strong>{WEBSHOP_GAP_LABELS[key]}</strong></span>)}{row.missing.map((key) => <span className="cell-subtitle" key={key}>{MISSING_FACT_LABELS[key]}</span>)}</>}</td>
+          {mayManage ? <td data-label="Record"><Link className="table-link" href={listHref(PATH, place, { edit: row.session.id })} aria-label={`Record Docebo listing for ${displaySessionNumber(row.session.session_number)}`} scroll={false}>{row.gaps.includes('remove') ? 'Mark removed' : row.gaps.includes('dates') ? 'Dates updated' : row.listingLive ? 'Change' : 'Mark live'}</Link></td> : null}
+        </tr>)}</tbody></table></div>
+      )}
+      <Pager path={PATH} query={place} page={page} noun="sessions" />
+    </section>
+  }
+
+  if (tab === 'products') {
+    const wanted = query.state === 'live' || query.state === 'notlive' ? query.state : ''
+    const products = new Map(marketing.courses.map((item) => [item.course_id, item]))
+    const perCourse = new Map<string, MarketingRow[]>()
+    for (const row of selling) perCourse.set(row.session.course_id, [...(perCourse.get(row.session.course_id) ?? []), row])
+    const list = [...perCourse.values()].map((items) => ({ id: items[0].session.course_id, code: items[0].code, title: items[0].title, seminar: items[0].seminar, url: items[0].webshopUrl, sessions: items.length, next: items[0].dateKey, product: products.get(items[0].session.course_id) }))
+    const needle = search.toLowerCase()
+    const columns = ['course', 'sessions', 'next', 'status'] as const
+    const state = readListState(query, columns, { sort: 'course', dir: 'asc' })
+    const matching = list.filter((item) => (!wanted || (wanted === 'live') === Boolean(item.product?.is_live)) && (!needle || [item.code, item.title, item.product?.pimcore_id].some((value) => value?.toLowerCase().includes(needle))))
+    const page = pageRows(sortRows(matching, (item) => state.sort === 'sessions' ? item.sessions : state.sort === 'next' ? item.next : state.sort === 'status' ? (item.product?.is_live ? 'Live' : 'Not live') : item.title, state.dir), state.page)
+    const editing = mayManage ? list.find((item) => item.id === query.edit) : undefined
+    const sortProps = { path: PATH, query: place, state }
+    content = <section className="workspace-section" aria-labelledby="products-title">
+      <div className="section-heading"><div><h2 id="products-title">Courses on sale</h2><p>{plural(list.length, 'course has', 'courses have')} a public session on sale. {productsNotLive} without a live product.</p></div></div>
+      {editing ? formShell(`PIMCore product for ${editing.code}`, <ActionForm name="marketing-product" action={saveProductAction} className="workflow-form" aria-label="Record PIMCore product">{hidden({ edit: editing.id })}
+        <input type="hidden" name="course_id" value={editing.id} />
+        <p className="muted">{editing.title} · {plural(editing.sessions, 'session', 'sessions')} on sale</p>
+        <div className="field-grid field-grid-three"><label className="field"><span>PIMCore product ID</span><input name="pimcore_id" maxLength={80} defaultValue={editing.product?.pimcore_id ?? ''} /></label></div>
+        <div className="row-actions"><SubmitButton name="is_live" value="true">{editing.product?.is_live ? 'Save ID' : 'Mark live'}</SubmitButton>{editing.product?.is_live ? <SubmitButton className="button-secondary" name="is_live" value="false">Mark not live</SubmitButton> : null}</div>
+      </ActionForm>) : null}
+      <AutoFilters path={PATH} keep={{ tab: 'products', sort: query.sort, dir: query.dir }} label="Find products">
+        <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Course, seminar number, PIMCore ID" /></label>
+        <label className="field"><span>Status</span><select name="state" defaultValue={wanted}><option value="">All</option><option value="notlive">Not live</option><option value="live">Live</option></select></label>
+        {search || wanted ? <Link className="button button-secondary" href={to('products')}>Reset</Link> : null}
+      </AutoFilters>
+      {page.total === 0 ? <EmptyState>{list.length === 0 ? 'No course has a public session on sale.' : 'No course matches this view.'}</EmptyState> : (
+        <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
+          <SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="sessions">Sessions on sale</SortHeader><SortHeader {...sortProps} column="next">Next start</SortHeader><th scope="col">Webshop page</th><th scope="col">PIMCore ID</th><SortHeader {...sortProps} column="status">Status</SortHeader>{mayManage ? <th scope="col">Record</th> : null}
+        </tr></thead><tbody>{page.rows.map((item) => <tr key={item.id}>
+          <td data-label="Course"><span className="cell-title">{item.title}</span><span className="cell-subtitle">{item.seminar ? `Seminar ${item.seminar}` : `${item.code} · not final`}</span></td>
+          <td data-label="Sessions on sale"><Link className="table-link" href={to('webshop', { q: item.code })}>{item.sessions}</Link></td>
+          <td data-label="Next start">{day(item.next)}</td>
+          <td data-label="Webshop page">{item.url ? <a className="table-link" href={item.url} target="_blank" rel="noreferrer">Open<span className="sr-only"> the webshop page of {item.title} in a new tab</span></a> : <span className="muted">Not on record</span>}</td>
+          <td data-label="PIMCore ID">{item.product?.pimcore_id ? <span className="code">{item.product.pimcore_id}</span> : <span className="muted">Not recorded</span>}</td>
+          <td data-label="Status"><span className={`workflow-status status-${item.product?.is_live ? 'active' : 'pending'}`}>{item.product?.is_live ? 'Live' : 'Not live'}</span></td>
+          {mayManage ? <td data-label="Record"><Link className="table-link" href={listHref(PATH, place, { edit: item.id })} aria-label={`Record PIMCore product for ${item.code}`} scroll={false}>{item.product?.is_live ? 'Change' : 'Mark live'}</Link></td> : null}
+        </tr>)}</tbody></table></div>
+      )}
+      <Pager path={PATH} query={place} page={page} noun="courses" />
+    </section>
+  }
+
+  if (tab === 'enrollment') {
+    const cls = STATES.includes(query.cls as EnrollmentState) ? query.cls as EnrollmentState : ''
+    const within = WINDOWS.includes(query.within ?? '') ? Number(query.within) : 0
+    const columns = ['starts', 'session', 'course', 'minimum', 'confirmed', 'left', 'filled', 'needed'] as const
+    const state = readListState(query, columns, { sort: 'starts', dir: 'asc' })
+    const inWindow = selling.filter((row) => !within || row.days <= within)
+    const matching = inWindow.filter((row) => matchesRow(row, search) && (!cls || row.enrollment.state === cls || (cls === 'full' && row.enrollment.state === 'waitlist')))
+    const page = pageRows(sortRows(matching, (row) => state.sort === 'session' ? row.session.session_number : state.sort === 'course' ? row.title : state.sort === 'minimum' ? row.enrollment.minimum : state.sort === 'confirmed' ? row.enrollment.confirmed
+      : state.sort === 'left' ? row.enrollment.available : state.sort === 'filled' ? row.enrollment.percent : state.sort === 'needed' ? row.enrollment.needed : row.session.starts_at, state.dir), state.page)
+    const sortProps = { path: PATH, query: place, state }
+    content = <section className="workspace-section" aria-labelledby="enrollment-title">
+      <div className="section-heading"><div><h2 id="enrollment-title">Upcoming public sessions</h2><p>Below minimum means fewer confirmed seats than the session’s own minimum. No other threshold is applied.</p></div></div>
+      <nav className="summary-line" aria-label="Enrollment counts">
+        <Link href={listHref(PATH, { tab: 'enrollment', q: query.q, within: query.within })} className={`summary-item${cls ? '' : ' summary-item-active'}`} aria-current={cls ? undefined : 'true'} scroll={false}><strong>{inWindow.length}</strong> sessions</Link>
+        {STATES.map((key) => { const value = inWindow.filter((row) => row.enrollment.state === key).length; return <Link key={key} href={listHref(PATH, { tab: 'enrollment', q: query.q, within: query.within, cls: key })} className={`summary-item${cls === key ? ' summary-item-active' : ''}${value === 0 ? ' summary-item-empty' : ''}`} aria-current={cls === key ? 'true' : undefined} scroll={false}><strong>{value}</strong> {ENROLLMENT_LABELS[key].toLowerCase()}</Link> })}
+      </nav>
+      <AutoFilters path={PATH} keep={{ tab: 'enrollment', sort: query.sort, dir: query.dir }} label="Find sessions by enrollment">
+        <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Session, course, venue" /></label>
+        <label className="field"><span>Enrollment</span><select name="cls" defaultValue={cls}><option value="">All</option>{STATES.map((key) => <option key={key} value={key}>{ENROLLMENT_LABELS[key]}</option>)}</select></label>
+        <label className="field"><span>Starts within</span><select name="within" defaultValue={within ? String(within) : ''}><option value="">Any time</option>{WINDOWS.map((value) => <option key={value} value={value}>{value} days</option>)}</select></label>
+        {search || cls || within ? <Link className="button button-secondary" href={to('enrollment')}>Reset</Link> : null}
+      </AutoFilters>
+      {page.total === 0 ? <EmptyState>{selling.length === 0 ? 'No upcoming public session is published.' : 'No session matches this view.'}</EmptyState> : (
+        <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
+          <SortHeader {...sortProps} column="session">Session</SortHeader><SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="starts">Starts</SortHeader>
+          <SortHeader {...sortProps} column="minimum">Minimum</SortHeader><SortHeader {...sortProps} column="confirmed">Confirmed</SortHeader><SortHeader {...sortProps} column="left">Seats left</SortHeader><SortHeader {...sortProps} column="filled">Filled</SortHeader><SortHeader {...sortProps} column="needed">Still needed</SortHeader>
+          <th scope="col">Go decision</th><th scope="col">Enrollment</th>
+        </tr></thead><tbody>{page.rows.map((row) => <tr key={row.session.id}>
+          <td data-label="Session">{sessionLink(row)}</td>
+          <td data-label="Course"><span className="cell-title">{row.title}</span><span className="cell-subtitle">{row.code} · {modeLabel(row.session.learning_type)}</span></td>
+          <td data-label="Starts">{day(row.dateKey)}<span className="cell-subtitle">{inDays(row.days)}</span></td>
+          <td data-label="Minimum">{row.enrollment.minimum}</td>
+          <td data-label="Confirmed">{row.enrollment.confirmed}{row.enrollment.waitlisted ? <span className="cell-subtitle">{row.enrollment.waitlisted} waiting</span> : null}</td>
+          <td data-label="Seats left">{row.enrollment.available} of {row.enrollment.capacity}</td>
+          <td data-label="Filled">{row.enrollment.percent}%</td>
+          <td data-label="Still needed">{row.enrollment.needed || <span className="muted">—</span>}</td>
+          <td data-label="Go decision"><span className={`workflow-status status-${row.session.go_status}`}>{row.session.go_status === 'go' ? 'Go' : row.session.go_status === 'no_go' ? 'No-go' : 'Pending'}</span></td>
+          <td data-label="Enrollment">{stateBadge(row)}</td>
+        </tr>)}</tbody></table></div>
+      )}
+      <Pager path={PATH} query={place} page={page} noun="sessions" />
+    </section>
+  }
+
+  if (tab === 'plan') {
+    const from = isDateKey(query.from) ? query.from : today
+    const weeks = planWeeks(rows, marketing.requests, from, PLAN_WEEKS)
+    const earlier = addCalendarDays(weeks[0].start, -7 * PLAN_WEEKS)
+    const later = addCalendarDays(weeks[0].start, 7 * PLAN_WEEKS)
+    content = <section className="workspace-section" aria-labelledby="plan-title">
+      <div className="section-heading"><div><h2 id="plan-title">{day(weeks[0].start)} to {day(weeks[weeks.length - 1].end)}</h2><p>Training dates come from the training calendar. Due dates come from the action queue. The portal holds no campaign dates.</p></div>
+        <div className="heading-actions"><Link className="button button-secondary button-small" href={to('plan', { from: earlier })} scroll={false}>Earlier</Link>{from !== today ? <Link className="button button-secondary button-small" href={to('plan')} scroll={false}>This week</Link> : null}<Link className="button button-secondary button-small" href={to('plan', { from: later })} scroll={false}>Later</Link></div>
+      </div>
+      {weeks.map((week) => <div className="plan-week" key={week.start}>
+        <h3><span>{day(week.start, false)} to {day(week.end, false)}</span> <small>{plural(week.rows.length, 'session', 'sessions')}{week.requests.length ? ` · ${plural(week.requests.length, 'request due', 'requests due')}` : ''}{week.rows.length ? <> · <Link className="table-link" href={`/training?view=week&date=${week.start}&offering=public`}>Open in the training calendar</Link></> : null}</small></h3>
+        {week.requests.length ? <ul className="plan-due">{week.requests.map((request) => <li key={request.id}><strong>Due {day(request.needed_by, false)}:</strong> <Link className="table-link" href={to('queue', { q: displayRequestNumber(request.request_number) })}>{displayRequestNumber(request.request_number)}</Link> {request.title}</li>)}</ul> : null}
+        {week.rows.length ? <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr><th scope="col">Day</th><th scope="col">Session</th><th scope="col">Course</th><th scope="col">Seats</th><th scope="col">Enrollment</th><th scope="col">Go decision</th><th scope="col">Webshop</th></tr></thead><tbody>{week.rows.map((row) => <tr key={row.session.id}>
+          <td data-label="Day">{formatCalendarDay(row.dateKey, { weekday: 'short', day: 'numeric', month: 'short' })}</td>
+          <td data-label="Session">{sessionLink(row)}</td>
+          <td data-label="Course"><span className="cell-title">{row.title}</span><span className="cell-subtitle">{modeLabel(row.session.learning_type)} · {row.venue}</span></td>
+          <td data-label="Seats">{row.enrollment.confirmed} of {row.enrollment.capacity}<span className="cell-subtitle">Minimum {row.enrollment.minimum}</span></td>
+          <td data-label="Enrollment">{stateBadge(row)}</td>
+          <td data-label="Go decision">{row.session.go_status === 'go' ? 'Go' : row.session.go_status === 'no_go' ? 'No-go' : 'Pending'}</td>
+          <td data-label="Webshop">{row.gaps.length ? <Link className="table-link" href={to('webshop', { q: displaySessionNumber(row.session.session_number) })}>{row.gaps.map((key) => WEBSHOP_GAP_LABELS[key]).join('. ')}</Link> : 'Recorded live'}</td>
+        </tr>)}</tbody></table></div> : <p className="muted">No public session this week.</p>}
+      </div>)}
+    </section>
+  }
 
   return (
     <AppShell profile={profile} active="marketing">
-      <div className="page-heading"><div><p className="eyebrow">Marketing</p><h1>Webshop readiness and requests</h1><p>See which public sessions sell online, and ask Marketing for support.</p></div><div className="summary-chip">{open.length} open {open.length === 1 ? 'request' : 'requests'}</div></div>
-      <Notice message={notice.message} error={notice.error} />
-      <section className="metric-grid" aria-label="Marketing summary">
-        <MetricCard label="On the webshop" value={rows.filter((row) => row.sellable && !row.gaps.length).length} detail="Public sessions ready to sell" />
-        <MetricCard label="Needs work" value={rows.filter((row) => row.gaps.length).length} detail="Webshop differs from the calendar" />
-        <MetricCard label="New requests" value={open.filter((item) => item.status === 'new').length} detail="Not started" />
-        <MetricCard label="Overdue requests" value={open.filter((item) => item.needed_by < today).length} detail="Past the needed date" />
-      </section>
-
-      <section className="workspace-section" aria-labelledby="webshop-title"><div className="section-heading"><div><h2 id="webshop-title">Public sessions on the webshop</h2><p>Marketing records these by hand. The portal does not read Docebo or PIMCore.</p></div></div>
-        {months.size > 1 ? <nav className="month-tabs" aria-label="Month">{[...months].map(([key, items]) => <Link className={key === month ? 'active' : ''} aria-current={key === month ? 'page' : undefined} href={`/marketing?month=${key}`} prefetch={false} key={key}>{formatCalendarDay(`${key}-01`, { month: 'short', year: 'numeric' })} ({items.length})</Link>)}</nav> : null}
-        {rows.length ? <div className="table-wrap"><table><thead><tr><th>Session</th><th>Course</th><th>Date</th><th>Seats filled</th><th>Webshop</th>{mayManage ? <th>Docebo session</th> : null}</tr></thead><tbody>{(months.get(month) ?? []).map(({ session, listing, gaps }) => <tr key={session.id}>
-          <td className="code">{displaySessionNumber(session.session_number)}</td>
-          <td>{courseName.get(session.course_id)}</td>
-          <td>{formatSessionDate(session.starts_at)}</td>
-          <td>{sessionSeatSummary(session, delivery.participants, delivery.reservations).occupied} of {session.capacity}</td>
-          <td>{gaps.length ? <><span className="workflow-status status-pending">Needs work</span>{gaps.map((gap) => <span className="cell-subtitle" key={gap}>{WEBSHOP_GAP_LABELS[gap]}</span>)}</> : <span className="workflow-status status-active">Live</span>}</td>
-          {mayManage ? <td><ActionForm name="marketing-2" action={saveListingAction} className="row-actions"><input type="hidden" name="session_id" value={session.id} /><input type="hidden" name="month" value={month} /><input name="docebo_id" maxLength={80} placeholder="Docebo ID" aria-label={`Docebo ID for ${displaySessionNumber(session.session_number)}`} defaultValue={listing?.docebo_id ?? ''} /><SubmitButton className="button-small" name="is_live" value={gaps.includes('remove') ? 'false' : 'true'}>{gaps.includes('remove') ? 'Mark removed' : gaps.includes('dates') ? 'Dates updated' : listing?.is_live ? 'Save ID' : 'Mark live'}</SubmitButton>{listing?.is_live && !gaps.includes('remove') ? <SubmitButton className="button-quiet button-small" name="is_live" value="false">Mark not live</SubmitButton> : null}</ActionForm></td> : null}
-        </tr>)}</tbody></table></div> : <EmptyState>No upcoming public session is published.</EmptyState>}
-      </section>
-
-      {mayManage && coursesOnSale.length ? <section className="workspace-section" aria-labelledby="products-title"><div className="section-heading"><div><h2 id="products-title">PIMCore products</h2><p>One product per course. All its sessions share the product.</p></div></div><div className="table-wrap"><table><thead><tr><th>Course</th><th>Status</th><th>PIMCore product</th></tr></thead><tbody>{coursesOnSale.map((course) => { const product = products.get(course.id); return <tr key={course.id}>
-        <td>{course.code} · {course.title}</td>
-        <td><span className={`workflow-status status-${product?.is_live ? 'active' : 'pending'}`}>{product?.is_live ? 'Live' : 'Not live'}</span></td>
-        <td><ActionForm name="marketing-3" action={saveProductAction} className="row-actions"><input type="hidden" name="course_id" value={course.id} /><input name="pimcore_id" maxLength={80} placeholder="PIMCore ID" aria-label={`PIMCore ID for ${course.code}`} defaultValue={product?.pimcore_id ?? ''} /><SubmitButton className="button-small" name="is_live" value="true">{product?.is_live ? 'Save ID' : 'Mark live'}</SubmitButton>{product?.is_live ? <SubmitButton className="button-quiet button-small" name="is_live" value="false">Mark not live</SubmitButton> : null}</ActionForm></td>
-      </tr> })}</tbody></table></div></section> : null}
-
-      <section className="workspace-section" aria-labelledby="requests-title"><div className="section-heading"><div><h2 id="requests-title">Open requests</h2><p>{mayManage || !mayRequest ? 'Requests from Sales and Operations, and session changes to copy to Docebo or PIMCore.' : 'Requests you sent to Marketing.'}</p></div></div>{open.length ? requestTable(open) : <EmptyState>No open requests.</EmptyState>}</section>
-
-      {mayRequest ? <section className="workspace-section" aria-labelledby="new-request"><div className="section-heading"><div><h2 id="new-request">Ask Marketing for support</h2><p>Describe the result you need and the date.</p></div></div>
-        <ActionForm name="marketing-4" action={createRequestAction} className="workflow-form"><div className="field-grid field-grid-three">
-          <label className="field"><span>What do you need?</span><input name="title" minLength={5} maxLength={160} required /></label>
-          <label className="field"><span>Type</span><select name="kind" required defaultValue=""><option value="" disabled>Choose type</option>{Object.entries(MARKETING_KINDS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-          <label className="field"><span>Needed by</span><input name="needed_by" type="date" min={today} required /></label>
-          <label className="field field-wide"><span>Details <small>optional</small></span><textarea name="details" rows={3} maxLength={2000} /></label>
-        </div><SubmitButton>Send request</SubmitButton></ActionForm>
-      </section> : null}
-
-      {closed.length ? <section className="workspace-section" aria-labelledby="closed-requests"><div className="section-heading"><div><h2 id="closed-requests">Closed requests</h2><p>Done, declined, and cancelled.</p></div></div>{requestTable(closed)}</section> : null}
+      <div className="page-heading"><div><p className="eyebrow">Marketing</p><h1>{TITLES[tab][0]}</h1><p>{TITLES[tab][1]}</p></div>
+        {mayRequest && !(tab === 'queue' && query.new === '1') ? <div className="heading-actions"><Link className="button" href={to('queue', { new: '1' })}>{mayManage ? 'New request' : 'Ask Marketing'}</Link></div> : null}
+      </div>
+      <Notice message={query.message} error={query.error} />
+      <nav className="tabs" aria-label="Marketing sections">
+        {MARKETING_TABS.map((item) => <Link key={item.key} href={to(item.key)} className={`tab${item.key === tab ? ' tab-active' : ''}`} aria-current={item.key === tab ? 'page' : undefined}>{item.label}{counts[item.key] !== null ? <> <span className="tab-count">{counts[item.key]}</span></> : null}</Link>)}
+      </nav>
+      {content}
     </AppShell>
   )
 }

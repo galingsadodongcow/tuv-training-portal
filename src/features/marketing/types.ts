@@ -27,10 +27,14 @@ export interface MarketingRequest {
   requested_by: string
   // Set when a change to this session created the request.
   session_id: string | null
+  created_at: string
+  updated_at: string
 }
 
 export interface MarketingWorkspace {
   courses: CourseWebshop[]
   sessions: SessionWebshop[]
   requests: MarketingRequest[]
+  /** Active standard prices, to show a course that has none for a delivery type. */
+  prices: { course_id: string; learning_type: string }[]
 }

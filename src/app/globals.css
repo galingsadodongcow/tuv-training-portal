@@ -688,3 +688,12 @@ th[aria-sort] .sort-mark { color: var(--navy); }
 .setup-form { margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--navy); border-left-width: 4px; border-radius: var(--radius); background: white; }
 .setup-form .section-heading { margin-bottom: 10px; }
 .setup-form h3 { margin: 0; }
+
+/* Marketing plan: one block per week. */
+.plan-week { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.plan-week:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
+.plan-week h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 8px; font-size: var(--text-md, 1rem); }
+.plan-week h3 small { color: var(--muted); font-size: var(--text-sm); font-weight: 400; }
+.plan-due { margin: 0 0 10px; padding: 0; list-style: none; font-size: var(--text-sm); }
+.plan-due li { padding: 4px 0; }
+@media (min-width: 761px) { .marketing-table .table-link { white-space: nowrap; } }
