@@ -93,6 +93,10 @@ export default async function SessionDetailPage({
     && item.certificate_status === 'not_eligible' && (item.assessment_status === 'passed' || item.assessment_status === 'not_required')
   const certificateRows = roster.filter((item) => item.certificate_status !== 'not_eligible' || awaitsDecision(item))
   const assessed = course?.assessment_required ?? false
+  // Once the session runs, seats are no longer the question. Count the people.
+  const onRoster = roster.filter((item) => ['registered', 'confirmed', 'completed', 'no_show'].includes(item.status)).length
+  const recorded = roster.filter((item) => item.attendance_status !== 'pending').length
+  const attended = roster.filter((item) => item.attendance_status === 'present' || item.attendance_status === 'partial').length
   const undecided = roster.filter(awaitsDecision).length
   const signoff = workspace.certificateSignoffs.find((item) => item.session_id === session.id)
   const signed = !workspace.signoffRule || Boolean(signoff?.signed_at)
@@ -114,7 +118,9 @@ export default async function SessionDetailPage({
       <Notice message={notice.message} error={notice.error} />
 
       <dl className="fact-strip" aria-label="Session summary">
-        <div><dt>Seats</dt><dd>{seats.occupied} of {session.capacity} taken, {seats.available} free</dd></div>
+        {['in_progress', 'completed'].includes(session.status)
+          ? <div><dt>Participants</dt><dd>{onRoster} on the roster{recorded ? `, ${attended} attended` : ''}</dd></div>
+          : <div><dt>Seats</dt><dd>{seats.occupied} of {session.capacity} taken, {seats.available} free</dd></div>}
         <div><dt>Minimum</dt><dd>{session.minimum_participants}</dd></div>
         <div><dt>Waitlist</dt><dd>{seats.waitlisted}</dd></div>
         <div><dt>Outcomes</dt><dd>{outcomesComplete} of {activeRoster.length} recorded</dd></div>
