@@ -16,6 +16,8 @@ import {
   navigationForProfile,
   navigationForRole,
   canAssignLeads,
+  canManageLead,
+  canTakeLeads,
   canConfirmCosts,
   canConfirmRevenue,
   canApproveBids,
@@ -45,7 +47,7 @@ describe('permissions', () => {
   })
 
   it('keeps role navigation small and authority-aligned', () => {
-    expect(navigationForRole('sales').map((item) => item.href)).toEqual(['/my-work', '/sales', '/rfq', '/training', '/participants', '/customers', '/marketing'])
+    expect(navigationForRole('sales').map((item) => item.href)).toEqual(['/my-work', '/leads', '/sales', '/rfq', '/training', '/participants', '/customers', '/marketing'])
     expect(canViewMyWork('operations')).toBe(true)
     expect(canViewMyWork('sales')).toBe(true)
     expect(canViewSales('sales')).toBe(true)
@@ -73,6 +75,17 @@ describe('permissions', () => {
     expect(canViewReporting({ ...base, is_sales_supervisor: true })).toBe(true)
     expect(navigationForProfile({ ...base, is_sales_supervisor: true }).find((item) => item.area === 'overview')?.label).toBe('Team reports')
     expect(canViewReporting({ ...base, role: 'operations', is_sales_supervisor: false })).toBe(true)
+  })
+
+  it('lets any sales member take a lead and only its owner or a supervisor work on it', () => {
+    const rep = { id: 'rep', full_name: 'Rep', role: 'sales', is_active: true, is_sales_supervisor: false } as Profile
+    const supervisor = { ...rep, id: 'supervisor', is_sales_supervisor: true }
+    expect(canTakeLeads(rep)).toBe(true)
+    expect(canTakeLeads({ ...rep, role: 'operations' })).toBe(false)
+    expect(canManageLead(rep, 'rep')).toBe(true)
+    expect(canManageLead(rep, 'someone-else')).toBe(false)
+    expect(canManageLead(rep, null)).toBe(false)
+    expect(canManageLead(supervisor, 'rep')).toBe(true)
   })
 
   it('lets only administrators and sales supervisors assign leads', () => {

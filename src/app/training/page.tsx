@@ -51,7 +51,7 @@ export default async function TrainingDeliveryPage({
   const sessionLineIds = new Set(workspace.sessions.map((item) => item.order_line_id))
   const schedulableLines = workspace.orderLines.filter((line) => {
     const order = workspace.orders.find((item) => item.id === line.order_id)
-    return order && ['with_operations', 'fulfillment'].includes(order.status) && !sessionLineIds.has(line.id)
+    return order && ['with_operations', 'fulfillment'].includes(order.status) && !sessionLineIds.has(line.id) && line.learning_type !== 'e_learning'
   })
   const orderById = new Map(workspace.orders.map((item) => [item.id, item]))
   const customerName = new Map(workspace.customers.map((item) => [item.id, item.name]))

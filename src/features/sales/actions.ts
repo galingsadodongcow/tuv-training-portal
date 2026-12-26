@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canApproveDiscount, canAssignLeads, canWriteSales } from '@/lib/permissions'
+import { canApproveDiscount, canAssignLeads, canTakeLeads, canWriteSales } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 import { isLeadChannel, isSapCustomerNumber } from './rules'
 
@@ -135,27 +135,48 @@ export async function createInquiryAction(formData: FormData) {
   finish('/sales', 'message', ownerId ? 'Inquiry recorded in the pipeline.' : 'Lead recorded. Assign a Sales owner next.')
 }
 
+// Leads open from several pages, so the form says where to return.
+function leadReturnPath(formData: FormData): string {
+  const path = value(formData, 'return_to')
+  return path === '/leads' || /^\/leads\/[0-9a-f-]{36}$/.test(path) ? path : '/sales'
+}
+
+export async function claimInquiryAction(formData: FormData) {
+  const returnPath = leadReturnPath(formData)
+  const profile = await requireCommercialWriter(returnPath)
+  if (!canTakeLeads(profile)) finish(returnPath, 'error', 'Only a sales member can take a lead.')
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('claim_inquiry', { p_inquiry_id: value(formData, 'inquiry_id') })
+  if (error) finish(returnPath, 'error', databaseMessage(error.code, error.message))
+  revalidatePath('/leads')
+  revalidatePath('/sales')
+  revalidatePath('/my-work')
+  finish(returnPath, 'message', 'The lead is yours.')
+}
+
 export async function assignInquiryAction(formData: FormData) {
-  const profile = await requireCommercialWriter('/sales')
-  if (!canAssignLeads(profile)) finish('/sales', 'error', 'Sales Supervisor access is required to assign leads.')
+  const returnPath = leadReturnPath(formData)
+  const profile = await requireCommercialWriter(returnPath)
+  if (!canAssignLeads(profile)) finish(returnPath, 'error', 'Sales Supervisor access is required to assign leads.')
   const inquiryId = value(formData, 'inquiry_id')
   const ownerId = value(formData, 'owner_id')
-  if (!inquiryId || !ownerId) finish('/sales', 'error', 'Choose a Sales owner.')
+  if (!inquiryId || !ownerId) finish(returnPath, 'error', 'Choose a Sales owner.')
 
   const supabase = await createClient()
   const { error } = await supabase.rpc('assign_inquiry', { p_inquiry_id: inquiryId, p_owner_id: ownerId })
-  if (error) finish('/sales', 'error', databaseMessage(error.code, error.message))
+  if (error) finish(returnPath, 'error', databaseMessage(error.code, error.message))
+  revalidatePath('/leads')
   revalidatePath('/sales')
   revalidatePath('/my-work')
-  finish('/sales', 'message', 'Lead assigned.')
+  finish(returnPath, 'message', 'Lead assigned.')
 }
 
 export async function qualifyInquiryAction(formData: FormData) {
   await requireCommercialWriter('/sales')
   const inquiryId = value(formData, 'inquiry_id')
   const supabase = await createClient()
-  const { error } = await supabase.from('inquiries').update({ status: 'qualified' }).eq('id', inquiryId).eq('status', 'new')
-  if (error) finish('/sales', 'error', databaseMessage(error.code))
+  const { data, error } = await supabase.from('inquiries').update({ status: 'qualified' }).eq('id', inquiryId).eq('status', 'new').select('id')
+  if (error || !data?.length) finish('/sales', 'error', databaseMessage(error?.code))
   revalidatePath('/sales')
   finish('/sales', 'message', 'Inquiry qualified and ready for quotation.')
 }
@@ -165,9 +186,9 @@ export async function createQuotationAction(formData: FormData) {
   const inquiryId = value(formData, 'inquiry_id')
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('create_quotation_from_inquiry', { p_inquiry_id: inquiryId })
-  if (error || !data) finish('/sales', 'error', databaseMessage(error?.code))
+  if (error || !data) finish('/sales', 'error', databaseMessage(error?.code, error?.message))
   revalidatePath('/sales')
-  finish(`/sales/quotes/${String(data)}`, 'message', 'Quotation created. Add the commercial lines.')
+  finish(`/sales/quotes/${String(data)}`, 'message', 'Quotation created. Check the commercial lines.')
 }
 
 export async function addQuotationLineAction(formData: FormData) {
@@ -176,11 +197,13 @@ export async function addQuotationLineAction(formData: FormData) {
   await requireCommercialWriter(returnPath)
   const participantCount = positiveInteger(value(formData, 'participant_count'))
   const unitPrice = Number(value(formData, 'unit_price'))
-  const deliveryIntent = value(formData, 'delivery_intent')
   const sessionId = optional(formData, 'session_id')
   if (!participantCount || !Number.isFinite(unitPrice) || unitPrice < 0) {
     finish(returnPath, 'error', 'Participants must be positive and unit price cannot be negative.')
   }
+  // E-learning has no session, so Operations only sends the access data.
+  const learningType = value(formData, 'learning_type')
+  const deliveryIntent = learningType === 'e_learning' ? 'operations_to_assign' : value(formData, 'delivery_intent')
   if (!['existing_session', 'private_session', 'operations_to_assign'].includes(deliveryIntent)
     || (deliveryIntent === 'existing_session' && !sessionId)) {
     finish(returnPath, 'error', 'Choose how this line will be delivered and select a public session when required.')
@@ -189,7 +212,7 @@ export async function addQuotationLineAction(formData: FormData) {
   const { error } = await supabase.from('quotation_lines').insert({
     quotation_id: quotationId,
     course_id: value(formData, 'course_id'),
-    learning_type: value(formData, 'learning_type'),
+    learning_type: learningType,
     participant_count: participantCount,
     unit_price: unitPrice,
     currency: value(formData, 'currency').toUpperCase() || 'PHP',

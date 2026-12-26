@@ -1,5 +1,12 @@
-export const LEARNING_TYPES = ['classroom', 'virtual', 'onsite'] as const
+export const LEARNING_TYPES = ['classroom', 'virtual', 'onsite', 'e_learning'] as const
 export type LearningType = (typeof LEARNING_TYPES)[number]
+
+export const LEARNING_TYPE_LABELS: Record<LearningType, string> = {
+  classroom: 'Classroom',
+  virtual: 'Virtual',
+  onsite: 'Onsite',
+  e_learning: 'E-learning',
+}
 
 export interface Category {
   id: string
