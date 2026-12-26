@@ -52,6 +52,11 @@ jobs:
 
       # Port 54322 sits in the range the runner hands out for outgoing connections, so a start can find it taken.
       # One clean second start covers that. This is the service start, not a test retry.
+      # The local Supabase ports sit in the range the runner uses for outgoing connections.
+      # Reserving them keeps the system from handing one out before the stack starts.
+      - name: Reserve the Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - name: Start Supabase
         run: supabase start || { supabase stop --no-backup; sleep 10; supabase start; }
 
