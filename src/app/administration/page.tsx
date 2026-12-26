@@ -1,3 +1,5 @@
+import { ActionForm } from '@/components/ui/ActionForm'
+import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
@@ -28,12 +30,12 @@ const money = (amount: number, currency: string) =>
 
 function ActiveToggle({ entity, id, active }: { entity: string; id: string; active: boolean }) {
   return (
-    <form action={setActiveAction}>
+    <ActionForm name="administration-1" action={setActiveAction}>
       <input type="hidden" name="entity" value={entity} />
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="is_active" value={String(!active)} />
-      <Button className="button-quiet button-small" type="submit">{active ? 'Deactivate' : 'Activate'}</Button>
-    </form>
+      <SubmitButton className="button-quiet button-small">{active ? 'Deactivate' : 'Activate'}</SubmitButton>
+    </ActionForm>
   )
 }
 
@@ -211,14 +213,14 @@ export default async function AdministrationPage({
               </tbody></table>
             )}
           </div>
-          <form action={createTrainerUnavailabilityAction} className="side-form">
+          <ActionForm name="administration-2" action={createTrainerUnavailabilityAction} className="side-form">
             <h3>Block trainer time</h3>
             <label className="field"><span>Trainer</span><select name="trainer_id" required defaultValue=""><option value="" disabled>Choose trainer</option>{activeTrainers.map((trainer) => <option value={trainer.id} key={trainer.id}>{trainer.name}</option>)}</select></label>
             <label className="field"><span>Starts (Manila)</span><input name="starts_at" type="datetime-local" required /></label>
             <label className="field"><span>Ends (Manila)</span><input name="ends_at" type="datetime-local" required /></label>
             <label className="field"><span>Reason</span><input name="reason" minLength={3} maxLength={300} required /></label>
-            <Button type="submit">Record unavailability</Button>
-          </form>
+            <SubmitButton>Record unavailability</SubmitButton>
+          </ActionForm>
         </div>
       </section>
 
@@ -303,14 +305,14 @@ export default async function AdministrationPage({
               </tbody></table>
             )}
           </div>
-          <form action={createRoomAction} className="side-form">
+          <ActionForm name="administration-3" action={createRoomAction} className="side-form">
             <h3>New room</h3>
             <label className="field"><span>Physical venue</span><select name="venue_id" required defaultValue=""><option value="" disabled>Choose venue</option>{catalogue.venues.filter((venue) => venue.is_active && venue.venue_type === 'physical').map((venue) => <option value={venue.id} key={venue.id}>{venue.name}</option>)}</select></label>
             <label className="field"><span>Room name</span><input name="name" maxLength={120} required /></label>
             <label className="field"><span>Capacity</span><input name="capacity" type="number" min="1" step="1" required /></label>
             <label className="field"><span>Equipment <small>optional</small></span><textarea name="equipment" rows={3} maxLength={1000} /></label>
-            <Button type="submit">Create room</Button>
-          </form>
+            <SubmitButton>Create room</SubmitButton>
+          </ActionForm>
         </div>
       </section>
 
@@ -326,7 +328,7 @@ export default async function AdministrationPage({
                   <td className="capitalize">{managedProfile.is_sales_supervisor ? 'Sales supervisor' : managedProfile.role}</td>
                   <td><StatusBadge active={managedProfile.is_active} /></td>
                   <td>
-                    <form action={updateProfileAccessAction} className="inline-access-form">
+                    <ActionForm name="administration-4" action={updateProfileAccessAction} className="inline-access-form">
                       <input type="hidden" name="id" value={managedProfile.id} />
                       <label className="sr-only" htmlFor={`role-${managedProfile.id}`}>Role for {managedProfile.full_name}</label>
                       <select id={`role-${managedProfile.id}`} name="role" defaultValue={managedProfile.role}>
@@ -342,8 +344,8 @@ export default async function AdministrationPage({
                         <option value="active">Active</option>
                         <option value="inactive">Inactive</option>
                       </select>
-                      <Button className="button-quiet button-small" type="submit">Save</Button>
-                    </form>
+                      <SubmitButton className="button-quiet button-small">Save</SubmitButton>
+                    </ActionForm>
                   </td>
                 </tr>
               ))}</tbody>

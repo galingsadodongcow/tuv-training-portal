@@ -1,3 +1,5 @@
+import { ActionForm } from '@/components/ui/ActionForm'
+import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
@@ -37,7 +39,7 @@ export default async function CustomersPage({
         })}</tbody></table></div>}
       </section>
 
-      {canWriteSales(profile) ? <section className="workspace-section" aria-labelledby="new-customer-title"><div className="section-heading"><div><h2 id="new-customer-title">New customer</h2><p>Create only after the directory search confirms the company is absent.</p></div></div><form action={createCustomerAction} className="workflow-form"><div className="field-grid field-grid-three"><label className="field"><span>Company name</span><input name="name" minLength={2} maxLength={160} required /></label><label className="field"><span>Email domain <small>without @</small></span><input name="email_domain" placeholder="example.com" /></label><label className="field"><span>SAP customer number <small>optional</small></span><input name="sap_customer_number" inputMode="numeric" pattern="[0-9]{5,10}" title="5 to 10 digits" /></label><label className="field"><span>Industry</span><input name="industry" maxLength={100} /></label><label className="field field-wide"><span>Address</span><textarea name="address" rows={2} maxLength={500} /></label></div><Button type="submit">Create customer</Button></form></section> : null}
+      {canWriteSales(profile) ? <section className="workspace-section" aria-labelledby="new-customer-title"><div className="section-heading"><div><h2 id="new-customer-title">New customer</h2><p>Create only after the directory search confirms the company is absent.</p></div></div><ActionForm name="customers-1" action={createCustomerAction} className="workflow-form"><div className="field-grid field-grid-three"><label className="field"><span>Company name</span><input name="name" minLength={2} maxLength={160} required /></label><label className="field"><span>Email domain <small>without @</small></span><input name="email_domain" placeholder="example.com" /></label><label className="field"><span>SAP customer number <small>optional</small></span><input name="sap_customer_number" inputMode="numeric" pattern="[0-9]{5,10}" title="5 to 10 digits" /></label><label className="field"><span>Industry</span><input name="industry" maxLength={100} /></label><label className="field field-wide"><span>Address</span><textarea name="address" rows={2} maxLength={500} /></label></div><SubmitButton>Create customer</SubmitButton></ActionForm></section> : null}
     </AppShell>
   )
 }

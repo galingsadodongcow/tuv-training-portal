@@ -1,7 +1,8 @@
+import { ActionForm } from '@/components/ui/ActionForm'
+import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
-import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { MetricCard } from '@/components/ui/MetricCard'
 import { getMailboxImportKinds } from '@/features/mailbox/queries'
@@ -61,7 +62,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
 
       <section className="workspace-section" aria-labelledby="new-inquiry">
         <div className="section-heading"><div><h2 id="new-inquiry">New inquiry</h2><p>Search the customer directory before creating another company.</p></div><Link className="table-link" href="/customers">Open customers</Link></div>
-        <form action={createInquiryAction} className="workflow-form">
+        <ActionForm name="sales-1" action={createInquiryAction} className="workflow-form">
           <div className="field-grid field-grid-three">
             <label className="field"><span>Channel</span><select name="channel" required defaultValue=""><option value="" disabled>Choose channel</option>{Object.entries(LEAD_CHANNELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
             <label className="field"><span>Customer</span><select name="customer_id" required defaultValue=""><option value="" disabled>Choose customer</option>{workspace.customers.filter((item) => item.status === 'active').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -73,8 +74,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
             <label className="field"><span>Follow-up date</span><input name="follow_up_on" type="date" /></label>
             {mayAssign ? <label className="field"><span>Sales owner</span><select name="owner_id" defaultValue=""><option value="">Assign later</option>{salesProfiles.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></label> : null}
           </div>
-          <Button type="submit" disabled={!workspace.customers.length}>Record inquiry</Button>
-        </form>
+          <SubmitButton disabled={!workspace.customers.length}>Record inquiry</SubmitButton>
+        </ActionForm>
       </section>
 
       <section className="workspace-section" aria-labelledby="pipeline">
@@ -89,7 +90,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
             <td>{interest(inquiry)}</td>
             <td><LeadOwner inquiry={inquiry} profile={profile} salesProfiles={salesProfiles} returnTo="/sales" /></td>
             <td>{inquiry.follow_up_on ?? '—'}<span className="cell-subtitle">{inquiry.next_action ?? 'No next action'}</span></td>
-            <td><span className={`workflow-status status-${inquiry.status}`}>{inquiry.status}</span><div className="row-actions">{inquiry.status === 'new' && canWork && imports.get(inquiry.id) !== 'order' ? <form action={qualifyInquiryAction}><input type="hidden" name="inquiry_id" value={inquiry.id} /><Button className="button-quiet button-small" type="submit">Qualify</Button></form> : null}{canWork && (inquiry.status === 'qualified' || (inquiry.status === 'new' && imports.get(inquiry.id) === 'order')) ? <form action={createQuotationAction}><input type="hidden" name="inquiry_id" value={inquiry.id} /><Button className="button-quiet button-small" type="submit">Create quote</Button></form> : null}{quotation ? <Link className="table-link" href={`/sales/quotes/${quotation.id}`}>Open quote</Link> : null}</div></td>
+            <td><span className={`workflow-status status-${inquiry.status}`}>{inquiry.status}</span><div className="row-actions">{inquiry.status === 'new' && canWork && imports.get(inquiry.id) !== 'order' ? <ActionForm name="sales-2" action={qualifyInquiryAction}><input type="hidden" name="inquiry_id" value={inquiry.id} /><SubmitButton className="button-quiet button-small">Qualify</SubmitButton></ActionForm> : null}{canWork && (inquiry.status === 'qualified' || (inquiry.status === 'new' && imports.get(inquiry.id) === 'order')) ? <ActionForm name="sales-3" action={createQuotationAction}><input type="hidden" name="inquiry_id" value={inquiry.id} /><SubmitButton className="button-quiet button-small">Create quote</SubmitButton></ActionForm> : null}{quotation ? <Link className="table-link" href={`/sales/quotes/${quotation.id}`}>Open quote</Link> : null}</div></td>
           </tr>
         })}</tbody></table></div>}
       </section>

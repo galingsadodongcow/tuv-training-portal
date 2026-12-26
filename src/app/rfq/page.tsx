@@ -1,7 +1,8 @@
+import { ActionForm } from '@/components/ui/ActionForm'
+import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
-import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { MetricCard } from '@/components/ui/MetricCard'
 import { createBidAction } from '@/features/bids/actions'
@@ -63,7 +64,7 @@ export default async function BidsPage({ searchParams }: { searchParams: Promise
 
       {canWriteSales(profile) ? <section className="workspace-section" aria-labelledby="new-bid">
         <div className="section-heading"><div><h2 id="new-bid">Record a request</h2><p>Start from the inquiry, so the customer and Sales owner carry over.</p></div><Link className="table-link" href="/sales#new-inquiry">New inquiry</Link></div>
-        {available.length ? <form action={createBidAction} className="workflow-form">
+        {available.length ? <ActionForm name="rfq-1" action={createBidAction} className="workflow-form">
           <div className="field-grid field-grid-three">
             <label className="field"><span>Inquiry</span><select name="inquiry_id" required defaultValue=""><option value="" disabled>Choose inquiry</option>{available.map((item) => <option key={item.id} value={item.id}>{displayNumber('INQ', item.inquiry_number)} · {customerName.get(item.customer_id)} · {item.requirement_summary.slice(0, 60)}</option>)}</select></label>
             <label className="field"><span>Type</span><select name="kind" required defaultValue="rfq"><option value="rfq">RFQ, request for quotation</option><option value="rfp">RFP, request for proposal</option></select></label>
@@ -71,8 +72,8 @@ export default async function BidsPage({ searchParams }: { searchParams: Promise
             <label className="field field-wide"><span>Scope</span><textarea name="scope" rows={3} minLength={5} maxLength={2000} required /></label>
             <label className="field"><span>Customer reference <small>optional</small></span><input name="customer_reference" minLength={2} maxLength={100} /></label>
           </div>
-          <Button type="submit">Record request</Button>
-        </form> : <EmptyState>Record an inquiry with a Sales owner first.</EmptyState>}
+          <SubmitButton>Record request</SubmitButton>
+        </ActionForm> : <EmptyState>Record an inquiry with a Sales owner first.</EmptyState>}
       </section> : null}
 
       {closed.length ? <section className="workspace-section" aria-labelledby="bids-closed"><div className="section-heading"><div><h2 id="bids-closed">Closed requests</h2><p>Won, lost, and declined.</p></div></div>{table(closed)}</section> : null}

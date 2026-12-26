@@ -1,7 +1,8 @@
+import { ActionForm } from '@/components/ui/ActionForm'
+import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
-import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { MetricCard } from '@/components/ui/MetricCard'
 import { currentManilaDate, formatCalendarDay, sessionDateKey } from '@/features/delivery/calendar'
@@ -32,11 +33,11 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
   const open = marketing.requests.filter(isOpenRequest)
   const closed = marketing.requests.filter((item) => !isOpenRequest(item)).reverse()
 
-  const step = (request: MarketingRequest, status: string, label: string, note?: 'required' | 'optional') => <form action={transitionRequestAction} className="action-form">
+  const step = (request: MarketingRequest, status: string, label: string, note?: 'required' | 'optional') => <ActionForm name="marketing-1" action={transitionRequestAction} className="action-form">
     <input type="hidden" name="request_id" value={request.id} /><input type="hidden" name="version" value={request.version} /><input type="hidden" name="status" value={status} />
     {note ? <label className="field"><span>Note {note === 'optional' ? <small>optional</small> : null}</span><input name="note" maxLength={1000} required={note === 'required'} /></label> : null}
-    <Button className="button-secondary button-small" type="submit">{label}</Button>
-  </form>
+    <SubmitButton className="button-secondary button-small">{label}</SubmitButton>
+  </ActionForm>
 
   const requestTable = (items: MarketingRequest[]) => <div className="table-wrap"><table><thead><tr><th>Request</th><th>What</th><th>From</th><th>Needed by</th><th>Status</th></tr></thead><tbody>{items.map((request) => <tr key={request.id}>
     <td className="code">{displayRequestNumber(request.request_number)}</td>
@@ -70,25 +71,25 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
           <td>{formatSessionDate(session.starts_at)}</td>
           <td>{sessionSeatSummary(session, delivery.participants, delivery.reservations).occupied} of {session.capacity}</td>
           <td>{gaps.length ? <><span className="workflow-status status-pending">Needs work</span>{gaps.map((gap) => <span className="cell-subtitle" key={gap}>{WEBSHOP_GAP_LABELS[gap]}</span>)}</> : <span className="workflow-status status-active">Live</span>}</td>
-          {mayManage ? <td><form action={saveListingAction} className="row-actions"><input type="hidden" name="session_id" value={session.id} /><input type="hidden" name="month" value={month} /><input name="docebo_id" maxLength={80} placeholder="Docebo ID" aria-label={`Docebo ID for ${displaySessionNumber(session.session_number)}`} defaultValue={listing?.docebo_id ?? ''} /><Button className="button-small" type="submit" name="is_live" value={gaps.includes('remove') ? 'false' : 'true'}>{gaps.includes('remove') ? 'Mark removed' : gaps.includes('dates') ? 'Dates updated' : listing?.is_live ? 'Save ID' : 'Mark live'}</Button>{listing?.is_live && !gaps.includes('remove') ? <Button className="button-quiet button-small" type="submit" name="is_live" value="false">Mark not live</Button> : null}</form></td> : null}
+          {mayManage ? <td><ActionForm name="marketing-2" action={saveListingAction} className="row-actions"><input type="hidden" name="session_id" value={session.id} /><input type="hidden" name="month" value={month} /><input name="docebo_id" maxLength={80} placeholder="Docebo ID" aria-label={`Docebo ID for ${displaySessionNumber(session.session_number)}`} defaultValue={listing?.docebo_id ?? ''} /><SubmitButton className="button-small" name="is_live" value={gaps.includes('remove') ? 'false' : 'true'}>{gaps.includes('remove') ? 'Mark removed' : gaps.includes('dates') ? 'Dates updated' : listing?.is_live ? 'Save ID' : 'Mark live'}</SubmitButton>{listing?.is_live && !gaps.includes('remove') ? <SubmitButton className="button-quiet button-small" name="is_live" value="false">Mark not live</SubmitButton> : null}</ActionForm></td> : null}
         </tr>)}</tbody></table></div> : <EmptyState>No upcoming public session is published.</EmptyState>}
       </section>
 
       {mayManage && coursesOnSale.length ? <section className="workspace-section" aria-labelledby="products-title"><div className="section-heading"><div><h2 id="products-title">PIMCore products</h2><p>One product per course. All its sessions share the product.</p></div></div><div className="table-wrap"><table><thead><tr><th>Course</th><th>Status</th><th>PIMCore product</th></tr></thead><tbody>{coursesOnSale.map((course) => { const product = products.get(course.id); return <tr key={course.id}>
         <td>{course.code} · {course.title}</td>
         <td><span className={`workflow-status status-${product?.is_live ? 'active' : 'pending'}`}>{product?.is_live ? 'Live' : 'Not live'}</span></td>
-        <td><form action={saveProductAction} className="row-actions"><input type="hidden" name="course_id" value={course.id} /><input name="pimcore_id" maxLength={80} placeholder="PIMCore ID" aria-label={`PIMCore ID for ${course.code}`} defaultValue={product?.pimcore_id ?? ''} /><Button className="button-small" type="submit" name="is_live" value="true">{product?.is_live ? 'Save ID' : 'Mark live'}</Button>{product?.is_live ? <Button className="button-quiet button-small" type="submit" name="is_live" value="false">Mark not live</Button> : null}</form></td>
+        <td><ActionForm name="marketing-3" action={saveProductAction} className="row-actions"><input type="hidden" name="course_id" value={course.id} /><input name="pimcore_id" maxLength={80} placeholder="PIMCore ID" aria-label={`PIMCore ID for ${course.code}`} defaultValue={product?.pimcore_id ?? ''} /><SubmitButton className="button-small" name="is_live" value="true">{product?.is_live ? 'Save ID' : 'Mark live'}</SubmitButton>{product?.is_live ? <SubmitButton className="button-quiet button-small" name="is_live" value="false">Mark not live</SubmitButton> : null}</ActionForm></td>
       </tr> })}</tbody></table></div></section> : null}
 
       <section className="workspace-section" aria-labelledby="requests-title"><div className="section-heading"><div><h2 id="requests-title">Open requests</h2><p>{mayManage || !mayRequest ? 'Requests from Sales and Operations, and session changes to copy to Docebo or PIMCore.' : 'Requests you sent to Marketing.'}</p></div></div>{open.length ? requestTable(open) : <EmptyState>No open requests.</EmptyState>}</section>
 
       {mayRequest ? <section className="workspace-section" aria-labelledby="new-request"><div className="section-heading"><div><h2 id="new-request">Ask Marketing for support</h2><p>Describe the result you need and the date.</p></div></div>
-        <form action={createRequestAction} className="workflow-form"><div className="field-grid field-grid-three">
+        <ActionForm name="marketing-4" action={createRequestAction} className="workflow-form"><div className="field-grid field-grid-three">
           <label className="field"><span>What do you need?</span><input name="title" minLength={5} maxLength={160} required /></label>
           <label className="field"><span>Type</span><select name="kind" required defaultValue=""><option value="" disabled>Choose type</option>{Object.entries(MARKETING_KINDS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
           <label className="field"><span>Needed by</span><input name="needed_by" type="date" min={today} required /></label>
           <label className="field field-wide"><span>Details <small>optional</small></span><textarea name="details" rows={3} maxLength={2000} /></label>
-        </div><Button type="submit">Send request</Button></form>
+        </div><SubmitButton>Send request</SubmitButton></ActionForm>
       </section> : null}
 
       {closed.length ? <section className="workspace-section" aria-labelledby="closed-requests"><div className="section-heading"><div><h2 id="closed-requests">Closed requests</h2><p>Done, declined, and cancelled.</p></div></div>{requestTable(closed)}</section> : null}
