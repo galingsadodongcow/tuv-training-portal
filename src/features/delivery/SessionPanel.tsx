@@ -4,6 +4,7 @@ import { Notice } from '@/components/ui/Notice'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { assignTrainerAction, moveSessionAction, setVenueSeatsAction } from './actions'
 import { formatCalendarDay } from './calendar'
+import { SeatFields } from './SeatFields'
 import { formatSessionTime } from './rules'
 import { kindLabel, seminarNumber, trainerClashes, webshopLink, type SessionView } from './sessionView'
 import type { DeliveryWorkspace } from './types'
@@ -133,10 +134,7 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
                 {places.map((place) => <option value={place.value} key={place.value}>{place.label}</option>)}
               </select>
             </label>
-            <div className="td-field-pair">
-              <label className="field"><span>Seats <em>required</em></span><input name="capacity" type="number" inputMode="numeric" min={Math.max(1, view.seats.occupied)} step={1} required defaultValue={session.capacity} /></label>
-              <label className="field"><span>Minimum <em>required</em></span><input name="minimum_participants" type="number" inputMode="numeric" min={1} step={1} required defaultValue={session.minimum_participants} /></label>
-            </div>
+            <SeatFields key={session.updated_at} capacity={session.capacity} minimum={session.minimum_participants} occupied={view.seats.occupied} limit={view.seatLimit} />
             {severalPlaces ? <p className="td-clash" role="note">The days of this session use different venues today. A save here sets one venue for every day.</p> : null}
             <p className="td-help">Applies to every day of this session. Dates, times, trainer and Go/No-Go stay.{view.seats.occupied ? ` ${view.seats.occupied} seats are taken, so seats cannot go below ${view.seats.occupied}.` : ''} The database checks venue size and clashes when you save.{session.offering_type === 'public' && session.publication_status === 'published' ? ' Marketing gets a work item to update the webshop.' : ''}</p>
             <SubmitButton className="button-secondary">Save venue and seats</SubmitButton>

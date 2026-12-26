@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { courseKind } from './sessionView'
+import { courseKind, usualSeatLimit } from './sessionView'
 
 const kind = (title: string, code = 'X', category = '') => courseKind({ code, title }, category)
 
@@ -46,5 +46,19 @@ describe('seminarNumber and webshopLink', () => {
     expect(webshopLink({ webshop_url: 'http://academy.tuv.com/x' })).toBeNull()
     expect(webshopLink({ webshop_url: null })).toBeNull()
     expect(webshopLink({})).toBeNull()
+  })
+})
+
+describe('usualSeatLimit', () => {
+  it('is 10 seats for a public CQI IRCA course and 20 for other public trainings', () => {
+    expect(usualSeatLimit('public', { code: 'PR381', title: 'CQI IRCA Certified ISO 9001:2026 Lead Auditor' })?.seats).toBe(10)
+    expect(usualSeatLimit('public', { code: 'X', title: 'Lead Auditor' }, 'IRCA Lead Auditor')?.seats).toBe(10)
+    expect(usualSeatLimit('public', { code: 'ISO-9001-IA', title: 'ISO 9001:2015 Internal Auditor' })?.seats).toBe(20)
+  })
+
+  it('has no usual limit for private and internal sessions, or without a course', () => {
+    expect(usualSeatLimit('private', { code: 'X', title: 'CQI IRCA Lead Auditor' })).toBeNull()
+    expect(usualSeatLimit('internal', { code: 'X', title: 'Internal Auditor' })).toBeNull()
+    expect(usualSeatLimit('public', undefined)).toBeNull()
   })
 })

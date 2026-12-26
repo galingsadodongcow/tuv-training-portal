@@ -200,3 +200,48 @@ test('keyboard, unsaved changes, reload and the loading sign', async ({ browser 
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await page.context().close()
 })
+
+test('seats above the usual limit get a warning and still save', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const page = await signedIn(browser)
+  const id = await createSession(page, day(28))
+  await openPanel(page, id, day(28))
+
+  await expect(seatsForm(page)).toContainText('Usual limit: 20 seats for public trainings.')
+  await seatsForm(page).locator('input[name="capacity"]').fill('25')
+  await expect(seatsForm(page).getByRole('status')).toContainText('25 seats is above the usual 20 for public trainings. You can still save.')
+  await seatsForm(page).locator('input[name="capacity"]').fill('20')
+  await expect(seatsForm(page).getByText('You can still save.')).toHaveCount(0)
+
+  await seatsForm(page).locator('input[name="capacity"]').fill('25')
+  await seatsForm(page).getByRole('button', { name: 'Save venue and seats' }).click()
+  await expect(panel(page).getByRole('status').filter({ hasText: 'Venue and seats saved.' })).toBeVisible()
+  await expect(panel(page)).toContainText('0 of 25 taken')
+  await expect(panel(page).getByRole('note', { name: 'Open points' })).toContainText('Seats above the usual 20 for public trainings: 25')
+  await expect(seatsForm(page).getByRole('status')).toContainText('25 seats is above the usual 20')
+  await page.context().close()
+})
+
+test('a training under the floating panel slides into view', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const page = await signedIn(browser, { width: 1100, height: 800 })
+  const id = await createSession(page, day(39)) // a Friday
+  await page.goto(`/training?view=week&date=${day(39)}`)
+  await expect(page.locator('.td[data-ready]')).toBeVisible()
+  const bar = page.locator(`.td-bar[data-session="${id}"]`)
+  await bar.click()
+  await expect(panel(page)).toBeVisible()
+
+  // The whole bar sits left of the panel, and the page itself does not scroll sideways.
+  await expect.poll(async () => {
+    const [barBox, panelBox] = [await bar.boundingBox(), await panel(page).boundingBox()]
+    return Boolean(barBox && panelBox && barBox.x + barBox.width <= panelBox.x)
+  }).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+  // Closing the panel puts the calendar back.
+  await page.keyboard.press('Escape')
+  await expect(panel(page)).toHaveCount(0)
+  await expect.poll(() => page.locator('.td-month:visible').evaluate((grid) => grid.scrollLeft)).toBe(0)
+  await page.context().close()
+})
