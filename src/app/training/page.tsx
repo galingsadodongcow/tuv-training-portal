@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { MetricCard } from '@/components/ui/MetricCard'
 import { createCatalogueSessionAction, createSessionAction } from '@/features/delivery/actions'
-import { currentManilaDate, isDateKey, type CalendarView } from '@/features/delivery/calendar'
+import { UNASSIGNED_TRAINER, currentManilaDate, isDateKey, type CalendarView } from '@/features/delivery/calendar'
 import { DeliveryCalendar } from '@/features/delivery/DeliveryCalendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { hasIncompleteOutcome } from '@/features/delivery/rules'
@@ -29,7 +29,7 @@ export default async function TrainingDeliveryPage({
   const today = currentManilaDate()
   const view: CalendarView = ['month', 'week', 'list'].includes(notice.view ?? '') ? notice.view as CalendarView : 'month'
   const anchorDate = isDateKey(notice.date) ? notice.date : today
-  const trainerId = workspace.trainers.some((item) => item.id === notice.trainer) ? notice.trainer ?? '' : ''
+  const trainerId = notice.trainer === UNASSIGNED_TRAINER || workspace.trainers.some((item) => item.id === notice.trainer) ? notice.trainer ?? '' : ''
   const venueId = workspace.venues.some((item) => item.id === notice.venue) ? notice.venue ?? '' : ''
   const status: SessionStatus | '' = ['scheduled', 'open', 'in_progress', 'completed', 'cancelled'].includes(notice.status ?? '') ? notice.status as SessionStatus : ''
   const categoryId = workspace.categories.some((item) => item.id === notice.category) ? notice.category ?? '' : ''
@@ -37,7 +37,7 @@ export default async function TrainingDeliveryPage({
   const offeringType = ['public', 'private', 'internal'].includes(notice.offering ?? '') ? notice.offering as 'public' | 'private' | 'internal' : ''
   const calendarSessions = sessions.filter((session) => {
     const course = workspace.courses.find((item) => item.id === session.course_id)
-    return (!trainerId || session.trainer_id === trainerId)
+    return (!trainerId || (session.trainer_id ?? UNASSIGNED_TRAINER) === trainerId)
       && (!venueId || session.venue_id === venueId)
       && (!status || session.status === status)
       && (!categoryId || course?.category_id === categoryId)

@@ -123,6 +123,20 @@ export async function removeScheduleBlockAction(formData: FormData) {
   finish(returnPath, 'message', 'Schedule block removed with an audit reason.')
 }
 
+export async function assignTrainerAction(formData: FormData) {
+  const sessionId = value(formData, 'session_id')
+  const returnPath = `/training/sessions/${sessionId}`
+  await requireDeliveryManager(returnPath)
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('assign_session_trainer', {
+    p_session_id: sessionId,
+    p_trainer_id: value(formData, 'trainer_id'),
+  })
+  if (error) finish(returnPath, 'error', databaseMessage(error))
+  refreshSession(sessionId)
+  finish(returnPath, 'message', 'Trainer saved for every day of this session.')
+}
+
 export async function publishSessionAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
   const returnPath = `/training/sessions/${sessionId}`

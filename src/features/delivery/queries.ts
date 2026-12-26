@@ -1,10 +1,11 @@
+import { fetchAll } from '@/lib/supabase/fetchAll'
 import { createClient } from '@/lib/supabase/server'
 import type { DeliveryWorkspace } from './types'
 
 export async function getDeliveryWorkspace(): Promise<DeliveryWorkspace> {
   const supabase = await createClient()
   const results = await Promise.all([
-    supabase.from('sessions').select('id, session_number, order_id, order_line_id, course_id, learning_type, trainer_id, venue_id, room_id, operations_owner_id, status, starts_at, ends_at, timezone, capacity, minimum_participants, offering_type, publication_status, go_status, go_decided_by, go_decided_at, go_reason, notes, cancellation_reason, created_at').order('starts_at'),
+    fetchAll((from, to) => supabase.from('sessions').select('id, session_number, order_id, order_line_id, course_id, learning_type, trainer_id, venue_id, room_id, operations_owner_id, status, starts_at, ends_at, timezone, capacity, minimum_participants, offering_type, publication_status, go_status, go_decided_by, go_decided_at, go_reason, notes, cancellation_reason, created_at').order('starts_at').order('id').range(from, to)),
     supabase.rpc('list_participants'),
     supabase.from('orders').select('id, order_number, customer_id, sales_owner_id, operations_owner_id, operations_target_id, status, requested_start_date').order('order_number'),
     supabase.from('order_lines').select('id, order_id, course_id, learning_type, participant_count, delivery_intent, session_id'),
@@ -15,7 +16,7 @@ export async function getDeliveryWorkspace(): Promise<DeliveryWorkspace> {
     supabase.from('customers').select('id, name').order('name'),
     supabase.from('profiles').select('id, full_name').eq('is_active', true).order('full_name'),
     supabase.from('venue_rooms').select('id, venue_id, name, capacity, equipment, is_active').eq('is_active', true).order('name'),
-    supabase.from('session_schedule_blocks').select('id, session_id, block_number, trainer_id, venue_id, room_id, starts_at, ends_at').order('starts_at'),
+    fetchAll((from, to) => supabase.from('session_schedule_blocks').select('id, session_id, block_number, trainer_id, venue_id, room_id, starts_at, ends_at').order('starts_at').order('id').range(from, to)),
     supabase.from('session_reservations').select('id, session_id, order_line_id, requested_seats, confirmed_seats, waitlisted_seats, status').neq('status', 'released'),
     supabase.from('categories').select('id, parent_id, name').order('name'),
   ])

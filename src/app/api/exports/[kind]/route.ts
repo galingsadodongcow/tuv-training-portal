@@ -36,7 +36,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ kind
       { header: 'Session number', value: (row) => displaySessionNumber(row.session_number) },
       { header: 'Course', value: (row) => `${courses.get(row.course_id)?.code ?? ''} ${courses.get(row.course_id)?.title ?? ''}`.trim() },
       { header: 'Customer', value: (row) => row.order_id ? customers.get(orders.get(row.order_id)?.customer_id ?? '')?.name : row.offering_type === 'public' ? 'Public inventory' : 'Internal delivery' },
-      { header: 'Trainer', value: (row) => trainers.get(row.trainer_id)?.name }, { header: 'Offering', value: (row) => row.offering_type },
+      { header: 'Trainer', value: (row) => row.trainer_id ? trainers.get(row.trainer_id)?.name : 'To be assigned' }, { header: 'Offering', value: (row) => row.offering_type },
       { header: 'Publication', value: (row) => row.publication_status }, { header: 'Go / No-Go', value: (row) => row.go_status },
       { header: 'Status', value: (row) => row.status },
       { header: 'Starts at', value: (row) => row.starts_at }, { header: 'Ends at', value: (row) => row.ends_at },

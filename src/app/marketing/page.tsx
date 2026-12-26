@@ -1,9 +1,10 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { MetricCard } from '@/components/ui/MetricCard'
-import { currentManilaDate } from '@/features/delivery/calendar'
+import { currentManilaDate, formatCalendarDay, sessionDateKey } from '@/features/delivery/calendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { displaySessionNumber, formatSessionDate, sessionSeatSummary } from '@/features/delivery/rules'
 import { createRequestAction, saveListingAction, saveProductAction, transitionRequestAction } from '@/features/marketing/actions'
@@ -13,7 +14,7 @@ import type { MarketingRequest } from '@/features/marketing/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageMarketing, canRequestMarketing } from '@/lib/permissions'
 
-export default async function MarketingPage({ searchParams }: { searchParams: Promise<{ message?: string; error?: string }> }) {
+export default async function MarketingPage({ searchParams }: { searchParams: Promise<{ message?: string; error?: string; month?: string }> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
   const [delivery, marketing, notice] = await Promise.all([getDeliveryWorkspace(), getMarketingWorkspace(), searchParams])
@@ -21,6 +22,9 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
   const mayRequest = canRequestMarketing(profile.role)
   const today = currentManilaDate()
   const rows = webshopRows(delivery.sessions, marketing, new Date())
+  // A full year is hundreds of rows, so the table shows one month at a time.
+  const months = Map.groupBy(rows, (row) => sessionDateKey(row.session).slice(0, 7))
+  const month = notice.month && months.has(notice.month) ? notice.month : months.keys().next().value ?? ''
   const courseName = new Map(delivery.courses.map((item) => [item.id, `${item.code} · ${item.title}`]))
   const names = new Map(delivery.profiles.map((item) => [item.id, item.full_name]))
   const products = new Map(marketing.courses.map((item) => [item.course_id, item]))
@@ -59,13 +63,14 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
       </section>
 
       <section className="workspace-section" aria-labelledby="webshop-title"><div className="section-heading"><div><h2 id="webshop-title">Public sessions on the webshop</h2><p>Marketing records these by hand. The portal does not read Docebo or PIMCore.</p></div></div>
-        {rows.length ? <div className="table-wrap"><table><thead><tr><th>Session</th><th>Course</th><th>Date</th><th>Seats filled</th><th>Webshop</th>{mayManage ? <th>Docebo session</th> : null}</tr></thead><tbody>{rows.map(({ session, listing, gaps }) => <tr key={session.id}>
+        {months.size > 1 ? <nav className="month-tabs" aria-label="Month">{[...months].map(([key, items]) => <Link className={key === month ? 'active' : ''} aria-current={key === month ? 'page' : undefined} href={`/marketing?month=${key}`} prefetch={false} key={key}>{formatCalendarDay(`${key}-01`, { month: 'short', year: 'numeric' })} ({items.length})</Link>)}</nav> : null}
+        {rows.length ? <div className="table-wrap"><table><thead><tr><th>Session</th><th>Course</th><th>Date</th><th>Seats filled</th><th>Webshop</th>{mayManage ? <th>Docebo session</th> : null}</tr></thead><tbody>{(months.get(month) ?? []).map(({ session, listing, gaps }) => <tr key={session.id}>
           <td className="code">{displaySessionNumber(session.session_number)}</td>
           <td>{courseName.get(session.course_id)}</td>
           <td>{formatSessionDate(session.starts_at)}</td>
           <td>{sessionSeatSummary(session, delivery.participants, delivery.reservations).occupied} of {session.capacity}</td>
           <td>{gaps.length ? <><span className="workflow-status status-pending">Needs work</span>{gaps.map((gap) => <span className="cell-subtitle" key={gap}>{WEBSHOP_GAP_LABELS[gap]}</span>)}</> : <span className="workflow-status status-active">Live</span>}</td>
-          {mayManage ? <td><form action={saveListingAction} className="row-actions"><input type="hidden" name="session_id" value={session.id} /><input name="docebo_id" maxLength={80} placeholder="Docebo ID" aria-label={`Docebo ID for ${displaySessionNumber(session.session_number)}`} defaultValue={listing?.docebo_id ?? ''} /><Button className="button-small" type="submit" name="is_live" value={gaps.includes('remove') ? 'false' : 'true'}>{gaps.includes('remove') ? 'Mark removed' : gaps.includes('dates') ? 'Dates updated' : listing?.is_live ? 'Save ID' : 'Mark live'}</Button>{listing?.is_live && !gaps.includes('remove') ? <Button className="button-quiet button-small" type="submit" name="is_live" value="false">Mark not live</Button> : null}</form></td> : null}
+          {mayManage ? <td><form action={saveListingAction} className="row-actions"><input type="hidden" name="session_id" value={session.id} /><input type="hidden" name="month" value={month} /><input name="docebo_id" maxLength={80} placeholder="Docebo ID" aria-label={`Docebo ID for ${displaySessionNumber(session.session_number)}`} defaultValue={listing?.docebo_id ?? ''} /><Button className="button-small" type="submit" name="is_live" value={gaps.includes('remove') ? 'false' : 'true'}>{gaps.includes('remove') ? 'Mark removed' : gaps.includes('dates') ? 'Dates updated' : listing?.is_live ? 'Save ID' : 'Mark live'}</Button>{listing?.is_live && !gaps.includes('remove') ? <Button className="button-quiet button-small" type="submit" name="is_live" value="false">Mark not live</Button> : null}</form></td> : null}
         </tr>)}</tbody></table></div> : <EmptyState>No upcoming public session is published.</EmptyState>}
       </section>
 

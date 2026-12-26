@@ -42,7 +42,7 @@ export default async function EvaluationsPage() {
       <section className="workspace-section" aria-labelledby="evaluation-sessions"><div className="section-heading"><div><h2 id="evaluation-sessions">Sessions</h2><p>A session appears here once it starts.</p></div></div>
         {rows.length ? <div className="table-wrap"><table><thead><tr><th>Session</th><th>Course / trainer</th><th>Date</th><th>Answers</th><th>Course</th><th>Trainer</th><th>Status</th></tr></thead><tbody>{rows.map(({ session, state, answers }) => <tr key={session.id}>
           <td><Link className="code table-link" href={`/evaluations/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td>
-          <td><span className="cell-title">{courseName.get(session.course_id)}</span><span className="cell-subtitle">{trainerName.get(session.trainer_id)}</span></td>
+          <td><span className="cell-title">{courseName.get(session.course_id)}</span><span className="cell-subtitle">{session.trainer_id ? trainerName.get(session.trainer_id) : 'Trainer to be assigned'}</span></td>
           <td>{formatSessionDate(session.starts_at)}</td>
           <td>{answers.length} of {surveySeats(delivery.participants, session.id)}</td>
           <td>{formatRating(averageRating(answers, 'course_rating'))}</td>

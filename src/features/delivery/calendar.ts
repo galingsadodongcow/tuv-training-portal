@@ -4,6 +4,7 @@ export type CalendarView = 'month' | 'week' | 'list'
 
 export const CALENDAR_VIEWS: CalendarView[] = ['month', 'week', 'list']
 export const SESSION_STATUSES: SessionStatus[] = ['scheduled', 'open', 'in_progress', 'completed', 'cancelled']
+export const UNASSIGNED_TRAINER = 'unassigned'
 export const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 interface DateParts {
@@ -77,13 +78,16 @@ export function moveCalendarAnchor(dateKey: string, view: CalendarView, amount: 
   return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`
 }
 
+// Shared because a year of sessions calls it thousands of times, and creating one is slow.
+const MANILA_DAY = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Manila',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
 export function sessionDateKey(session: Pick<DeliverySession, 'starts_at'>): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Manila',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date(session.starts_at))
+  const parts = MANILA_DAY.formatToParts(new Date(session.starts_at))
   const value = Object.fromEntries(parts.map((part) => [part.type, part.value]))
   return `${value.year}-${value.month}-${value.day}`
 }
