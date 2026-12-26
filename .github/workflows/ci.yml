@@ -77,7 +77,7 @@ jobs:
       # Each file runs in a transaction that rolls back. 0002 is out of date with the current sales rules and is not run.
       - name: Run database rule checks
         run: |
-          for file in supabase/tests/0001_security_smoke.sql supabase/tests/0003_session_read_rules.sql supabase/tests/0004_attendance_and_certificate_signoff.sql supabase/tests/0005_audit_coverage_and_rejection.sql; do
+          for file in supabase/tests/0001_security_smoke.sql supabase/tests/0003_session_read_rules.sql supabase/tests/0004_attendance_and_certificate_signoff.sql supabase/tests/0005_audit_coverage_and_rejection.sql supabase/tests/0006_marketing_operations.sql; do
             echo "== $file"
             psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -q -f "$file"
           done

@@ -290,7 +290,7 @@ export async function uploadImportAction(formData: FormData) {
   const [courses, products, prices, sessions, listings] = await Promise.all([
     fetchAll((from, to) => supabase.from('courses').select('id, code, title').order('id').range(from, to)),
     fetchAll((from, to) => supabase.from('course_webshop').select('course_id, pimcore_id, is_live').order('course_id').range(from, to)),
-    fetchAll((from, to) => supabase.from('course_prices').select('course_id, learning_type, unit_price, currency').eq('is_active', true).order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('course_prices').select('course_id, learning_type, unit_price:amount, currency').eq('is_active', true).order('id').range(from, to)),
     kind === 'docebo_sessions' ? fetchAll((from, to) => supabase.from('sessions').select('id, session_number, course_id, learning_type, starts_at, status, publication_status, offering_type').eq('offering_type', 'public').order('id').range(from, to)) : Promise.resolve({ data: [], error: null }),
     kind === 'docebo_sessions' ? fetchAll((from, to) => supabase.from('session_webshop').select('session_id, docebo_id, is_live').order('session_id').range(from, to)) : Promise.resolve({ data: [], error: null }),
   ])

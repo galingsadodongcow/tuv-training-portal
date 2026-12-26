@@ -23,7 +23,7 @@ import { daysBetween } from '@/features/marketing/workspace'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { Notice } from '@/components/ui/Notice'
 import { listHref, pageRows } from '@/lib/listState'
-import { canAssignLeads, canManageLead, canConfirmCosts, canConfirmRevenue, canManageMarketing, canViewMyWork, canViewPnl, canWriteSales } from '@/lib/permissions'
+import { canAssignLeads, canManageLead, canConfirmCosts, canConfirmRevenue, canManageMarketingAs, canViewMyWork, canViewPnl, canWriteSales } from '@/lib/permissions'
 
 export const metadata = { title: 'My Work' }
 
@@ -44,7 +44,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     canViewPnl(profile) ? getSessionPnls() : Promise.resolve([]),
     canWriteSales(profile) ? getBidRequests() : Promise.resolve([]),
     isOperations ? getEvaluations() : Promise.resolve(null),
-    canManageMarketing(profile.role) ? getMarketingWorkspace() : Promise.resolve(null),
+    canManageMarketingAs(profile) ? getMarketingWorkspace() : Promise.resolve(null),
   ])
   const today = currentManilaDate()
   const pendingHandoffs = isOperations ? workspace.orders.filter((item) => item.status === 'pending_operations') : []

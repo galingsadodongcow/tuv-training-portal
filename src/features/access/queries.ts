@@ -13,6 +13,9 @@ export interface AuditEvent {
 
 export async function getManagedProfiles(): Promise<Profile[]> {
   const supabase = await createClient()
+  // The Marketing capability is a newer column. A database without it lists the users as before.
+  const full = await supabase.from('profiles').select('id, full_name, role, is_active, is_sales_supervisor, is_marketing').order('full_name')
+  if (!full.error) return (full.data ?? []) as Profile[]
   const { data, error } = await supabase
     .from('profiles')
     .select('id, full_name, role, is_active, is_sales_supervisor')

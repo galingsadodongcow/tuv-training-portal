@@ -4,24 +4,23 @@ import type { Campaign, CampaignTouch, CourseProduct, ImportBatch, ImportBatchRo
 
 const REQUEST_COLUMNS = 'id, request_number, kind, title, details, needed_by, status, response_note, version, requested_by, session_id, created_at, updated_at, assigned_to, priority, origin, due_agreed, course_id, campaign_id, completion_evidence, completed_at, completed_by, verified_at, verified_by'
 const VERIFICATION_COLUMNS = 'last_verified_at, verified_by, verification_method, verification_evidence, discrepancy_status, discrepancy_note, corrective_action, resolved_at, resolved_by'
-const MISSING = ['PGRST205', 'PGRST204', 'PGRST202', '42P01', '42703', '42883']
 const RECHECK_MS = 5 * 60_000
 let known: boolean | null = null
 let checkedAt = 0
-
-type Failure = { code?: string } | null
-const absent = (error: Failure) => Boolean(error && MISSING.includes(error.code ?? ''))
 
 /**
  * True when the database holds the Marketing operations update (campaigns, request owners, verification, imports).
  * Until then these views say that the update is waiting, and the earlier Marketing views work as before.
  */
 export async function hasMarketingOps(): Promise<boolean> {
+  // A switch for tests and for a fast way back: the earlier Marketing views only.
+  if (process.env.MARKETING_OPS === 'off') return false
   if (known === true || (known === false && Date.now() - checkedAt < RECHECK_MS)) return known
   const supabase = await createClient()
-  const { error } = await supabase.from('campaigns').select('id', { head: true, count: 'exact' }).limit(1)
+  // Any failed read counts as "not there". A read with no body carries no error code, so the code alone is no proof.
+  const { error } = await supabase.from('campaigns').select('id').limit(1)
   checkedAt = Date.now()
-  known = !absent(error)
+  known = !error
   return known
 }
 
@@ -184,4 +183,23 @@ export async function getUnmatchedImportCourses(): Promise<Set<string>> {
 export async function getRejectedRows(batchId: string): Promise<ImportBatchRow[]> {
   const supabase = await createClient()
   return rows<ImportBatchRow>(await fetchAll((from, to) => supabase.from('import_rows').select('id, batch_id, row_number, external_id, payload, match_status, course_id, session_id, message, applied').eq('batch_id', batchId).in('match_status', ['unmatched', 'ambiguous', 'duplicate', 'invalid']).order('row_number').range(from, to)), 'Rejected rows')
+}
+
+export interface AttributionData {
+  leads: { id: string; inquiry_number: number; status: string; channel: string | null; customer_id: string; created_at: string }[]
+  quotations: { id: string; inquiry_id: string; status: string }[]
+  orders: { id: string; order_number: number; inquiry_id: string; status: string }[]
+  lines: { order_id: string; participant_count: number; unit_price: number; currency: string }[]
+}
+
+/** The commercial records a campaign result is counted from. Each person gets the records their role already shows them. */
+export async function getAttributionData(): Promise<AttributionData> {
+  const supabase = await createClient()
+  const [leads, quotations, orders, lines] = await Promise.all([
+    fetchAll((from, to) => supabase.from('inquiries').select('id, inquiry_number, status, channel, customer_id, created_at').order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('quotations').select('id, inquiry_id, status').order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('orders').select('id, order_number, inquiry_id, status').order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('order_lines').select('order_id, participant_count, unit_price, currency').order('id').range(from, to)),
+  ])
+  return { leads: rows(leads, 'Leads'), quotations: rows(quotations, 'Quotations'), orders: rows(orders, 'Orders'), lines: rows(lines, 'Order lines') }
 }

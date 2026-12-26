@@ -26,6 +26,48 @@ as $$
   );
 $$;
 
+-- A change of the Marketing capability is an access change, so it reaches the audit trail like a role change.
+create or replace function academy_v2_private.audit_profile_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if old.role is distinct from new.role
+    or old.is_active is distinct from new.is_active
+    or old.is_sales_supervisor is distinct from new.is_sales_supervisor
+    or old.is_marketing is distinct from new.is_marketing then
+    insert into academy_v2.audit_events(actor_id, action, entity_type, entity_id, details)
+    values (
+      (select auth.uid()),
+      'profile.access_changed',
+      'profile',
+      new.id::text,
+      jsonb_build_object(
+        'role_before', old.role,
+        'role_after', new.role,
+        'active_before', old.is_active,
+        'active_after', new.is_active,
+        'sales_supervisor_before', old.is_sales_supervisor,
+        'sales_supervisor_after', new.is_sales_supervisor,
+        'marketing_before', old.is_marketing,
+        'marketing_after', new.is_marketing
+      )
+    );
+  end if;
+  return new;
+end;
+$$;
+
+-- An administrator sets the capability on the Users page. The row rule for profile updates stays: administrators only.
+grant select (is_marketing), update (is_marketing) on academy_v2.profiles to authenticated;
+
+-- The trigger names the columns it watches, so the new column joins the list.
+drop trigger profiles_audit_access on academy_v2.profiles;
+create trigger profiles_audit_access after update of role, is_active, is_sales_supervisor, is_marketing on academy_v2.profiles
+for each row execute function academy_v2_private.audit_profile_change();
+
 revoke all on function academy_v2_private.is_marketing() from public, anon;
 grant execute on function academy_v2_private.is_marketing() to authenticated;
 
@@ -110,8 +152,8 @@ create table academy_v2.campaigns (
   planned_budget numeric(14, 2) check (planned_budget is null or planned_budget >= 0),
   actual_spend numeric(14, 2) check (actual_spend is null or actual_spend >= 0),
   currency text not null default 'PHP' check (currency ~ '^[A-Z]{3}$'),
-  landing_url text check (landing_url is null or landing_url ~* '^https://[^[:space:]]{3,500}$'),
-  tracking_url text check (tracking_url is null or tracking_url ~* '^https://[^[:space:]]{3,1500}$'),
+  landing_url text check (landing_url is null or (landing_url ~* '^https://[^[:space:]]+$' and char_length(landing_url) between 11 and 508)),
+  tracking_url text check (tracking_url is null or (tracking_url ~* '^https://[^[:space:]]+$' and char_length(tracking_url) between 11 and 1508)),
   utm_source text check (utm_source is null or char_length(utm_source) <= 100),
   utm_medium text check (utm_medium is null or char_length(utm_medium) <= 100),
   utm_campaign text check (utm_campaign is null or char_length(utm_campaign) <= 100),
@@ -146,7 +188,7 @@ create table academy_v2.campaign_tracking_links (
   id uuid primary key default gen_random_uuid(),
   campaign_id uuid not null references academy_v2.campaigns(id) on delete cascade,
   label text not null check (char_length(btrim(label)) between 2 and 120),
-  url text not null check (url ~* '^https://[^[:space:]]{3,1500}$'),
+  url text not null check ((url ~* '^https://[^[:space:]]+$' and char_length(url) between 11 and 1508)),
   created_by uuid references academy_v2.profiles(id) on delete set null,
   created_at timestamptz not null default now()
 );
@@ -649,7 +691,7 @@ grant execute on function academy_v2.marketing_people() to authenticated;
 -- ---------------------------------------------------------------------------------------------------------
 
 alter table academy_v2.session_webshop
-  add column webshop_url text check (webshop_url is null or webshop_url ~* '^https://[^[:space:]]{3,500}$'),
+  add column webshop_url text check (webshop_url is null or (webshop_url ~* '^https://[^[:space:]]+$' and char_length(webshop_url) between 11 and 508)),
   add column last_verified_at timestamptz,
   add column verified_by uuid references academy_v2.profiles(id) on delete set null,
   add column verification_method text check (verification_method in ('manual', 'external')),
@@ -699,7 +741,12 @@ begin
   insert into academy_v2.course_webshop(course_id, pimcore_id, is_live, updated_by)
   values (p_course_id, clean_id, coalesce(p_is_live, false), actor)
   on conflict (course_id) do update
-  set pimcore_id = excluded.pimcore_id, is_live = excluded.is_live, updated_by = actor, updated_at = now();
+  set pimcore_id = excluded.pimcore_id, is_live = excluded.is_live,
+      -- A check belongs to one external record. Another ID starts without a check.
+      last_verified_at = case when course_webshop.pimcore_id is distinct from excluded.pimcore_id then null else course_webshop.last_verified_at end,
+      verified_by = case when course_webshop.pimcore_id is distinct from excluded.pimcore_id then null else course_webshop.verified_by end,
+      verification_method = case when course_webshop.pimcore_id is distinct from excluded.pimcore_id then null else course_webshop.verification_method end,
+      verification_evidence = case when course_webshop.pimcore_id is distinct from excluded.pimcore_id then null else course_webshop.verification_evidence end, updated_by = actor, updated_at = now();
   insert into academy_v2.audit_events(actor_id, action, entity_type, entity_id, details)
   values (actor, 'webshop.product_updated', 'course', p_course_id::text,
     jsonb_build_object('pimcore_id', clean_id, 'is_live', coalesce(p_is_live, false)));
@@ -737,6 +784,11 @@ begin
   values (p_session_id, clean_id, coalesce(p_is_live, false), case when p_is_live then session_row.starts_at end, actor)
   on conflict (session_id) do update
   set docebo_id = excluded.docebo_id, is_live = excluded.is_live, listed_starts_at = excluded.listed_starts_at,
+      -- A check belongs to one external record. Another ID starts without a check.
+      last_verified_at = case when session_webshop.docebo_id is distinct from excluded.docebo_id then null else session_webshop.last_verified_at end,
+      verified_by = case when session_webshop.docebo_id is distinct from excluded.docebo_id then null else session_webshop.verified_by end,
+      verification_method = case when session_webshop.docebo_id is distinct from excluded.docebo_id then null else session_webshop.verification_method end,
+      verification_evidence = case when session_webshop.docebo_id is distinct from excluded.docebo_id then null else session_webshop.verification_evidence end,
       updated_by = actor, updated_at = now();
   insert into academy_v2.audit_events(actor_id, action, entity_type, entity_id, details)
   values (actor, 'webshop.session_updated', 'session', p_session_id::text,

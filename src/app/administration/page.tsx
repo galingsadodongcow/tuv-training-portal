@@ -257,7 +257,7 @@ export default async function AdministrationPage({ searchParams }: { searchParam
         {view === 'users' ? (() => {
           const columns = ['user', 'role', 'status'] as const
           const state = readListState(query, columns, { sort: 'user', dir: 'asc' })
-          const authority = (row: typeof managedProfiles[number]) => row.is_sales_supervisor ? 'Sales supervisor' : row.role[0].toUpperCase() + row.role.slice(1)
+          const authority = (row: typeof managedProfiles[number]) => `${row.is_sales_supervisor ? 'Sales supervisor' : row.role[0].toUpperCase() + row.role.slice(1)}${row.is_marketing && row.role !== 'administrator' ? ' + Marketing' : ''}`
           const status = query.status ?? ''
           const matching = managedProfiles.filter((row) => (status === 'all' || !status ? status === 'all' || row.is_active : matchesActive(row.is_active, status)) && matchesText([row.full_name, authority(row)], query.q ?? ''))
           const page = pageRows(sortRows(matching, (row) => state.sort === 'role' ? authority(row) : state.sort === 'status' ? (row.is_active ? 'Active' : 'Inactive') : row.full_name, state.dir), state.page)
@@ -268,6 +268,7 @@ export default async function AdministrationPage({ searchParams }: { searchParam
               <label className="field"><span>Role</span><select name="role" defaultValue={editing.role}>{ROLES.map((role) => <option key={role} value={role}>{role[0].toUpperCase() + role.slice(1)}</option>)}</select></label>
               <label className="field"><span>Sales scope <small>sales role only</small></span><select name="sales_scope" defaultValue={editing.is_sales_supervisor ? 'supervisor' : 'individual'}><option value="individual">Individual scope</option><option value="supervisor">Sales supervisor</option></select></label>
               <label className="field"><span>Status</span><select name="status" defaultValue={editing.is_active ? 'active' : 'inactive'}><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+              {editing.is_marketing !== undefined ? <label className="field"><span>Marketing work <small>requests, campaigns, webshop records, imports. No user, finance or approval rights. Not for auditors.</small></span><select name="marketing_scope" defaultValue={editing.is_marketing ? 'yes' : 'no'}><option value="no">No</option><option value="yes">Yes</option></select></label> : null}
             </div><SubmitButton>Save access</SubmitButton></ActionForm>) : null}
             <AutoFilters path={PATH} keep={{ ...place, sort: query.sort, dir: query.dir }} label="Find users">
               <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Name or role" /></label>

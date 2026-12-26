@@ -106,7 +106,7 @@ test('a rejected discount stops the quotation, and a returned order goes back to
   await manager.goto(quotePath)
   await manager.locator('form', { hasText: 'Reject discount' }).locator('textarea[name="reason"]').fill(reason)
   await manager.getByRole('button', { name: 'Reject discount' }).click()
-  await expect(manager.getByText('Discount rejected.')).toBeVisible()
+  await expect(manager.locator('.notice')).toContainText('Discount rejected.')
   await rep.goto(quotePath)
   await expect(rep.getByRole('main')).toContainText('Lower the discount, then submit again.')
   // The rep reads the manager's reason, who decided and what was asked.
