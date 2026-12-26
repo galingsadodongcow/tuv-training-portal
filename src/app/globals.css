@@ -379,6 +379,8 @@ a.timeline-item:hover { border-color: #b9c8d1; background: #fafcfc; }
 /* Action result, visible at any scroll position. */
 .notice { position: fixed; top: 76px; left: 50%; z-index: 40; display: flex; align-items: flex-start; gap: 12px; width: min(560px, calc(100vw - 32px)); margin: 0; transform: translateX(-50%); box-shadow: 0 8px 24px rgba(16, 42, 61, 0.18); }
 .notice > span { flex: 1; }
+.notice-inline { position: sticky; top: -14px; left: auto; z-index: 2; width: auto; transform: none; box-shadow: 0 2px 8px rgba(17, 24, 39, 0.16); }
+.form-failed { margin: 0; padding: 8px 10px; border-left: 3px solid var(--danger); background: var(--danger-bg); color: var(--danger); font-size: 0.82rem; font-weight: 700; }
 .notice-close { min-width: 24px; min-height: 24px; padding: 0; border: 0; background: none; color: inherit; font-size: 1.1rem; line-height: 1; cursor: pointer; }
 
 /* ------------------------------------------------------------------
@@ -543,6 +545,13 @@ a.timeline-item:hover { border-color: #b9c8d1; background: #fafcfc; }
 .td-panel-form .button { justify-self: start; }
 .td-help { margin: 0; color: var(--td-text-2); font-size: 12px; }
 .td-clash { margin: 0; padding: 6px 8px; border-left: 3px solid var(--td-error); background: var(--td-error-tint); color: var(--td-error); font-size: 12px; font-weight: 700; }
+.td-panel h2:focus { outline: none; }
+.td-panel h2:focus-visible { outline: 2px solid var(--td-dark-blue); outline-offset: 2px; }
+.td-panel-form[data-dirty="true"] > .button::after { content: "not saved yet"; margin-left: 8px; font-weight: 400; }
+.td-panel-form[data-dirty="true"] > .button { border-style: dashed; }
+.td-loading { position: fixed; top: 76px; left: 50%; z-index: 50; margin: 0; padding: 6px 14px; transform: translateX(-50%); border-radius: var(--td-radius); background: var(--td-dark-blue); color: #fff; font-size: 13px; font-weight: 700; }
+.td-loading:empty { display: none; }
+.td[aria-busy="true"] .td-month, .td[aria-busy="true"] .td-weekview, .td[aria-busy="true"] .td-agenda, .td[aria-busy="true"] .td-table { opacity: 0.55; transition: opacity 120ms linear 120ms; }
 .td-panel > footer { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--td-line); }
 .td-panel > footer .button { justify-self: start; }
 
