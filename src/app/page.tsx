@@ -14,7 +14,7 @@ export default async function HomePage() {
         <section className="message-card">
           <p className="eyebrow">Access pending</p>
           <h1>Your account is not active yet</h1>
-          <p className="muted">Ask an Academy Portal administrator to review your role and activate access.</p>
+          <p className="muted">Ask a portal administrator to review your role and activate access.</p>
           <form action={logoutAction}><Button type="submit">Sign out</Button></form>
         </section>
       </main>

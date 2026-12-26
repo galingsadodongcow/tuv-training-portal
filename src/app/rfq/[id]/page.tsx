@@ -1,7 +1,8 @@
+import { ActionForm } from '@/components/ui/ActionForm'
+import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
-import { Button } from '@/components/ui/Button'
 import { saveBidResponseAction, transitionBidAction } from '@/features/bids/actions'
 import { getBidRequests } from '@/features/bids/queries'
 import { BID_STATUS_LABELS, displayBidNumber, dueLabel } from '@/features/bids/rules'
@@ -34,11 +35,11 @@ export default async function BidPage({
   const mayEdit = maySell && ['received', 'drafting'].includes(bid.status)
   const amount = bid.response_amount !== null ? new Intl.NumberFormat('en-PH', { style: 'currency', currency: bid.currency }).format(Number(bid.response_amount)) : 'Not recorded'
 
-  const step = (transition: string, label: string, options: { reason?: string; secondary?: boolean } = {}) => <form action={transitionBidAction} className="action-form">
+  const step = (transition: string, label: string, options: { reason?: string; secondary?: boolean } = {}) => <ActionForm name="rfq-id-1" action={transitionBidAction} className="action-form">
     <input type="hidden" name="request_id" value={bid.id} /><input type="hidden" name="version" value={bid.version} /><input type="hidden" name="transition" value={transition} />
     {options.reason ? <label className="field"><span>{options.reason}</span><textarea name="reason" rows={2} minLength={5} maxLength={1000} required /></label> : null}
-    <Button className={options.secondary ? 'button-secondary' : undefined} type="submit">{label}</Button>
-  </form>
+    <SubmitButton className={options.secondary ? 'button-secondary' : undefined}>{label}</SubmitButton>
+  </ActionForm>
 
   const salesSteps = maySell ? <>
     {bid.status === 'drafting' && bid.response_amount !== null ? step('request_approval', 'Request approval') : null}
@@ -63,7 +64,7 @@ export default async function BidPage({
       <div className="detail-layout">
         <section className="workspace-section" aria-labelledby="bid-response">
           <div className="section-heading"><div><h2 id="bid-response">Response</h2><p>Amount in Philippine pesos.</p></div>{canViewSales(profile.role) ? <Link className="table-link" href="/sales#pipeline">{displayNumber('INQ', inquiry.inquiry_number)}</Link> : <span className="code">{displayNumber('INQ', inquiry.inquiry_number)}</span>}</div>
-          {mayEdit ? <form action={saveBidResponseAction} className="workflow-form">
+          {mayEdit ? <ActionForm name="rfq-id-2" action={saveBidResponseAction} className="workflow-form">
             <input type="hidden" name="request_id" value={bid.id} /><input type="hidden" name="version" value={bid.version} />
             <div className="field-grid">
               <label className="field field-wide"><span>Scope</span><textarea name="scope" rows={4} minLength={5} maxLength={2000} required defaultValue={bid.scope} /></label>
@@ -72,8 +73,8 @@ export default async function BidPage({
               <label className="field"><span>Customer reference <small>optional</small></span><input name="customer_reference" minLength={2} maxLength={100} defaultValue={bid.customer_reference ?? ''} /></label>
               <label className="field"><span>Document link <small>optional</small></span><input name="document_url" type="url" maxLength={1000} placeholder="https://" defaultValue={bid.document_url ?? ''} /></label>
             </div>
-            <Button type="submit">Save response</Button>
-          </form> : <div className="form-spaced"><dl className="detail-grid">
+            <SubmitButton>Save response</SubmitButton>
+          </ActionForm> : <div className="form-spaced"><dl className="detail-grid">
             <div><dt>Scope</dt><dd>{bid.scope}</dd></div>
             <div><dt>Response amount</dt><dd>{amount}</dd></div>
             <div><dt>Customer reference</dt><dd>{bid.customer_reference ?? 'Not recorded'}</dd></div>

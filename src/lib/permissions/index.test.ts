@@ -14,6 +14,7 @@ import {
   canViewAudit,
   homePath,
   navigationForProfile,
+  navigationGroupsForProfile,
   navigationForRole,
   canAssignLeads,
   canManageLead,
@@ -63,6 +64,20 @@ describe('permissions', () => {
     expect(canViewAudit('auditor')).toBe(true)
     expect(canViewAudit('manager')).toBe(false)
     expect(navigationForRole('auditor').map((item) => item.href)).toContain('/audit')
+  })
+
+  it('groups the menu without adding or dropping a page', () => {
+    const profile = (role: Profile['role'], supervisor = false) => ({ id: '1', full_name: 'User', role, is_active: true, is_sales_supervisor: supervisor }) as Profile
+    for (const who of [profile('administrator'), profile('operations'), profile('sales'), profile('sales', true), profile('manager'), profile('auditor')]) {
+      const grouped = navigationGroupsForProfile(who).flatMap((group) => group.items.map((item) => item.href)).sort()
+      expect(grouped).toEqual(navigationForProfile(who).map((item) => item.href).sort())
+    }
+    expect(navigationGroupsForProfile(profile('administrator')).map((group) => group.label)).toEqual(['Marketing', 'My Work', 'Sales', 'Training', 'Finance and reports', 'Setup'])
+    expect(navigationGroupsForProfile(profile('operations')).map((group) => group.label)).toEqual(['My Work', 'Sales', 'Training', 'Finance and reports', 'Setup'])
+    expect(navigationGroupsForProfile(profile('operations')).at(-1)?.items.map((item) => item.label)).toEqual(['Setup', 'Marketing'])
+    expect(navigationGroupsForProfile(profile('sales')).map((group) => group.label)).toEqual(['My Work', 'Sales', 'Training', 'Marketing'])
+    expect(navigationGroupsForProfile(profile('manager'))[0].label).toBe('Finance and reports')
+    expect(navigationGroupsForProfile(profile('auditor'))[0].label).toBe('Finance and reports')
   })
 
   it('models Sales Supervisor as a scope rather than a sixth role', () => {

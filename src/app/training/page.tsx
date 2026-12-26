@@ -1,7 +1,8 @@
+import { ActionForm } from '@/components/ui/ActionForm'
+import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
-import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Notice } from '@/components/ui/Notice'
 import { createCatalogueSessionAction, createSessionAction } from '@/features/delivery/actions'
@@ -86,7 +87,7 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
       {canManage ? (
         <section className="workspace-section" aria-labelledby="catalogue-session-title">
           <div className="section-heading"><div><h2 id="catalogue-session-title">Create public or internal session inventory</h2><p>Start from the calendar, use configurable minimum participants, then publish public inventory for Sales selection.</p></div></div>
-          <form action={createCatalogueSessionAction} className="workflow-form">
+          <ActionForm name="training-1" action={createCatalogueSessionAction} className="workflow-form">
             <div className="field-grid field-grid-three">
               <label className="field"><span>Offering</span><select name="offering_type"><option value="public">Public / sellable</option><option value="internal">Internal academy use</option></select></label>
               <label className="field"><span>Course</span><select name="course_id" required defaultValue=""><option value="" disabled>Select course</option>{workspace.courses.map((item) => <option value={item.id} key={item.id}>{item.code} · {item.title}</option>)}</select></label>
@@ -101,8 +102,8 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
               <label className="field field-wide"><span>Delivery notes</span><textarea name="notes" rows={3} maxLength={2000} placeholder="Session purpose, joining instructions, or internal brief" /></label>
             </div>
             <p className="form-help">The database checks qualification, trainer availability, room/venue capacity, and overlapping schedule blocks before saving.</p>
-            <Button type="submit">Create draft session</Button>
-          </form>
+            <SubmitButton>Create draft session</SubmitButton>
+          </ActionForm>
         </section>
       ) : null}
 
@@ -112,7 +113,7 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
           {schedulableLines.length === 0 ? (
             <EmptyState>No accepted order lines are waiting for scheduling. Review the <Link className="table-link" href="/my-work">Operations handoff queue</Link>.</EmptyState>
           ) : (
-            <form action={createSessionAction} className="workflow-form">
+            <ActionForm name="training-2" action={createSessionAction} className="workflow-form">
               <div className="field-grid field-grid-three">
                 <label className="field field-wide"><span>Accepted order line</span><select name="order_line_id" required defaultValue=""><option value="" disabled>Select an order line</option>{schedulableLines.map((line) => { const order = orderById.get(line.order_id); const course = courseById.get(line.course_id); return <option value={line.id} key={line.id}>{displayNumber('ORD', order?.order_number ?? 0)} · {customerName.get(order?.customer_id ?? '')} · {course?.code} · {line.learning_type} · {line.participant_count} participants</option> })}</select></label>
                 <label className="field"><span>Qualified trainer</span><select name="trainer_id" required defaultValue=""><option value="" disabled>Select trainer</option>{workspace.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
@@ -123,8 +124,8 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
                 <label className="field field-wide"><span>Delivery notes</span><textarea name="notes" rows={3} maxLength={2000} placeholder="Trainer brief, room instructions, or joining details" /></label>
               </div>
               <p className="form-help">The database verifies trainer qualification, venue type and capacity, ordered headcount, and overlapping bookings before saving.</p>
-              <Button type="submit">Schedule session</Button>
-            </form>
+              <SubmitButton>Schedule session</SubmitButton>
+            </ActionForm>
           )}
         </section>
       ) : null}

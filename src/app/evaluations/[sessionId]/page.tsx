@@ -1,8 +1,9 @@
+import { ActionForm } from '@/components/ui/ActionForm'
+import { SubmitButton } from '@/components/ui/SubmitButton'
 import { headers } from 'next/headers'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
-import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { MetricCard } from '@/components/ui/MetricCard'
 import { currentManilaDate } from '@/features/delivery/calendar'
@@ -65,10 +66,10 @@ export default async function SessionEvaluationPage({
           {mayManage && state === 'collecting' && evaluation ? <>
             <p className="action-note">Send this link to the participants. The survey closes after {evaluation.closes_on}.</p>
             <CopyLink url={`${protocol}://${host}/survey/${evaluation.survey_token}`} />
-            <form action={setSurveyAction}><input type="hidden" name="session_id" value={session.id} /><input type="hidden" name="survey_action" value="close" /><Button className="button-secondary" type="submit">Close survey</Button></form>
+            <ActionForm name="evaluations-sessionid-1" action={setSurveyAction}><input type="hidden" name="session_id" value={session.id} /><input type="hidden" name="survey_action" value="close" /><SubmitButton className="button-secondary">Close survey</SubmitButton></ActionForm>
           </> : null}
-          {mayManage && started && ['not_started', 'to_evaluate'].includes(state) ? <form action={setSurveyAction} className="action-form"><input type="hidden" name="session_id" value={session.id} /><input type="hidden" name="survey_action" value="open" /><label className="field"><span>Survey closes on</span><input name="closes_on" type="date" min={today} required /></label><Button className={state === 'to_evaluate' ? 'button-secondary' : undefined} type="submit">{state === 'to_evaluate' ? 'Reopen survey' : 'Open survey'}</Button></form> : null}
-          {mayManage && session.status === 'completed' ? <form action={completeEvaluationAction} className="action-form"><input type="hidden" name="session_id" value={session.id} /><label className="field"><span>Evaluation summary</span><textarea name="summary" rows={4} minLength={5} maxLength={2000} required defaultValue={evaluation?.summary ?? ''} /></label><label className="field"><span>Follow-up <small>optional</small></span><textarea name="follow_up" rows={3} minLength={3} maxLength={2000} defaultValue={evaluation?.follow_up ?? ''} /></label><Button type="submit">{state === 'completed' ? 'Update evaluation' : 'Complete evaluation'}</Button>{state === 'collecting' ? <p className="action-note">Completing the evaluation closes the survey.</p> : null}</form> : null}
+          {mayManage && started && ['not_started', 'to_evaluate'].includes(state) ? <ActionForm name="evaluations-sessionid-2" action={setSurveyAction} className="action-form"><input type="hidden" name="session_id" value={session.id} /><input type="hidden" name="survey_action" value="open" /><label className="field"><span>Survey closes on</span><input name="closes_on" type="date" min={today} required /></label><SubmitButton className={state === 'to_evaluate' ? 'button-secondary' : undefined}>{state === 'to_evaluate' ? 'Reopen survey' : 'Open survey'}</SubmitButton></ActionForm> : null}
+          {mayManage && session.status === 'completed' ? <ActionForm name="evaluations-sessionid-3" action={completeEvaluationAction} className="action-form"><input type="hidden" name="session_id" value={session.id} /><label className="field"><span>Evaluation summary</span><textarea name="summary" rows={4} minLength={5} maxLength={2000} required defaultValue={evaluation?.summary ?? ''} /></label><label className="field"><span>Follow-up <small>optional</small></span><textarea name="follow_up" rows={3} minLength={3} maxLength={2000} defaultValue={evaluation?.follow_up ?? ''} /></label><SubmitButton>{state === 'completed' ? 'Update evaluation' : 'Complete evaluation'}</SubmitButton>{state === 'collecting' ? <p className="action-note">Completing the evaluation closes the survey.</p> : null}</ActionForm> : null}
           {mayManage && !started ? <p className="action-note">Open the survey once the session has started.</p> : null}
           {!mayManage ? <p className="action-note">Operations runs the survey and records the evaluation.</p> : null}
         </aside>

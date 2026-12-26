@@ -1,7 +1,8 @@
+import { ActionForm } from '@/components/ui/ActionForm'
+import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
-import { Button } from '@/components/ui/Button'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { displaySessionNumber, formatSessionDate, sessionSeatSummary } from '@/features/delivery/rules'
 import { confirmCostsAction, confirmRevenueAction, decidePnlAction } from '@/features/pnl/actions'
@@ -69,10 +70,10 @@ export default async function SessionPnlPage({
 
         <aside className="action-panel" aria-label="PnL actions">
           <h2>PnL actions</h2>
-          {mayRevenue ? <form action={confirmRevenueAction} className="action-form"><input type="hidden" name="session_id" value={session.id} /><label className="field"><span>Revenue</span><input name="revenue" inputMode="decimal" pattern="\d{1,12}(\.\d{1,2})?" title="Numbers only, up to two decimals" required defaultValue={String(pnl?.revenue ?? suggestion ?? 0)} /><small>Confirmed order seats total {money(suggestion)}.</small></label><Button type="submit">Confirm revenue</Button></form> : null}
-          {mayCosts ? <form action={confirmCostsAction} className="action-form"><input type="hidden" name="session_id" value={session.id} />{COSTS.map(([key, label]) => <label className="field" key={key}><span>{label} cost</span><input name={key} inputMode="decimal" pattern="\d{1,12}(\.\d{1,2})?" title="Numbers only, up to two decimals" required defaultValue={pnl?.[key] != null ? String(pnl[key]) : ''} /></label>)}<Button type="submit">Confirm costs</Button></form> : null}
-          {maySign && pnl ? <form action={decidePnlAction}><input type="hidden" name="session_id" value={session.id} /><input type="hidden" name="version" value={pnl.version} /><input type="hidden" name="decision" value="sign" /><Button type="submit">Sign PnL</Button></form> : null}
-          {mayReturn && pnl ? <form action={decidePnlAction} className="action-form"><input type="hidden" name="session_id" value={session.id} /><input type="hidden" name="version" value={pnl.version} /><input type="hidden" name="decision" value="return" /><label className="field"><span>What needs to change</span><textarea name="reason" rows={3} minLength={5} maxLength={1000} required /></label><Button className="button-secondary" type="submit">Return PnL</Button></form> : null}
+          {mayRevenue ? <ActionForm name="pnl-sessionid-1" action={confirmRevenueAction} className="action-form"><input type="hidden" name="session_id" value={session.id} /><label className="field"><span>Revenue</span><input name="revenue" inputMode="decimal" pattern="\d{1,12}(\.\d{1,2})?" title="Numbers only, up to two decimals" required defaultValue={String(pnl?.revenue ?? suggestion ?? 0)} /><small>Confirmed order seats total {money(suggestion)}.</small></label><SubmitButton>Confirm revenue</SubmitButton></ActionForm> : null}
+          {mayCosts ? <ActionForm name="pnl-sessionid-2" action={confirmCostsAction} className="action-form"><input type="hidden" name="session_id" value={session.id} />{COSTS.map(([key, label]) => <label className="field" key={key}><span>{label} cost</span><input name={key} inputMode="decimal" pattern="\d{1,12}(\.\d{1,2})?" title="Numbers only, up to two decimals" required defaultValue={pnl?.[key] != null ? String(pnl[key]) : ''} /></label>)}<SubmitButton>Confirm costs</SubmitButton></ActionForm> : null}
+          {maySign && pnl ? <ActionForm name="pnl-sessionid-3" action={decidePnlAction}><input type="hidden" name="session_id" value={session.id} /><input type="hidden" name="version" value={pnl.version} /><input type="hidden" name="decision" value="sign" /><SubmitButton>Sign PnL</SubmitButton></ActionForm> : null}
+          {mayReturn && pnl ? <ActionForm name="pnl-sessionid-4" action={decidePnlAction} className="action-form"><input type="hidden" name="session_id" value={session.id} /><input type="hidden" name="version" value={pnl.version} /><input type="hidden" name="decision" value="return" /><label className="field"><span>What needs to change</span><textarea name="reason" rows={3} minLength={5} maxLength={1000} required /></label><SubmitButton className="button-secondary">Return PnL</SubmitButton></ActionForm> : null}
           {!mayRevenue && !mayCosts && !maySign && !mayReturn ? <p className="action-note">{pnl?.status === 'signed' ? 'This PnL is signed. A manager returns it before anyone changes figures.' : canSignPnl(profile) ? 'Sales and Operations confirm the figures before you sign.' : 'You have read access to this PnL.'}</p> : null}
         </aside>
       </div>

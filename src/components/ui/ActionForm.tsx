@@ -42,11 +42,13 @@ export function ActionForm({
   name,
   action,
   className,
+  'aria-label': ariaLabel,
   children,
 }: {
   name: string
   action: (formData: FormData) => void | Promise<void>
   className?: string
+  'aria-label'?: string
   children: ReactNode
 }) {
   const form = useRef<HTMLFormElement>(null)
@@ -83,6 +85,7 @@ export function ActionForm({
       ref={form}
       action={action}
       className={className}
+      aria-label={ariaLabel}
       onSubmit={(event) => {
         if (lock.current) {
           event.preventDefault()
