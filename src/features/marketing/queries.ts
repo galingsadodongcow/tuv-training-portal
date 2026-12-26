@@ -5,7 +5,7 @@ import type { MarketingWorkspace } from './types'
 export async function getMarketingWorkspace(): Promise<MarketingWorkspace> {
   const supabase = await createClient()
   const [courses, sessions, requests] = await Promise.all([
-    supabase.from('course_webshop').select('course_id, pimcore_id, is_live'),
+    fetchAll((from, to) => supabase.from('course_webshop').select('course_id, pimcore_id, is_live').order('course_id').range(from, to)),
     fetchAll((from, to) => supabase.from('session_webshop').select('session_id, docebo_id, is_live, listed_starts_at').order('session_id').range(from, to)),
     fetchAll((from, to) => supabase.from('marketing_requests').select('id, request_number, kind, title, details, needed_by, status, response_note, version, requested_by, session_id').order('needed_by').order('id').range(from, to)),
   ])

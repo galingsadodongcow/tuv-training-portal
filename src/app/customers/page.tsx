@@ -38,7 +38,12 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const contactsOf = new Map<string, Contact[]>()
   for (const contact of workspace.contacts) contactsOf.set(contact.customer_id, [...(contactsOf.get(contact.customer_id) ?? []), contact])
   const openLeads = new Map<string, number>()
-  for (const inquiry of workspace.inquiries) if (!CLOSED.includes(inquiry.status)) openLeads.set(inquiry.customer_id, (openLeads.get(inquiry.customer_id) ?? 0) + 1)
+  // The lead a row opens when a company has exactly one open lead.
+  const firstOpenLead = new Map<string, string>()
+  for (const inquiry of workspace.inquiries) if (!CLOSED.includes(inquiry.status)) {
+    openLeads.set(inquiry.customer_id, (openLeads.get(inquiry.customer_id) ?? 0) + 1)
+    if (!firstOpenLead.has(inquiry.customer_id)) firstOpenLead.set(inquiry.customer_id, inquiry.id)
+  }
   const orderCount = new Map<string, number>()
   for (const order of workspace.orders) orderCount.set(order.customer_id, (orderCount.get(order.customer_id) ?? 0) + 1)
 
@@ -117,10 +122,12 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           </tr></thead><tbody>{page.rows.map(({ customer, contacts, activeContacts, leads, orders, stage: rowStage }) => {
             const first = contacts.find((item) => item.is_active)
             const href = `/customers/${customer.id}`
+            const onlyLead = firstOpenLead.get(customer.id)
             // One step per company: the gap that blocks work first, then the open work.
-            const step = !customer.sap_customer_number && orders > 0 && mayWrite ? <Link className="table-link" href={`${href}#sap-title`}>Add SAP number</Link>
-              : activeContacts === 0 && mayWrite && rowStage !== 'archived' ? <Link className="table-link" href={`${href}#contacts-title`}>Add a contact</Link>
-              : leads > 0 ? <Link className="table-link" href={`${href}#history-title`}>{leads === 1 ? 'Open lead' : `${leads} open leads`}</Link>
+            const step = !customer.sap_customer_number && orders > 0 && mayWrite ? <Link className="table-link" href={`${href}?edit=sap#sap-title`}>Add SAP number</Link>
+              : activeContacts === 0 && mayWrite && rowStage !== 'archived' ? <Link className="table-link" href={`${href}?tab=contacts&add=contact#tab-title`}>Add a contact</Link>
+              : leads === 1 && onlyLead ? <Link className="table-link" href={`/leads/${onlyLead}`}>Open lead</Link>
+              : leads > 0 ? <Link className="table-link" href={`${href}?tab=leads#tab-title`}>{`${leads} open leads`}</Link>
               : null
             return <tr key={customer.id}>
               <td data-label="Customer"><Link className="cell-title table-link" href={href}>{customer.name}</Link><span className="cell-subtitle">{customer.email_domain ?? 'No domain recorded'}{first ? ` · ${first.full_name}` : ''}</span></td>

@@ -1,3 +1,4 @@
+import { currentManilaDate } from '@/features/delivery/calendar'
 import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
@@ -29,7 +30,7 @@ export default async function BidsPage({ searchParams }: { searchParams: Promise
   if (!profile?.is_active || !canViewBids(profile.role)) redirect('/')
   const [workspace, bids, params] = await Promise.all([getCommercialWorkspace(), getBidRequests(), searchParams])
   const { message, error, new: askedNew, ...query } = params
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  const today = currentManilaDate()
   const customerName = new Map(workspace.customers.map((item) => [item.id, item.name]))
   const profileName = new Map(workspace.profiles.map((item) => [item.id, item.full_name]))
   const inquiryById = new Map(workspace.inquiries.map((item) => [item.id, item]))

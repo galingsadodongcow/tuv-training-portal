@@ -95,10 +95,13 @@ test('a new course takes a price and a qualified trainer, and is then scheduled'
   await page.goto('/administration?tab=trainers&add=trainer')
   await page.locator('form', { hasText: 'Create trainer' }).locator('input[name="name"]').fill(trainer)
   await page.getByRole('button', { name: 'Create trainer' }).click()
+  await saved(page, /Trainer/)
   await page.getByRole('link', { name: `Add qualification for ${trainer}` }).click()
   await choose(page, 'Add qualification', 'course_id', code)
   await page.getByRole('button', { name: 'Add qualification' }).click()
-  await expect(row(page, trainer)).toContainText(code)
+  // The trainer's name holds the course code, so the row text alone does not prove the save. Wait for the answer.
+  await saved(page, 'Trainer qualification added.')
+  await expect(row(page, trainer).getByRole('cell').nth(1)).toContainText(code)
   await page.goto(`/administration?q=${code}`)
   await expect(row(page, code).getByRole('link', { name: '1 trainer' })).toBeVisible()
 

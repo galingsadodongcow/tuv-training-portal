@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { currentManilaDate } from '@/features/delivery/calendar'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { ActionForm } from '@/components/ui/ActionForm'
@@ -49,7 +50,8 @@ export default async function CustomerPage({
   const contactName = new Map(contacts.map((item) => [item.id, item.full_name]))
   const courseName = new Map(workspace.courses.map((item) => [item.id, `${item.code} · ${item.title}`]))
   const now = new Date().toISOString()
-  const today = now.slice(0, 10)
+  // Follow-ups and deadlines are business dates, so "today" is the day in Manila, as on My Work.
+  const today = currentManilaDate()
 
   // Training history: the sessions the customer's order lines sit in. Seats, no participant names.
   const orderOf = new Map(orders.map((item) => [item.id, item]))

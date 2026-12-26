@@ -3,6 +3,7 @@ import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { CustomerContactFields } from '@/features/sales/CustomerContactFields'
 import { AppShell } from '@/components/AppShell'
 import { getMailboxImportKinds } from '@/features/mailbox/queries'
 import { LeadList } from '@/features/sales/LeadList'
@@ -35,7 +36,6 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const tab = TABS.find((item) => item.key === askedTab) ?? TABS[0]
   const mayWrite = canWriteSales(profile)
   const showNew = mayWrite && askedNew === '1'
-  const customerName = new Map(workspace.customers.map((item) => [item.id, item.name]))
   const salesProfiles = workspace.profiles.filter((item) => item.role === 'sales')
   const counts = {
     pipeline: workspace.inquiries.filter((item) => !['won', 'lost'].includes(item.status)).length,
@@ -59,8 +59,11 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
           <ActionForm name="sales-1" action={createInquiryAction} className="workflow-form">
             <div className="field-grid field-grid-three">
               <label className="field"><span>Channel</span><select name="channel" required defaultValue=""><option value="" disabled>Choose channel</option>{Object.entries(LEAD_CHANNELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-              <label className="field"><span>Customer</span><select name="customer_id" required defaultValue={forCustomer?.id ?? ''}><option value="" disabled>Choose customer</option>{workspace.customers.filter((item) => item.status === 'active').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-              <label className="field"><span>Contact <small>optional</small></span><select name="contact_id" defaultValue=""><option value="">Not selected</option>{workspace.contacts.filter((item) => item.is_active && (!forCustomer || item.customer_id === forCustomer.id)).map((item) => <option key={item.id} value={item.id}>{customerName.get(item.customer_id)} · {item.full_name}</option>)}</select></label>
+              <CustomerContactFields
+                customers={workspace.customers.filter((item) => item.status === 'active').map((item) => ({ id: item.id, name: item.name, sap: item.sap_customer_number, domain: item.email_domain }))}
+                contacts={workspace.contacts.filter((item) => item.is_active).map((item) => ({ id: item.id, customerId: item.customer_id, name: item.full_name }))}
+                initialCustomerId={forCustomer?.id}
+              />
               <label className="field"><span>Primary course <small>optional</small></span><select name="course_id" defaultValue=""><option value="">To be confirmed</option>{workspace.courses.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.title}</option>)}</select></label>
               <label className="field field-wide"><span>Training requirement</span><textarea name="requirement_summary" rows={3} minLength={5} maxLength={1000} required /></label>
               <label className="field"><span>Participant estimate</span><input name="participant_estimate" type="number" min="1" step="1" /></label>

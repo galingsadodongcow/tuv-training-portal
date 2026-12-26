@@ -47,7 +47,7 @@ test('one save records attendance for the roster, and a refused row keeps its re
   await expect(field(rows.nth(1), 'attendance')).toHaveValue('present')
   await expect(field(rows.nth(1), 'minutes')).not.toHaveValue('')
   await operations.getByRole('button', { name: 'Set to passed' }).click()
-  await field(rows.nth(1), 'score').fill(String(50 + Math.floor(Math.random() * 5000) / 100))
+  await field(rows.nth(1), 'score').fill((50 + Math.floor(Math.random() * 5000) / 100).toFixed(2))
   await save.dblclick()
 
   const refused = operations.locator(`tr[data-participant="${firstId}"]`)
@@ -63,7 +63,7 @@ test('one save records attendance for the roster, and a refused row keeps its re
   // Correct the row and save again. Then a save without changes writes nothing.
   await field(refused, 'assessment').selectOption('not_required')
   // A new score makes this a change on a repeat run too, when the row is already corrected.
-  await field(refused, 'score').fill(String(Math.floor(Math.random() * 4000) / 100))
+  await field(refused, 'score').fill((Math.floor(Math.random() * 4000) / 100).toFixed(2))
   await save.click()
   await expect(operations.getByRole('status').filter({ hasText: /Attendance saved for \d+ participants?\./ })).toBeVisible()
   await expect(refused.locator('.row-problem')).toHaveCount(0)

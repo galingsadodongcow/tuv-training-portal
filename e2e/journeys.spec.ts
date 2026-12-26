@@ -42,7 +42,9 @@ test('a new customer goes from first contact to an order accepted by Operations'
 
   // Lead, opened from the customer, with the customer already chosen.
   await rep.getByRole('link', { name: 'New inquiry' }).first().click()
-  await expect(rep.locator('select[name="customer_id"] option:checked')).toHaveText(company)
+  await expect(rep.locator('input[name="customer_lookup"]')).toHaveValue(new RegExp(`^${company}`))
+  // The contact list holds this customer's people only.
+  await expect(rep.locator('select[name="contact_id"] option')).toHaveCount(2)
   await rep.locator('select[name="channel"]').selectOption('webshop')
   // The handoff to Operations later needs a customer contact on the order.
   const contact = rep.locator('select[name="contact_id"]')
