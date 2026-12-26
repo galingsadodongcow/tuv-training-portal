@@ -10,7 +10,9 @@ import {
   assignTrainerAction,
   decideGoNoGoAction,
   issueCertificateAction,
+  grantPartialCertificateAction,
   issueEligibleCertificatesAction,
+  withdrawPartialCertificateAction,
   requestCertificateSignoffAction,
   signCertificatesAction,
   recordOutcomeSheetAction,
@@ -85,8 +87,13 @@ export default async function SessionDetailPage({
   const rowProblems = decodeProblems(notice.rows)
   const canRecord = canManage && ['in_progress', 'completed'].includes(session.status)
   const sheetRows = roster.filter((item) => ['registered', 'confirmed', 'completed', 'no_show'].includes(item.status))
-  const certificateRows = roster.filter((item) => item.certificate_status !== 'not_eligible')
+  const decisionOf = new Map(workspace.certificateDecisions.map((item) => [item.participant_id, item]))
+  // A participant who missed time waits for a management decision. Shown once the rule is in the database.
+  const awaitsDecision = (item: (typeof roster)[number]) => workspace.decisionRule && item.status === 'completed' && item.attendance_status === 'partial'
+    && item.certificate_status === 'not_eligible' && (item.assessment_status === 'passed' || item.assessment_status === 'not_required')
+  const certificateRows = roster.filter((item) => item.certificate_status !== 'not_eligible' || awaitsDecision(item))
   const assessed = course?.assessment_required ?? false
+  const undecided = roster.filter(awaitsDecision).length
   const signoff = workspace.certificateSignoffs.find((item) => item.session_id === session.id)
   const signed = !workspace.signoffRule || Boolean(signoff?.signed_at)
   const canSign = canSignCertificates(profile)
@@ -119,7 +126,7 @@ export default async function SessionDetailPage({
       {canManage && session.status === 'completed' && eligible > 0 && signed ? <div className="next-action"><p><strong>Next step.</strong> {workspace.signoffRule ? `${nameOf(signoff?.signed_by)} signed off. ` : ''}{certificateWord} {eligible === 1 ? 'is' : 'are'} ready to issue.</p><ActionForm name="issueEligibleCertificatesAction-8" action={issueEligibleCertificatesAction}><input type="hidden" name="session_id" value={session.id} />{tabField}<SubmitButton>Issue all eligible certificates</SubmitButton></ActionForm></div> : null}
       {canManage && session.status === 'completed' && eligible > 0 && !signed && !signoff ? <div className="next-action"><p><strong>Next step.</strong> {certificateWord} {eligible === 1 ? 'is' : 'are'} prepared. Ask a manager for sign-off before you issue.</p><ActionForm name="request-signoff" action={requestCertificateSignoffAction}><input type="hidden" name="session_id" value={session.id} />{tabField}<SubmitButton>Ask for sign-off</SubmitButton></ActionForm></div> : null}
       {session.status === 'completed' && eligible > 0 && !signed && signoff && !canSign ? <div className="next-action"><p><strong>Waiting for sign-off.</strong> {nameOf(signoff.requested_by)} asked on {formatSessionDate(signoff.requested_at)}. A manager signs off {certificateWord}.</p></div> : null}
-      {session.status === 'completed' && eligible > 0 && !signed && signoff && canSign ? <div className="next-action"><p><strong>Your sign-off.</strong> {nameOf(signoff.requested_by)} prepared {certificateWord}. Check the results on the Attendance and certificates tab, then sign.</p><ActionForm name="sign-certificates" action={signCertificatesAction}><input type="hidden" name="session_id" value={session.id} />{tabField}<SubmitButton>Sign off {certificateWord}</SubmitButton></ActionForm></div> : null}
+      {session.status === 'completed' && eligible > 0 && !signed && signoff && canSign ? <div className="next-action"><p><strong>Your sign-off.</strong> {nameOf(signoff.requested_by)} prepared {certificateWord}. Check the results on the Attendance and certificates tab, then sign.{undecided ? ` ${undecided} participant${undecided === 1 ? '' : 's'} missed time and ${undecided === 1 ? 'waits' : 'wait'} for your decision.` : ''}</p><ActionForm name="sign-certificates" action={signCertificatesAction}><input type="hidden" name="session_id" value={session.id} />{tabField}<SubmitButton>Sign off {certificateWord}</SubmitButton></ActionForm></div> : null}
 
       <nav className="tabs" aria-label="Session sections">
         {tabs.map((item) => <Link key={item.key} href={`/training/sessions/${session.id}?tab=${item.key}`} className={`tab${item.key === tab ? ' tab-active' : ''}`} aria-current={item.key === tab ? 'page' : undefined}>{item.label}</Link>)}
@@ -237,17 +244,21 @@ export default async function SessionDetailPage({
           </section>
 
           <section className="workspace-section" aria-labelledby="certificate-title">
-            <div className="section-heading"><div><h2 id="certificate-title">Certificates</h2><p>{assessed ? 'A participant is ready after attendance on all days and a passed assessment.' : 'A participant is ready after attendance on all days. This course has no assessment.'}{workspace.signoffRule ? ' A manager signs off before certificates are issued.' : ''}</p></div></div>
+            <div className="section-heading"><div><h2 id="certificate-title">Certificates</h2><p>{assessed ? 'A participant is ready after attendance on all days and a passed assessment.' : 'A participant is ready after attendance on all days. This course has no assessment.'}{workspace.decisionRule ? ' After missed time a manager decides.' : ''}{workspace.signoffRule ? ' A manager signs off before certificates are issued.' : ''}</p></div></div>
             {certificateRows.length === 0 ? <EmptyState>No certificate is ready yet.</EmptyState> : (
-              <div className="table-wrap"><table><thead><tr><th>Participant</th><th>Status</th><th>Certificate</th>{canManage ? <th>Actions</th> : null}</tr></thead><tbody>
+              <div className="table-wrap"><table><thead><tr><th>Participant</th><th>Status</th><th>Certificate</th>{canManage || canSign ? <th>Actions</th> : null}</tr></thead><tbody>
                 {certificateRows.map((participant) => (
                   <tr key={participant.id}>
                     <td><span className="cell-title">{participant.full_name}</span><span className="cell-subtitle">{displayParticipantNumber(participant.participant_number)}</span></td>
-                    <td><span className={`workflow-status status-${participant.certificate_status}`}>{words(participant.certificate_status)}</span></td>
+                    <td>{awaitsDecision(participant) ? <><span className="workflow-status status-pending">Missed time</span><span className="cell-subtitle">{(participant.attended_minutes ?? 0).toLocaleString()} of {durationMinutes.toLocaleString()} minutes. A manager decides.</span></> : <span className={`workflow-status status-${participant.certificate_status}`}>{words(participant.certificate_status)}</span>}{decisionOf.has(participant.id) ? <span className="cell-subtitle">Granted after missed time by {nameOf(decisionOf.get(participant.id)?.decided_by)}: {decisionOf.get(participant.id)?.reason}</span> : null}</td>
                     <td>{participant.certificate_number ? <Link className="table-link code" href={`/certificates/${participant.id}`}>{participant.certificate_number}</Link> : '—'}</td>
                     {canManage ? <td><div className="participant-actions">
                       {session.status === 'completed' && signed && participant.certificate_status === 'eligible' ? <ActionForm name={`issue-${participant.id}`} action={issueCertificateAction}><input type="hidden" name="session_id" value={session.id} />{tabField}<input type="hidden" name="participant_id" value={participant.id} /><SubmitButton className="button-small">Issue certificate</SubmitButton></ActionForm> : null}
                       {profile.role === 'administrator' && participant.certificate_status === 'issued' ? <details><summary>Revoke certificate</summary><ActionForm name={`revoke-${participant.id}`} action={revokeCertificateAction} className="action-form"><input type="hidden" name="session_id" value={session.id} />{tabField}<input type="hidden" name="participant_id" value={participant.id} /><label className="field"><span>Reason</span><input name="reason" minLength={5} required /></label><SubmitButton className="button-small">Revoke</SubmitButton></ActionForm></details> : null}
+                    </div></td> : null}
+                    {!canManage && canSign ? <td><div className="participant-actions">
+                      {awaitsDecision(participant) ? <details><summary>Grant certificate</summary><ActionForm name={`grant-${participant.id}`} action={grantPartialCertificateAction} className="action-form"><input type="hidden" name="session_id" value={session.id} />{tabField}<input type="hidden" name="participant_id" value={participant.id} /><label className="field"><span>Reason <em>required</em></span><input name="reason" minLength={5} maxLength={500} required /></label><SubmitButton className="button-small">Grant certificate</SubmitButton></ActionForm></details> : null}
+                      {decisionOf.has(participant.id) && participant.certificate_status === 'eligible' ? <ActionForm name={`withdraw-${participant.id}`} action={withdrawPartialCertificateAction}><input type="hidden" name="session_id" value={session.id} />{tabField}<input type="hidden" name="participant_id" value={participant.id} /><SubmitButton className="button-quiet button-small" aria-label={`Withdraw the decision for ${participant.full_name}`}>Withdraw decision</SubmitButton></ActionForm> : null}
                     </div></td> : null}
                   </tr>
                 ))}

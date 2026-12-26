@@ -1,8 +1,8 @@
 \set ON_ERROR_STOP on
 
 -- Run as the local/staging postgres role after all migrations and the sample data.
--- Checks the three rules of 20261226170000: all days for a certificate, the course
--- assessment setting, and the manager sign-off before a certificate is issued.
+-- Checks the rules of 20261226170000: all days for a certificate, the management decision
+-- after missed time, the course assessment setting, and the manager sign-off before issue.
 -- Everything runs in one transaction that is rolled back, so no data changes.
 
 begin;
@@ -68,6 +68,49 @@ begin
   if academy_v2.record_participant_outcome(p3, 'absent', 0, 'not_required') <> 'not_eligible' then
     raise exception 'An absent participant must not be eligible';
   end if;
+
+  -- Management decision: p1 passed with missed time. Operations cannot grant, a manager can, with a reason.
+  if academy_v2.record_participant_outcome(p1, 'partial', 30, 'passed') <> 'not_eligible' then
+    raise exception 'Partial attendance with a passed assessment must wait for management';
+  end if;
+  begin
+    perform academy_v2.grant_partial_certificate(p1, 'Missed one hour, medical reason');
+    raise exception 'Operations granted a certificate after missed time';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('request.jwt.claims', json_build_object('sub', mgr, 'role', 'authenticated')::text, true);
+  begin
+    perform academy_v2.grant_partial_certificate(p1, 'ok');
+    raise exception 'A decision without a real reason was accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    perform academy_v2.grant_partial_certificate(p2, 'Full attendance needs no decision');
+    raise exception 'A decision was accepted for full attendance';
+  exception when check_violation then null;
+  end;
+  perform academy_v2.grant_partial_certificate(p1, 'Missed one hour, medical reason');
+  select count(*) into seen from academy_v2.participant_certificate_decisions where participant_id = p1;
+  if seen <> 1 then raise exception 'The manager cannot read the decision'; end if;
+  set local role none;
+  if (select certificate_status from academy_v2.participants where id = p1) <> 'eligible' then raise exception 'The decision did not make the participant eligible'; end if;
+  set local role authenticated;
+  perform academy_v2.withdraw_partial_certificate(p1);
+  perform academy_v2.grant_partial_certificate(p1, 'Granted again after review');
+  -- A changed outcome clears the decision.
+  perform set_config('request.jwt.claims', json_build_object('sub', ops, 'role', 'authenticated')::text, true);
+  begin
+    insert into academy_v2.participant_certificate_decisions(participant_id, session_id, reason, decided_by) values (p3, target, 'direct write', ops);
+    raise exception 'The decision table accepted a direct write';
+  exception when insufficient_privilege then null;
+  end;
+  if academy_v2.record_participant_outcome(p1, 'partial', 20, 'passed') <> 'not_eligible' then
+    raise exception 'A changed outcome must clear the management decision';
+  end if;
+  set local role none;
+  if exists (select 1 from academy_v2.participant_certificate_decisions where participant_id = p1) then raise exception 'The decision row stayed after the outcome changed'; end if;
+  set local role authenticated;
+  perform academy_v2.record_participant_outcome(p1, 'present', 60, 'failed');
 
   -- Rule 3: sign-off needs a completed session.
   begin

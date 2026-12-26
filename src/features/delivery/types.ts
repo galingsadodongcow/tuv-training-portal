@@ -96,6 +96,15 @@ export interface DeliveryCourse {
   assessment_required?: boolean
 }
 
+/** A manager's decision to grant a certificate to a participant who missed time. */
+export interface CertificateDecision {
+  participant_id: string
+  session_id: string
+  reason: string
+  decided_by: string
+  decided_at: string
+}
+
 /** A manager's sign-off of the certificates of one session. */
 export interface CertificateSignoff {
   session_id: string
@@ -189,6 +198,9 @@ export interface DeliveryWorkspace {
   reservations: SessionReservation[]
   categories: DeliveryCategory[]
   certificateSignoffs: CertificateSignoff[]
+  certificateDecisions: CertificateDecision[]
+  /** False while the database does not hold the management decision yet. */
+  decisionRule: boolean
   /** False while the database does not hold the sign-off rule yet. Certificates are then issued as before. */
   signoffRule: boolean
 }

@@ -96,6 +96,13 @@ begin
     jsonb_build_object('attendance_status', p_attendance_status, 'assessment_status', p_assessment_status,
       'certificate_status', next_certificate_status));
 
+  -- A management decision covered the outcome as it was. A change clears it.
+  delete from academy_v2.participant_certificate_decisions where participant_id = p_participant_id;
+  if found then
+    insert into academy_v2.audit_events(actor_id, action, entity_type, entity_id, details)
+    values (actor, 'participant.partial_certificate_withdrawn', 'participant', p_participant_id::text, jsonb_build_object('by', 'outcome changed'));
+  end if;
+
   -- Rule 3: the sign-off covered the outcomes as they were. A change withdraws it.
   delete from academy_v2.session_certificate_signoffs where session_id = participant_row.session_id;
   if found then
@@ -220,3 +227,92 @@ revoke all on function academy_v2.request_certificate_signoff(uuid) from public,
 grant execute on function academy_v2.request_certificate_signoff(uuid) to authenticated;
 revoke all on function academy_v2.sign_certificates(uuid) from public, anon;
 grant execute on function academy_v2.sign_certificates(uuid) to authenticated;
+
+-- 1b. Management decides when a participant missed time (business answer of 2026-12-26:
+-- "decided upon by management"). The rule stays: partial attendance earns no certificate.
+-- A manager grants one for a named participant, with a reason. Operations cannot.
+-- A changed outcome clears the decision, like the sign-off.
+create table academy_v2.participant_certificate_decisions (
+  participant_id uuid primary key references academy_v2.participants(id) on delete cascade,
+  session_id uuid not null references academy_v2.sessions(id) on delete cascade,
+  reason text not null check (char_length(btrim(reason)) between 5 and 500),
+  decided_by uuid not null references academy_v2.profiles(id),
+  decided_at timestamptz not null default now()
+);
+create index participant_certificate_decisions_session_idx on academy_v2.participant_certificate_decisions(session_id);
+alter table academy_v2.participant_certificate_decisions enable row level security;
+revoke all on academy_v2.participant_certificate_decisions from public, anon, authenticated;
+grant select on academy_v2.participant_certificate_decisions to authenticated;
+-- Visible with the session: the sessions read rules decide.
+create policy participant_certificate_decisions_read on academy_v2.participant_certificate_decisions
+  for select to authenticated using (session_id in (select s.id from academy_v2.sessions s));
+
+create function academy_v2_private.grant_partial_certificate(p_participant_id uuid, p_reason text) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  actor uuid := (select auth.uid());
+  participant_row academy_v2.participants%rowtype;
+begin
+  if actor is null or not academy_v2_private.has_role(array['manager']::text[]) then
+    raise exception 'Manager access required' using errcode = '42501';
+  end if;
+  if p_reason is null or char_length(btrim(p_reason)) < 5 or char_length(btrim(p_reason)) > 500 then
+    raise exception 'Give a reason of 5 to 500 characters' using errcode = '23514';
+  end if;
+  select * into participant_row from academy_v2.participants where id = p_participant_id for update;
+  if participant_row.id is null or participant_row.status <> 'completed' or participant_row.attendance_status <> 'partial' then
+    raise exception 'This decision is for a participant with partial attendance' using errcode = '23514';
+  end if;
+  if participant_row.assessment_status not in ('not_required', 'passed') then
+    raise exception 'A participant who did not pass the assessment gets no certificate' using errcode = '23514';
+  end if;
+  if participant_row.certificate_status <> 'not_eligible' then
+    raise exception 'This participant already has a certificate decision' using errcode = '23514';
+  end if;
+  update academy_v2.participants set certificate_status = 'eligible' where id = p_participant_id;
+  insert into academy_v2.participant_certificate_decisions(participant_id, session_id, reason, decided_by)
+  values (p_participant_id, participant_row.session_id, btrim(p_reason), actor);
+  insert into academy_v2.audit_events(actor_id, action, entity_type, entity_id, details)
+  values (actor, 'participant.partial_certificate_granted', 'participant', p_participant_id::text,
+    jsonb_build_object('reason', btrim(p_reason), 'attended_minutes', participant_row.attended_minutes));
+end;
+$$;
+
+create function academy_v2_private.withdraw_partial_certificate(p_participant_id uuid) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  actor uuid := (select auth.uid());
+  participant_row academy_v2.participants%rowtype;
+begin
+  if actor is null or not academy_v2_private.has_role(array['manager']::text[]) then
+    raise exception 'Manager access required' using errcode = '42501';
+  end if;
+  select * into participant_row from academy_v2.participants where id = p_participant_id for update;
+  if participant_row.id is null or participant_row.certificate_status <> 'eligible'
+    or not exists (select 1 from academy_v2.participant_certificate_decisions d where d.participant_id = p_participant_id) then
+    raise exception 'There is no management decision to withdraw, or the certificate is already issued' using errcode = '23514';
+  end if;
+  update academy_v2.participants set certificate_status = 'not_eligible' where id = p_participant_id;
+  delete from academy_v2.participant_certificate_decisions where participant_id = p_participant_id;
+  insert into academy_v2.audit_events(actor_id, action, entity_type, entity_id, details)
+  values (actor, 'participant.partial_certificate_withdrawn', 'participant', p_participant_id::text, jsonb_build_object('by', 'manager'));
+end;
+$$;
+
+revoke all on function academy_v2_private.grant_partial_certificate(uuid, text) from public, anon;
+grant execute on function academy_v2_private.grant_partial_certificate(uuid, text) to authenticated;
+revoke all on function academy_v2_private.withdraw_partial_certificate(uuid) from public, anon;
+grant execute on function academy_v2_private.withdraw_partial_certificate(uuid) to authenticated;
+
+create function academy_v2.grant_partial_certificate(p_participant_id uuid, p_reason text) returns void
+language sql set search_path = ''
+as $$ select academy_v2_private.grant_partial_certificate(p_participant_id, p_reason); $$;
+create function academy_v2.withdraw_partial_certificate(p_participant_id uuid) returns void
+language sql set search_path = ''
+as $$ select academy_v2_private.withdraw_partial_certificate(p_participant_id); $$;
+revoke all on function academy_v2.grant_partial_certificate(uuid, text) from public, anon;
+grant execute on function academy_v2.grant_partial_certificate(uuid, text) to authenticated;
+revoke all on function academy_v2.withdraw_partial_certificate(uuid) from public, anon;
+grant execute on function academy_v2.withdraw_partial_certificate(uuid) to authenticated;

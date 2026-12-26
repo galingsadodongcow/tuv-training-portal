@@ -25,9 +25,10 @@ export async function getDeliveryWorkspace(): Promise<DeliveryWorkspace> {
   const webshopUrl = new Map(((webshop.error ? [] : webshop.data) ?? []).map((row) => [row.id as string, row.webshop_url as string]))
 
   // Read apart for the same reason: before the rules reach the database, the pages work as before.
-  const [assessed, signoffs] = await Promise.all([
+  const [assessed, signoffs, decisions] = await Promise.all([
     supabase.from('courses').select('id').eq('assessment_required', true),
     supabase.from('session_certificate_signoffs').select('session_id, requested_at, requested_by, signed_at, signed_by'),
+    supabase.from('participant_certificate_decisions').select('participant_id, session_id, reason, decided_by, decided_at'),
   ])
   const assessedCourses = new Set(((assessed.error ? [] : assessed.data) ?? []).map((row) => row.id as string))
 
@@ -51,5 +52,7 @@ export async function getDeliveryWorkspace(): Promise<DeliveryWorkspace> {
     categories: (results[13].data ?? []) as DeliveryWorkspace['categories'],
     certificateSignoffs: ((signoffs.error ? [] : signoffs.data) ?? []) as DeliveryWorkspace['certificateSignoffs'],
     signoffRule: !signoffs.error,
+    certificateDecisions: ((decisions.error ? [] : decisions.data) ?? []) as DeliveryWorkspace['certificateDecisions'],
+    decisionRule: !decisions.error,
   }
 }

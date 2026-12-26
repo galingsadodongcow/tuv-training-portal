@@ -249,6 +249,34 @@ export async function signCertificatesAction(formData: FormData) {
   finish(returnPath, 'message', 'Certificates signed off. Operations issues them now.')
 }
 
+/** A manager grants a certificate to a participant who missed time, with a reason. */
+export async function grantPartialCertificateAction(formData: FormData) {
+  const sessionId = value(formData, 'session_id')
+  const returnPath = sessionPath(formData, sessionId)
+  const profile = await getCurrentProfile()
+  if (!profile?.is_active || !canSignCertificates(profile)) finish(returnPath, 'error', 'Only a manager decides on a certificate after missed time.')
+  const reason = value(formData, 'reason')
+  if (reason.length < 5 || reason.length > 500) finish(returnPath, 'error', 'Give a reason of 5 to 500 characters.')
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('grant_partial_certificate', { p_participant_id: value(formData, 'participant_id'), p_reason: reason })
+  if (error) finish(returnPath, 'error', databaseMessage(error))
+  refreshSession(sessionId)
+  finish(returnPath, 'message', 'Certificate granted. The participant is ready for a certificate.')
+}
+
+/** A manager takes the decision back, before the certificate is issued. */
+export async function withdrawPartialCertificateAction(formData: FormData) {
+  const sessionId = value(formData, 'session_id')
+  const returnPath = sessionPath(formData, sessionId)
+  const profile = await getCurrentProfile()
+  if (!profile?.is_active || !canSignCertificates(profile)) finish(returnPath, 'error', 'Only a manager decides on a certificate after missed time.')
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('withdraw_partial_certificate', { p_participant_id: value(formData, 'participant_id') })
+  if (error) finish(returnPath, 'error', databaseMessage(error))
+  refreshSession(sessionId)
+  finish(returnPath, 'message', 'Decision withdrawn. The participant gets no certificate.')
+}
+
 export async function createSessionAction(formData: FormData) {
   await requireDeliveryManager('/training')
   const orderLineId = value(formData, 'order_line_id')
