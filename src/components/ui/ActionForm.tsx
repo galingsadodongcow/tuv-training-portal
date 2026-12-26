@@ -93,6 +93,14 @@ export function ActionForm({
     // A stale screen was refused: the page now shows the latest values, and those must stay.
     // The same holds after a reload, when the error in the address is old.
     const refused = search.has('error') && !search.has('stale') && !isLeftoverResult()
+    // Do not wait for the browser to drop what was typed: put the form that was refused back
+    // to the values of the page, which are the latest ones.
+    if (search.has('stale') && stored && stored.name === name && stored.path === window.location.pathname) {
+      unreachable.current = false
+      element.reset()
+      markDirty()
+      return
+    }
     if (stored && stored.path === window.location.pathname && stored.name === name
       // The address can still show the result of an earlier save while this one runs,
       // so the stored values are kept until the next save replaces them or they age out.
