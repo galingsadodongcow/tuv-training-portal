@@ -152,8 +152,8 @@ tbody tr:hover { background: #fbfcfc; }
 .status-active, .status-signed, .status-accepted, .status-approved, .status-completed, .status-won { background: var(--success-bg); color: var(--success); }
 .status-pending, .status-pending_approval, .status-pending_operations, .status-qualified, .status-quoted, .status-sent, .status-submitted, .status-collecting, .status-to_evaluate, .status-fulfillment { background: #fff6dc; color: #7a5700; }
 .status-rejected, .status-returned, .status-lost, .status-cancelled { background: var(--danger-bg); color: var(--danger); }
-.status-with_operations { background: var(--blue-soft); color: var(--blue); }
-.status-scheduled, .status-open, .status-registered, .status-confirmed, .status-eligible, .status-present { background: var(--blue-soft); color: var(--blue); }
+.status-with_operations { background: var(--blue-soft); color: var(--navy); }
+.status-scheduled, .status-open, .status-registered, .status-confirmed, .status-eligible, .status-present { background: var(--blue-soft); color: var(--navy); }
 .status-in_progress, .status-waitlisted, .status-partial, .status-pending, .status-not_eligible { background: #fff6dc; color: #7a5700; }
 .status-absent, .status-no_show, .status-failed, .status-revoked, .status-transferred { background: var(--danger-bg); color: var(--danger); }
 .status-issued, .status-passed, .status-not_required { background: var(--success-bg); color: var(--success); }
@@ -174,7 +174,7 @@ tbody tr:hover { background: #fbfcfc; }
 .report-mode-switch { display: flex; flex: 0 0 auto; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: #edf2f4; }
 .report-mode-switch a { padding: 8px 12px; border-radius: 7px; color: var(--muted); font-size: 0.8rem; font-weight: 720; text-decoration: none; }
 .report-mode-switch a.active { background: white; color: var(--navy); box-shadow: 0 1px 4px rgba(16, 42, 61, 0.12); }
-.report-scope-banner { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 18px; padding: 13px 15px; border: 1px solid #bcd9e2; border-radius: 9px; background: var(--blue-soft); color: var(--blue); }
+.report-scope-banner { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 18px; padding: 13px 15px; border: 1px solid #bcd9e2; border-radius: 9px; background: var(--blue-soft); color: var(--navy); }
 .report-scope-banner > div { display: grid; gap: 3px; }
 .report-scope-banner span { font-size: 0.75rem; line-height: 1.45; }
 .report-scope-banner > span { flex: 0 0 auto; padding: 5px 8px; border-radius: 999px; background: white; font-weight: 700; }
