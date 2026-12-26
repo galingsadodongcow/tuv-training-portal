@@ -1,3 +1,4 @@
+import { currentManilaDate } from '@/features/delivery/calendar'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
@@ -34,7 +35,7 @@ export default async function MyWorkPage() {
     isOperations ? getEvaluations() : Promise.resolve(null),
     canManageMarketing(profile.role) ? getMarketingWorkspace() : Promise.resolve(null),
   ])
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  const today = currentManilaDate()
   const pendingHandoffs = isOperations ? workspace.orders.filter((item) => item.status === 'pending_operations') : []
   const activeDelivery = isOperations ? workspace.orders.filter((item) => ['with_operations', 'fulfillment'].includes(item.status)) : []
   const returnedOrders = profile.role === 'sales' || profile.role === 'administrator' ? workspace.orders.filter((item) => item.status === 'returned') : []

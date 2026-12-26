@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+import { customerChoices, matchCustomerChoices } from './customerChoice'
+
+const customers = [
+  { id: '1', name: 'Harbor Foods', sap: '1234567', domain: 'harbor.example' },
+  { id: '2', name: 'Harbor Foods', sap: null, domain: null },
+  { id: '3', name: 'Harbor Foods', sap: null, domain: null },
+  { id: '4', name: 'Bayan Bank', sap: null, domain: 'bayan.example' },
+]
+
+describe('customer choices for a new inquiry', () => {
+  it('gives every company its own line, also when names repeat', () => {
+    const labels = customerChoices(customers).map((item) => item.label)
+    expect(labels).toEqual(['Harbor Foods · SAP 1234567 · harbor.example', 'Harbor Foods', 'Harbor Foods (2)', 'Bayan Bank · bayan.example'])
+    expect(new Set(labels).size).toBe(labels.length)
+  })
+
+  it('finds a company by name, SAP number, email domain or a full email address', () => {
+    const choices = customerChoices(customers)
+    const ids = (text: string) => matchCustomerChoices(choices, text).map((item) => item.id)
+    expect(ids('harbor')).toEqual(['1', '2', '3'])
+    expect(ids('12345')).toEqual(['1'])
+    expect(ids('bayan.example')).toEqual(['4'])
+    expect(ids('someone@bayan.example')).toEqual(['4'])
+    expect(ids('')).toEqual(['1', '2', '3', '4'])
+    expect(ids('nothing like this')).toEqual([])
+  })
+
+  it('narrows to one company once its full line is chosen', () => {
+    const choices = customerChoices(customers)
+    expect(matchCustomerChoices(choices, 'Harbor Foods').map((item) => item.id)).toEqual(['2'])
+    expect(matchCustomerChoices(choices, 'Harbor Foods (2)').map((item) => item.id)).toEqual(['3'])
+  })
+})

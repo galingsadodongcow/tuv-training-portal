@@ -44,6 +44,14 @@ export function OutcomeSheetTools({ fullMinutes, assessed }: { fullMinutes: numb
       if (target.value === 'present' && minutes && (minutes.value === '' || minutes.value === '0')) setValue(minutes, String(fullMinutes))
     }
     form.addEventListener('change', onChange)
+    // A choice made before this script was ready got no minutes. Fill those rows now.
+    for (const row of form.querySelectorAll('tr[data-participant]')) {
+      const attendance = field(row, 'attendance')
+      const minutes = field(row, 'minutes')
+      const touched = attendance instanceof HTMLSelectElement && Array.from(attendance.options).some((option) => option.selected !== option.defaultSelected)
+      // Only a choice the person just made. A recorded row keeps what is on file.
+      if (touched && minutes && minutes.value === '') onChange({ target: attendance } as unknown as Event)
+    }
     return () => form.removeEventListener('change', onChange)
   }, [fullMinutes, assessed])
 

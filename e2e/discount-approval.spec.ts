@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
+import { chooseCustomer } from './support/customer'
 
 const PASSWORD = process.env.ACADEMY_DEV_PASSWORD ?? 'portaldev123'
 
@@ -17,7 +18,7 @@ async function pendingDiscountQuote(rep: Page): Promise<string> {
   const requirement = `Discount approval check ${Date.now()}`
   await rep.goto('/sales?new=1')
   await rep.locator('select[name="channel"]').selectOption('webshop')
-  await rep.locator('select[name="customer_id"]').selectOption({ label: 'Harbor Foods — Sample' })
+  await chooseCustomer(rep, 'harborfoods-sample.test')
   await rep.locator('textarea[name="requirement_summary"]').fill(requirement)
   await rep.getByRole('button', { name: 'Record inquiry' }).click()
   await expect(rep.getByText('Inquiry recorded in the pipeline.')).toBeVisible()

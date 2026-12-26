@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { unstable_rethrow, useSearchParams } from 'next/navigation'
 import { useFormStatus } from 'react-dom'
 import { isLeftoverResult, markSaveSent } from '@/lib/leftoverResult'
@@ -43,12 +43,16 @@ export function formIsDirty(form: HTMLFormElement): boolean {
 
 function PendingUnlock({ lockRef, onSettled }: { lockRef: { current: boolean }; onSettled: () => void }) {
   const { pending } = useFormStatus()
+  // Open the lock in the same step that enables the button again. A later step leaves a moment
+  // in which the button takes a click and the form drops it.
+  useLayoutEffect(() => {
+    if (!pending) lockRef.current = false
+  }, [pending, lockRef])
   useEffect(() => {
     if (pending) return
-    lockRef.current = false
     // React clears the form when the action ends, so put the values back after that.
     onSettled()
-  }, [pending, lockRef, onSettled])
+  }, [pending, onSettled])
   return null
 }
 

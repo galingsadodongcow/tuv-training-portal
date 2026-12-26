@@ -1,3 +1,4 @@
+import { fetchAll } from '@/lib/supabase/fetchAll'
 import { createClient } from '@/lib/supabase/server'
 import type { TrainingCatalogue } from './types'
 
@@ -5,17 +6,17 @@ export async function getTrainingCatalogue(): Promise<TrainingCatalogue> {
   const supabase = await createClient()
   const [categories, courses, prices, trainers, trainerCourses, venues, rooms, trainerUnavailability] = await Promise.all([
     supabase.from('categories').select('id, name, parent_id, is_active').order('name'),
-    supabase.from('courses').select('id, category_id, code, title, duration_minutes, default_capacity, default_min_participants, is_active').order('title'),
-    supabase.from('course_prices').select('id, course_id, learning_type, amount, currency, effective_from, is_active').order('effective_from', { ascending: false }),
+    fetchAll((from, to) => supabase.from('courses').select('id, category_id, code, title, duration_minutes, default_capacity, default_min_participants, is_active').order('title').order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('course_prices').select('id, course_id, learning_type, amount, currency, effective_from, is_active').order('effective_from', { ascending: false }).order('id').range(from, to)),
     supabase.from('trainers').select('id, name, is_active').order('name'),
-    supabase.from('trainer_courses').select('id, trainer_id, course_id, is_active'),
+    fetchAll((from, to) => supabase.from('trainer_courses').select('id, trainer_id, course_id, is_active').order('id').range(from, to)),
     supabase.from('venues').select('id, name, venue_type, capacity, address, is_active').order('name'),
     supabase.from('venue_rooms').select('id, venue_id, name, capacity, equipment, is_active').order('name'),
-    supabase.from('trainer_unavailability').select('id, trainer_id, starts_at, ends_at, reason, is_active').order('starts_at'),
+    fetchAll((from, to) => supabase.from('trainer_unavailability').select('id, trainer_id, starts_at, ends_at, reason, is_active').order('starts_at').order('id').range(from, to)),
   ])
 
   // Read apart: before the setting reaches the database, Setup works as before, without the column.
-  const assessment = await supabase.from('courses').select('id, assessment_required')
+  const assessment = await fetchAll((from, to) => supabase.from('courses').select('id, assessment_required').order('id').range(from, to))
   const assessmentOf = new Map(((assessment.error ? [] : assessment.data) ?? []).map((row) => [row.id as string, Boolean(row.assessment_required)]))
 
   const failed = [categories, courses, prices, trainers, trainerCourses, venues, rooms, trainerUnavailability].find((result) => result.error)

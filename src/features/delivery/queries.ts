@@ -10,9 +10,9 @@ export async function getDeliveryWorkspace(): Promise<DeliveryWorkspace> {
     fetchAll((from, to) => supabase.rpc('list_participants').order('participant_number').range(from, to)),
     fetchAll((from, to) => supabase.from('orders').select('id, order_number, customer_id, sales_owner_id, operations_owner_id, operations_target_id, status, requested_start_date').order('order_number').order('id').range(from, to)),
     fetchAll((from, to) => supabase.from('order_lines').select('id, order_id, course_id, learning_type, participant_count, delivery_intent, session_id').order('id').range(from, to)),
-    supabase.from('courses').select('id, category_id, code, title, duration_minutes, default_capacity, default_min_participants').order('title'),
+    fetchAll((from, to) => supabase.from('courses').select('id, category_id, code, title, duration_minutes, default_capacity, default_min_participants').order('title').order('id').range(from, to)),
     supabase.from('trainers').select('id, name, is_active').eq('is_active', true).order('name'),
-    supabase.from('trainer_courses').select('trainer_id, course_id, qualified_until, is_active').eq('is_active', true),
+    fetchAll((from, to) => supabase.from('trainer_courses').select('trainer_id, course_id, qualified_until, is_active').eq('is_active', true).order('id').range(from, to)),
     supabase.from('venues').select('id, name, venue_type, capacity, address, is_active').eq('is_active', true).order('name'),
     fetchAll((from, to) => supabase.from('customers').select('id, name').order('name').order('id').range(from, to)),
     supabase.from('profiles').select('id, full_name').eq('is_active', true).order('full_name'),
@@ -22,14 +22,14 @@ export async function getDeliveryWorkspace(): Promise<DeliveryWorkspace> {
     supabase.from('categories').select('id, parent_id, name').order('name'),
   ])
   // Read apart from the rest: a missing column or a refused read leaves the calendar working, without links.
-  const webshop = await supabase.from('courses').select('id, webshop_url').not('webshop_url', 'is', null)
+  const webshop = await fetchAll((from, to) => supabase.from('courses').select('id, webshop_url').not('webshop_url', 'is', null).order('id').range(from, to))
   const webshopUrl = new Map(((webshop.error ? [] : webshop.data) ?? []).map((row) => [row.id as string, row.webshop_url as string]))
 
   // Read apart for the same reason: before the rules reach the database, the pages work as before.
   const [assessed, signoffs, decisions] = await Promise.all([
-    supabase.from('courses').select('id').eq('assessment_required', true),
-    supabase.from('session_certificate_signoffs').select('session_id, requested_at, requested_by, signed_at, signed_by'),
-    supabase.from('participant_certificate_decisions').select('participant_id, session_id, reason, decided_by, decided_at'),
+    fetchAll((from, to) => supabase.from('courses').select('id').eq('assessment_required', true).order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('session_certificate_signoffs').select('session_id, requested_at, requested_by, signed_at, signed_by').order('session_id').range(from, to)),
+    fetchAll((from, to) => supabase.from('participant_certificate_decisions').select('participant_id, session_id, reason, decided_by, decided_at').order('participant_id').range(from, to)),
   ])
   const assessedCourses = new Set(((assessed.error ? [] : assessed.data) ?? []).map((row) => row.id as string))
 

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { chooseCustomer } from './support/customer'
 
 const PASSWORD = process.env.ACADEMY_DEV_PASSWORD ?? 'portaldev123'
 
@@ -20,7 +21,7 @@ test('a supervisor records an unassigned lead and assigns it to a sales rep', as
   await rome.goto('/sales')
   await rome.getByRole('link', { name: 'New inquiry' }).click()
   await rome.locator('select[name="channel"]').selectOption('webshop')
-  await rome.locator('select[name="customer_id"]').selectOption({ label: 'Harbor Foods — Sample' })
+  await chooseCustomer(rome, 'harborfoods-sample.test')
   await rome.locator('textarea[name="requirement_summary"]').fill(requirement)
   await rome.getByRole('button', { name: 'Record inquiry' }).click()
   await expect(rome.getByText('Lead recorded. Assign a Sales owner next.')).toBeVisible()

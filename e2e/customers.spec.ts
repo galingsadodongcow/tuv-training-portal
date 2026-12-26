@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { chooseCustomer } from './support/customer'
 
 const PASSWORD = process.env.ACADEMY_DEV_PASSWORD ?? 'portaldev123'
 
@@ -77,4 +78,48 @@ test('roles without sales rights read the customer and get no edit controls', as
   await expect(page.getByRole('link', { name: /SAP number$/ })).toHaveCount(0)
   await page.getByRole('navigation', { name: 'Customer sections' }).getByRole('link', { name: /Contacts/ }).click()
   await expect(page.getByRole('link', { name: 'Add contact' })).toHaveCount(0)
+})
+
+test('each next step in the directory opens the place where the work is done', async ({ page }) => {
+  await signIn(page, 'melis.test@tuv-portal.local')
+
+  // A company with orders and no SAP number: the SAP editor is open on arrival.
+  await page.goto('/customers?q=Acme')
+  const acme = page.getByRole('row').filter({ hasText: 'Acme Manufacturing' })
+  const sapStep = acme.getByRole('link', { name: 'Add SAP number' })
+  if (await sapStep.count()) {
+    await sapStep.click()
+    await expect(page).toHaveURL(/edit=sap/)
+    await expect(page.locator('input[name="sap_customer_number"]')).toBeVisible()
+  }
+
+  // A new company has no contact: the contact form is open on the Contacts tab.
+  const name = `Shortcut Check ${Date.now()}`
+  await page.goto('/customers?new=1')
+  await page.locator('input[name="name"]').fill(name)
+  await page.getByRole('button', { name: 'Create customer' }).click()
+  await expect(page.getByText('Customer created. Add the primary contact next.')).toBeVisible()
+  await page.goto(`/customers?q=${encodeURIComponent(name)}`)
+  await page.getByRole('row').filter({ hasText: name }).getByRole('link', { name: 'Add a contact' }).click()
+  await expect(page).toHaveURL(/tab=contacts/)
+  await expect(page.getByLabel('Full name')).toBeVisible()
+})
+
+test('a new inquiry offers only the contacts of the chosen customer', async ({ page }) => {
+  await signIn(page, 'melis.test@tuv-portal.local')
+  await page.goto('/sales?new=1')
+  const contact = page.locator('select[name="contact_id"]')
+  await expect(contact).toBeDisabled()
+
+  // Found by email domain, then chosen by its full line.
+  await chooseCustomer(page, 'harborfoods-sample.test')
+  await expect(contact.locator('option').filter({ hasText: 'Liza Cruz' })).toHaveCount(1)
+  await expect(contact.locator('option').filter({ hasText: 'Maria Santos' })).toHaveCount(0)
+  await contact.selectOption({ index: 1 })
+
+  // Another customer: the earlier contact is gone and nothing stays selected.
+  await chooseCustomer(page, 'acme-sample.test')
+  await expect(contact).toHaveValue('')
+  await expect(contact.locator('option').filter({ hasText: 'Liza Cruz' })).toHaveCount(0)
+  await expect(contact.locator('option').filter({ hasText: 'Maria Santos' })).toHaveCount(1)
 })

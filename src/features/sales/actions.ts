@@ -128,9 +128,15 @@ export async function createContactAction(formData: FormData) {
 
 export async function createInquiryAction(formData: FormData) {
   const profile = await requireCommercialWriter('/sales?new=1')
-  const customerId = value(formData, 'customer_id')
+  let customerId = value(formData, 'customer_id')
   const summary = value(formData, 'requirement_summary')
   const participantEstimate = optional(formData, 'participant_estimate')
+  // A form sent before the page finished loading carries the typed line only. Accept it when one active company has that name.
+  const typedName = value(formData, 'customer_lookup').split(' · ')[0].replace(/ \(\d+\)$/, '')
+  if (!customerId && typedName) {
+    const lookup = await (await createClient()).from('customers').select('id').eq('name', typedName).eq('status', 'active').limit(2)
+    if (lookup.data?.length === 1) customerId = lookup.data[0].id
+  }
   if (!customerId || summary.length < 5) finish('/sales?new=1', 'error', 'Choose a customer and describe the training requirement.')
 
   const channel = value(formData, 'channel')
@@ -139,9 +145,19 @@ export async function createInquiryAction(formData: FormData) {
   // Supervisors and administrators may leave a lead unassigned; everyone else owns what they record.
   const ownerId = canAssignLeads(profile) ? optional(formData, 'owner_id') : profile.id
   const supabase = await createClient()
+  // The form offers the contacts of the chosen customer only. Check again here, for a stale or altered form.
+  const contactId = optional(formData, 'contact_id')
+  const back = `/sales?new=1&customer=${encodeURIComponent(customerId)}`
+  const { data: customer } = await supabase.from('customers').select('id, status').eq('id', customerId).maybeSingle()
+  if (!customer || customer.status !== 'active') finish('/sales?new=1', 'error', 'Choose an active customer from the list.')
+  if (contactId) {
+    const { data: contact } = await supabase.from('contacts').select('customer_id, is_active').eq('id', contactId).maybeSingle()
+    if (!contact || contact.customer_id !== customerId) finish(back, 'error', 'That contact belongs to another customer. Choose a contact of this customer.')
+    if (!contact.is_active) finish(back, 'error', 'That contact is no longer active. Choose another contact.')
+  }
   const { error } = await supabase.from('inquiries').insert({
     customer_id: customerId,
-    contact_id: optional(formData, 'contact_id'),
+    contact_id: contactId,
     course_id: optional(formData, 'course_id'),
     owner_id: ownerId,
     channel,
