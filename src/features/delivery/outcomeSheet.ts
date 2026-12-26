@@ -62,11 +62,16 @@ export function readOutcomeSheet(get: (field: string) => string, ids: string[]):
 }
 
 /** True when the row repeats what is already recorded, so that a save writes no second audit entry. */
+/** Scores are kept with two decimals, so 54.02 on file equals 54.019999999999996 in the form. */
+function sameScore(a: number, b: number): boolean {
+  return Math.round(a * 100) === Math.round(b * 100)
+}
+
 export function sameOutcome(row: OutcomeRow, current: { attendance_status: AttendanceStatus; attended_minutes: number | null; assessment_status: AssessmentStatus; assessment_score: number | null }): boolean {
   return current.attendance_status === row.attendance
     && current.attended_minutes === row.minutes
     && current.assessment_status === row.assessment
-    && (current.assessment_score === null ? row.score === null : row.score !== null && Number(current.assessment_score) === row.score)
+    && (current.assessment_score === null ? row.score === null : row.score !== null && sameScore(Number(current.assessment_score), row.score))
 }
 
 /** Row problems travel in the address after a save, as id~reason pairs. */
