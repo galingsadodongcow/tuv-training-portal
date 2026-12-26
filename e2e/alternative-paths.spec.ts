@@ -1,7 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { chooseCustomer } from './support/customer'
 
-// The paths beside the main journey: a rejected discount, an order returned by Operations,
+// The paths beside the main journey: a rejected discount, missing master data, an order returned by Operations,
 // a cancelled order, a full session with a waitlist, a transfer, and a cancelled session.
 
 const PASSWORD = process.env.ACADEMY_DEV_PASSWORD ?? 'portaldev123'
@@ -64,11 +63,22 @@ test('a rejected discount stops the quotation, and a returned order goes back to
   const stamp = Date.now()
   const requirement = `Alternative path ${stamp}`
 
-  await rep.goto('/sales?new=1')
+  // A new customer with one contact and no SAP number yet.
+  const company = `Alternative ${stamp} Trading`
+  await rep.goto('/customers?new=1')
+  await rep.getByLabel('Company name').fill(company)
+  await rep.getByRole('button', { name: 'Create customer' }).click()
+  await expect(rep.getByRole('heading', { level: 1, name: company })).toBeVisible()
+  const customerPath = new URL(rep.url()).pathname
+  await rep.goto(`${customerPath}?tab=contacts&add=contact`)
+  await rep.getByLabel('Full name').fill(`Alternative Contact ${stamp}`)
+  await rep.getByLabel('Email').fill(`contact${stamp}@alternative-sample.test`)
+  await rep.getByRole('button', { name: 'Save contact' }).click()
+  await expect(rep.getByText('Contact added.')).toBeVisible()
+  await rep.getByRole('link', { name: 'New inquiry' }).first().click()
+  await expect(rep.locator('input[name="customer_lookup"]')).toHaveValue(new RegExp(`^${company}`))
   await rep.locator('select[name="channel"]').selectOption('webshop')
-  await chooseCustomer(rep, 'harborfoods-sample.test')
-  const contact = rep.locator('select[name="contact_id"]')
-  await contact.selectOption({ index: 1 })
+  await rep.locator('select[name="contact_id"]').selectOption({ index: 1 })
   await rep.locator('textarea[name="requirement_summary"]').fill(requirement)
   await rep.getByRole('button', { name: 'Record inquiry' }).click()
   await expect(rep.getByText('Inquiry recorded in the pipeline.')).toBeVisible()
@@ -118,6 +128,14 @@ test('a rejected discount stops the quotation, and a returned order goes back to
   await rep.locator('textarea[name="delivery_notes"]').fill('Alternative path test: six people online.')
   await rep.getByRole('button', { name: 'Save preparation' }).click()
   await expect(rep.getByText('Order preparation details saved.')).toBeVisible()
+  // Missing master data: without an SAP customer number the order does not go to Operations.
+  await rep.getByRole('button', { name: 'Send to Operations' }).click()
+  await expect(rep.getByRole('alert').filter({ hasText: 'Record the SAP customer number before sending this order to Operations' })).toBeVisible()
+  await rep.goto(`${customerPath}?edit=sap`)
+  await rep.locator('input[name="sap_customer_number"]').fill(String(stamp).slice(-8))
+  await rep.getByRole('button', { name: 'Save SAP number' }).click()
+  await expect(rep.getByText('SAP customer number saved.')).toBeVisible()
+  await rep.goto(orderPath)
   await rep.getByRole('button', { name: 'Send to Operations' }).click()
   await expect(rep.getByText('Order sent to Operations.')).toBeVisible()
 
