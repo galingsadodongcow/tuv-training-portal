@@ -26,6 +26,23 @@ test('the directory finds a company by its contact person and keeps the search i
   await expect(page.getByRole('searchbox', { name: 'Search' })).toHaveValue(contact)
 })
 
+test('a search typed before the page script is ready still applies', async ({ page }) => {
+  await signIn(page, 'melis.test@tuv-portal.local')
+  // Hold the page scripts back, as a slow connection does, and type as soon as the field exists.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route('**/*', async (route) => {
+    if (route.request().resourceType() === 'script') await held
+    await route.continue()
+  })
+  await page.goto('/customers', { waitUntil: 'commit' })
+  await page.getByRole('searchbox', { name: 'Search' }).fill('Acme')
+  await expect(page).not.toHaveURL(/q=Acme/)
+  release()
+  await expect(page).toHaveURL(/q=Acme/)
+  await expect(page.getByRole('row').filter({ hasText: 'Acme Manufacturing' })).toHaveCount(1)
+})
+
 test('a look-alike name warns first, and the person may still create the company', async ({ page }) => {
   await signIn(page, 'melis.test@tuv-portal.local')
   const name = `Harbor Foods Sample ${Date.now()} Inc.`

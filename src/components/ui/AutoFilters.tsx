@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
 /**
@@ -12,6 +12,8 @@ export function AutoFilters({ path, keep = {}, label, children }: { path: string
   const router = useRouter()
   const form = useRef<HTMLFormElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const mounted = useRef(false)
+  const applyRef = useRef<() => void>(() => {})
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
 
@@ -22,6 +24,14 @@ export function AutoFilters({ path, keep = {}, label, children }: { path: string
     const element = form.current
     if (!element) return
     const params = new URLSearchParams(address)
+    if (!mounted.current) {
+      // First run. A value that differs from the address was chosen or typed before this
+      // script was ready. Apply it instead of putting the old value back.
+      mounted.current = true
+      const early = Array.from(element.elements).some((control) => (control instanceof HTMLInputElement || control instanceof HTMLSelectElement)
+        && control.name && control.type !== 'hidden' && control.value.trim() !== (params.get(control.name) ?? ''))
+      if (early) { applyRef.current(); return }
+    }
     for (const control of Array.from(element.elements)) {
       if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement)) continue
       if (!control.name || control.type === 'hidden' || control === document.activeElement) continue
@@ -41,6 +51,9 @@ export function AutoFilters({ path, keep = {}, label, children }: { path: string
     const text = params.toString()
     router.replace(text ? `${path}?${text}` : path, { scroll: false })
   }
+
+  // Set before the effects above run, so that the first one can call it.
+  useLayoutEffect(() => { applyRef.current = apply })
 
   return (
     <form
