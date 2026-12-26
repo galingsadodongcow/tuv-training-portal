@@ -358,7 +358,9 @@ a.timeline-item:hover { border-color: var(--line); background: white; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  /* No transition at all. A very short one still delays every style change by a frame, and code that measures
+     the page right after a change then reads the old layout. The calendar slide under the panel did. */
+  *, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
 
 .heading-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }

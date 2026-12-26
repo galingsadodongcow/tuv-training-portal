@@ -1,0 +1,83 @@
+name: Cross-browser
+
+# Runs the end-to-end suite on engines other than Chromium. The Chromium gate stays in ci.yml.
+# Each matrix job starts its own Supabase stack, so the engines never share test data.
+# WebKit and the phone profiles are Playwright emulation, not Safari on a Mac or a physical phone.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: cross-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { browser: firefox, install: firefox, label: Firefox, tests: '' }
+          - { browser: webkit, install: webkit, label: WebKit, tests: '' }
+          - { browser: msedge, install: msedge, label: Microsoft Edge, tests: '' }
+          - { browser: mobile-chrome, install: chromium, label: Phone emulation (Chrome), tests: 'e2e/mobile.spec.ts e2e/smoke.spec.ts' }
+          - { browser: mobile-safari, install: webkit, label: Phone emulation (WebKit), tests: 'e2e/mobile.spec.ts e2e/smoke.spec.ts' }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.116.0
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Port 54322 sits in the range the runner hands out for outgoing connections, so a start can find it taken.
+      # One clean second start covers that. This is the service start, not a test retry.
+      - name: Start Supabase
+        run: supabase start || { supabase stop --no-backup; sleep 10; supabase start; }
+
+      - name: Seed database and write .env.local
+        run: bash .cursor/local-supabase/setup.sh
+
+      - name: Install Playwright browser
+        run: pnpm exec playwright install --with-deps ${{ matrix.install }}
+
+      - name: Run end-to-end tests on ${{ matrix.label }}
+        env:
+          PLAYWRIGHT_BROWSERS: ${{ matrix.browser }}
+          # The engines test the production Next.js build, the one Netlify ships. The dev server's error overlay covers the page on WebKit.
+          PLAYWRIGHT_SERVER: next
+        run: pnpm exec playwright test ${{ matrix.tests }}
+
+      - name: Write failure summary
+        if: ${{ !cancelled() }}
+        run: node .github/scripts/playwright-summary.mjs "${{ matrix.label }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report, traces and screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-${{ matrix.browser }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
