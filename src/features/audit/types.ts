@@ -12,9 +12,27 @@ export interface AuditEvent {
 export interface AuditProfile {
   id: string
   full_name: string
+  role: string
 }
 
-export interface AuditWorkspace {
+export interface AuditFilters {
+  q?: string
+  from?: string
+  to?: string
+  actor?: string
+  module?: string
+  action?: string
+  entity?: string
+}
+
+export interface AuditPage {
   events: AuditEvent[]
+  total: number
+  page: number
+  pages: number
+  from: number
+  to: number
   profiles: AuditProfile[]
+  /** Readable number or name per record id, for the records on this page. */
+  references: Record<string, string>
 }

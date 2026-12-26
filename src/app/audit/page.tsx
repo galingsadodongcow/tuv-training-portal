@@ -1,37 +1,81 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
+import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { getAuditWorkspace } from '@/features/audit/queries'
+import { Pager } from '@/components/ui/ListParts'
+import { actionLabel, AUDIT_ACTIONS, AUDIT_ENTITIES, AUDIT_MODULES, describeDetails, entityLabel, moduleOf, recordArea, recordPath, type AuditModule } from '@/features/audit/catalogue'
+import { getAuditPage } from '@/features/audit/queries'
+import type { AuditFilters } from '@/features/audit/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canViewAudit } from '@/lib/permissions'
+import { canViewAudit, navigationForRole } from '@/lib/permissions'
 
 export const metadata = { title: 'Audit trail' }
 
-export default async function AuditPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ action?: string; entity?: string }>
-}) {
+const PATH = '/audit'
+const roleLabel = (role: string) => role.charAt(0).toUpperCase() + role.slice(1)
+const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' })
+type Query = AuditFilters & { page?: string }
+
+export default async function AuditPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active || !canViewAudit(profile.role)) redirect('/')
-  const filters = await searchParams
-  const workspace = await getAuditWorkspace(filters)
-  const actorName = new Map(workspace.profiles.map((item) => [item.id, item.full_name]))
-  const entities = Array.from(new Set(workspace.events.map((item) => item.entity_type))).sort()
+  const query = await searchParams
+  const filters: AuditFilters = { q: query.q, from: query.from, to: query.to, actor: query.actor, module: query.module, action: query.action, entity: query.entity }
+  const result = await getAuditPage(filters, Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1))
+  const people = new Map(result.profiles.map((item) => [item.id, item]))
+  const allowed: string[] = navigationForRole(profile.role).map((item) => item.href)
+  const filtered = Object.values(filters).some((value) => value)
+  const moduleKey = filters.module && filters.module in AUDIT_MODULES ? (filters.module as AuditModule) : null
+  const actions = AUDIT_ACTIONS.filter((action) => !moduleKey || moduleOf(action) === moduleKey)
+  const list = { ...filters } as Record<string, string | undefined>
 
   return (
     <AppShell profile={profile} active="audit">
-      <div className="page-heading"><div><p className="eyebrow">Oversight</p><h1>Immutable audit trail</h1><p>Review access changes, assignments, lifecycle transitions, schedule changes, reservations, and controlled cancellations.</p></div><div className="summary-chip">Latest {workspace.events.length} events</div></div>
+      <div className="page-heading"><div><h1>Audit trail</h1><p>Read only. Each entry is written by the portal when a record changes, and no one edits or deletes an entry. Times are Philippine time.</p></div></div>
       <section className="workspace-section" aria-labelledby="audit-events-title">
-        <div className="section-heading"><div><h2 id="audit-events-title">Audit events</h2><p>Filters are URL-backed so an oversight view can be shared and revisited.</p></div></div>
-        <form method="get" className="search-form">
-          <label className="field"><span>Action contains</span><input name="action" defaultValue={filters.action ?? ''} placeholder="session, order, access…" /></label>
-          <label className="field"><span>Entity</span><select name="entity" defaultValue={filters.entity ?? ''}><option value="">All entities</option>{entities.map((entity) => <option value={entity} key={entity}>{entity}</option>)}</select></label>
-          <button className="button button-secondary" type="submit">Apply</button>
-          <Link className="button button-quiet" href="/audit">Clear</Link>
-        </form>
-        {workspace.events.length === 0 ? <EmptyState>No audit events match these filters.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Entity</th><th>Reason</th><th>Evidence</th></tr></thead><tbody>{workspace.events.map((event) => <tr key={event.id}><td>{new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' }).format(new Date(event.occurred_at))}</td><td>{event.actor_id ? actorName.get(event.actor_id) ?? 'Inactive user' : 'System'}</td><td><span className="code">{event.action}</span></td><td>{event.entity_type}<span className="cell-subtitle">{event.entity_id}</span></td><td>{event.reason ?? '—'}</td><td><code className="audit-details">{JSON.stringify(event.details)}</code></td></tr>)}</tbody></table></div>}
+        <h2 id="audit-events-title" className="sr-only">Audit entries</h2>
+        <AutoFilters path={PATH} label="Find audit entries">
+          <label className="field"><span>Search</span><input name="q" type="search" defaultValue={filters.q ?? ''} placeholder="Reason, action, or a number such as SES-00012" /></label>
+          <label className="field"><span>From</span><input name="from" type="date" defaultValue={filters.from ?? ''} /></label>
+          <label className="field"><span>To</span><input name="to" type="date" defaultValue={filters.to ?? ''} /></label>
+          <label className="field"><span>Person</span><select name="actor" defaultValue={filters.actor ?? ''}><option value="">Everyone</option><option value="system">System</option>{result.profiles.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></label>
+          <label className="field"><span>Area</span><select name="module" defaultValue={filters.module ?? ''}><option value="">All areas</option>{(Object.keys(AUDIT_MODULES) as AuditModule[]).map((key) => <option key={key} value={key}>{AUDIT_MODULES[key].label}</option>)}</select></label>
+          <label className="field"><span>Action</span><select name="action" defaultValue={filters.action ?? ''}><option value="">All actions</option>{filters.action && !(actions as readonly string[]).includes(filters.action) ? <option value={filters.action}>{entityLabel(filters.action.split('.')[0])}: {actionLabel(filters.action)}</option> : null}{actions.map((action) => <option key={action} value={action}>{entityLabel(action.split('.')[0])}: {actionLabel(action)}</option>)}</select></label>
+          <label className="field"><span>Record type</span><select name="entity" defaultValue={filters.entity ?? ''}><option value="">All records</option>{AUDIT_ENTITIES.map((entity) => <option key={entity} value={entity}>{entityLabel(entity)}</option>)}</select></label>
+          {filtered ? <Link className="button button-secondary" href={PATH}>Reset</Link> : null}
+        </AutoFilters>
+        {result.total === 0 ? <EmptyState>{filtered ? 'No audit entry matches these filters.' : 'No audit entries yet.'}</EmptyState> : (
+          <>
+            <div className="table-wrap"><table className="stack-table audit-table"><thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Record</th><th scope="col">Reason</th><th scope="col">Recorded details</th></tr></thead><tbody>
+              {result.events.map((event) => {
+                const actor = event.actor_id ? people.get(event.actor_id) : null
+                const area = moduleOf(event.action)
+                const { changes, facts } = describeDetails(event.details ?? {})
+                const reference = result.references[event.entity_id]
+                const path = recordPath(event.entity_type, event.entity_id, event.details ?? {})
+                const href = path && allowed.includes(recordArea(path)) ? path : null
+                const sessionId = typeof event.details?.session_id === 'string' ? event.details.session_id : null
+                const sessionReference = sessionId && event.entity_type !== 'session' ? result.references[sessionId] : null
+                return (
+                  <tr key={event.id}>
+                    <td data-label="When"><time dateTime={event.occurred_at}>{when.format(new Date(event.occurred_at))}</time></td>
+                    <td data-label="Who">{event.actor_id ? actor?.full_name ?? 'Former user' : 'System'}{actor ? <span className="cell-subtitle">{roleLabel(actor.role)}</span> : null}</td>
+                    <td data-label="Action">{actionLabel(event.action)}<span className="cell-subtitle">{area ? AUDIT_MODULES[area].label : entityLabel(event.action.split('.')[0])}</span></td>
+                    <td data-label="Record">{href ? <Link className="table-link" href={href}>{entityLabel(event.entity_type)}{reference ? ` ${reference}` : ''}</Link> : <>{entityLabel(event.entity_type)}{reference ? ` ${reference}` : ''}</>}{sessionReference ? <span className="cell-subtitle">Session {sessionReference}</span> : null}{!reference ? <span className="cell-subtitle audit-id">{event.entity_id}</span> : null}</td>
+                    <td data-label="Reason">{event.reason ?? <span className="muted">None recorded</span>}</td>
+                    <td data-label="Recorded details">
+                      {changes.length === 0 && facts.length === 0 ? <span className="muted">None recorded</span> : null}
+                      {changes.length ? <ul className="audit-changes">{changes.map((change) => <li key={change.field}><strong>{change.field}:</strong> {change.before} <span aria-hidden="true">→</span><span className="sr-only"> changed to </span> {change.after}</li>)}</ul> : null}
+                      {facts.length ? <details className="audit-facts"><summary>{facts.length} more {facts.length === 1 ? 'detail' : 'details'}</summary><dl>{facts.map((fact) => <div key={fact.field}><dt>{fact.field}</dt><dd>{fact.value}</dd></div>)}</dl></details> : null}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody></table></div>
+            <Pager path={PATH} query={list} page={{ rows: result.events, total: result.total, page: result.page, pages: result.pages, from: result.from, to: result.to }} noun="entries" />
+          </>
+        )}
       </section>
     </AppShell>
   )
