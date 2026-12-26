@@ -16,14 +16,15 @@ import {
 import { CalendarControls } from './CalendarControls'
 import { layoutMonth, type WeekBar } from './monthLayout'
 import { CalendarAssist } from './CalendarAssist'
-import { SessionPanel } from './SessionPanel'
-import { buildSessionViews, kindLabel, matchesSearch, modeLabel, offeringLabel, type CourseKind, type SessionView } from './sessionView'
+import { SessionPanel, type PanelFailure } from './SessionPanel'
+import { buildSessionViews, kindLabel, matchesSearch, modeLabel, offeringLabel, statusLabel, type CourseKind, type SessionView } from './sessionView'
 import type { DeliveryWorkspace, SessionStatus } from './types'
 
-export const LIST_SORTS = ['date', 'course', 'trainer', 'venue', 'seats', 'status'] as const
+export const LIST_SORTS = ['date', 'course', 'mode', 'offering', 'trainer', 'venue', 'seats', 'go', 'status'] as const
 export type ListSort = (typeof LIST_SORTS)[number]
 export const LIST_PAGE_SIZE = 25
-const MONTH_LANES = 4
+// Rows of sessions a week shows before "+n more". Six keeps a busy week of the 2027 calendar almost whole.
+const MONTH_LANES = 6
 
 /** Everything the address holds about the calendar. Empty text means "not set". */
 export interface CalendarState {
@@ -68,13 +69,15 @@ function dayRange(view: SessionView): string {
 }
 
 function seatText(view: SessionView): string {
-  return `${view.seats.occupied}/${view.session.minimum_participants} min`
+  return `${view.seats.occupied} booked, needs ${view.session.minimum_participants}`
 }
 
-function goShort(view: SessionView): string {
-  return view.session.go_status === 'pending' ? 'Pending' : view.goLabel
+/** The venue, unless it only repeats the delivery mode ("Online" at "Online"). */
+function venueFact(view: SessionView): string[] {
+  return view.venueName.trim().toLowerCase() === view.mode.toLowerCase() ? [] : [view.venueName]
 }
 
+/** Everything about a session in one line, for the tooltip. */
 function fullLabel(view: SessionView): string {
   return [
     view.title,
@@ -83,7 +86,7 @@ function fullLabel(view: SessionView): string {
     view.offering,
     `${view.seats.occupied} of ${view.session.capacity} seats, minimum ${view.session.minimum_participants}`,
     view.goLabel,
-    view.venueName,
+    ...venueFact(view),
     view.trainerName ?? 'No trainer yet',
     view.session.status === 'cancelled' ? 'Cancelled' : '',
   ].filter(Boolean).join(' · ')
@@ -91,12 +94,21 @@ function fullLabel(view: SessionView): string {
 
 function SessionBar({ view, bar, state, wide }: { view: SessionView; bar: Pick<WeekBar, 'column' | 'span' | 'lane' | 'firstDayNumber' | 'totalDays' | 'continuesBefore' | 'continuesAfter'>; state: CalendarState; wide: boolean }) {
   const selected = state.session === view.session.id
-  const facts = [view.mode, seatText(view), goShort(view)]
+  const facts = [view.mode, seatText(view), view.goLabel]
   // A bar of three or more days has room for all six facts.
-  if (wide || bar.span >= 3) {
+  const roomy = wide || bar.span >= 3
+  if (roomy) {
     facts.splice(1, 0, view.offering)
-    facts.push(view.venueName, view.trainerName ?? 'No trainer yet')
+    facts.push(...venueFact(view), view.trainerName ?? 'No trainer yet')
   }
+  // What a screen reader hears after the visible text: the dates and whatever the bar had no room for.
+  const spoken = [
+    dayRange(view),
+    roomy ? '' : view.offering,
+    `${view.session.capacity} seats`,
+    ...(roomy ? [] : [...venueFact(view), view.trainerName ?? 'No trainer yet']),
+    view.session.status === 'cancelled' ? 'Cancelled' : '',
+  ].filter(Boolean).join(', ')
   const classes = [
     'td-bar',
     `td-bar-${view.kind}`,
@@ -116,11 +128,11 @@ function SessionBar({ view, bar, state, wide }: { view: SessionView; bar: Pick<W
       href={calendarHref(state, { session: view.session.id })}
       scroll={false}
       aria-current={selected ? 'true' : undefined}
-      aria-label={fullLabel(view)}
       title={fullLabel(view)}
     >
       <b>{bar.totalDays > 1 && bar.firstDayNumber > 1 ? `Day ${bar.firstDayNumber} · ` : ''}{view.title}</b>
       <span>{facts.join(' · ')}</span>
+      <span className="sr-only">, {spoken}</span>
     </Link>
   )
 }
@@ -128,8 +140,10 @@ function SessionBar({ view, bar, state, wide }: { view: SessionView; bar: Pick<W
 function MonthView({ views, state, today }: { views: SessionView[]; state: CalendarState; today: string }) {
   const byId = new Map(views.map((view) => [view.session.id, view]))
   const weeks = layoutMonth(monthCalendarDays(state.date), views.map((view) => ({ sessionId: view.session.id, days: view.days })), MONTH_LANES)
+  // A month without weekend sessions gives most of the weekend width to the weekdays.
+  const quietWeekend = !weeks.some((week) => week.bars.some((bar) => bar.column + bar.span - 1 >= 6) || week.hidden.slice(5).some(Boolean))
   return (
-    <div className="td-month" role="group" aria-label={`Training calendar, ${calendarPeriodLabel(state.date, 'month')}`}>
+    <div className={`td-month${quietWeekend ? ' td-month-quiet-weekend' : ''}`} role="group" aria-label={`Training calendar, ${calendarPeriodLabel(state.date, 'month')}`}>
       <div className="td-weekdays" aria-hidden="true">{WEEKDAY_LABELS.map((day) => <span key={day}>{day}</span>)}</div>
       {weeks.map((week) => (
         <div className="td-week" key={week.days[0]} style={{ gridTemplateRows: `24px repeat(${Math.max(week.lanes, 1)}, auto) minmax(6px, auto)` }}>
@@ -161,7 +175,8 @@ function WeekView({ views, state, today }: { views: SessionView[]; state: Calend
   const days = weekCalendarDays(state.date)
   const byId = new Map(views.map((view) => [view.session.id, view]))
   const [week] = layoutMonth(days, views.map((view) => ({ sessionId: view.session.id, days: view.days })), 99)
-  if (!week.bars.length) return <EmptyState>No sessions match in this week.</EmptyState>
+  // The phone agenda below has its own empty text.
+  if (!week.bars.length) return <div className="td-desktop-only"><EmptyState>No sessions match in this week.</EmptyState></div>
   return (
     <div className="td-month td-weekview" role="group" aria-label={`Training calendar, week of ${calendarPeriodLabel(state.date, 'week')}`}>
       <div className="td-week" style={{ gridTemplateRows: `28px repeat(${week.lanes}, auto) 12px` }}>
@@ -194,8 +209,8 @@ function Agenda({ views, state, days }: { views: SessionView[]; state: CalendarS
           {groups.get(day)!.map((view) => (
             <Link className={`td-agenda-item td-bar-${view.kind} td-bar-${view.session.learning_type} td-bar-${view.session.offering_type}${state.session === view.session.id ? ' td-bar-selected' : ''}`} href={calendarHref(state, { session: view.session.id })} scroll={false} key={view.session.id} data-session={view.session.id}>
               <b>{view.title}</b>
-              <span>{view.days.length > 1 ? `Day ${view.days.indexOf(day) + 1} of ${view.days.length} · ` : ''}{view.mode} · {view.offering} · {seatText(view)} · {goShort(view)}</span>
-              <span>{view.venueName} · {view.trainerName ?? 'No trainer yet'}</span>
+              <span>{view.days.length > 1 ? `Day ${view.days.indexOf(day) + 1} of ${view.days.length} · ` : ''}{view.mode} · {view.offering} · {seatText(view)} · {view.goLabel}</span>
+              <span>{[...venueFact(view), view.trainerName ?? 'No trainer yet'].join(' · ')}</span>
             </Link>
           ))}
         </section>
@@ -210,6 +225,9 @@ function sortValue(view: SessionView, sort: ListSort): string | number {
   if (sort === 'venue') return view.venueName.toLowerCase()
   if (sort === 'seats') return view.seats.occupied
   if (sort === 'status') return view.session.status
+  if (sort === 'mode') return view.mode
+  if (sort === 'offering') return view.offering
+  if (sort === 'go') return view.session.go_status
   return view.session.starts_at
 }
 
@@ -225,10 +243,10 @@ function ListView({ views, state, allDates }: { views: SessionView[]; state: Cal
   const pages = Math.max(1, Math.ceil(sorted.length / LIST_PAGE_SIZE))
   const page = Math.min(state.page, pages)
   const rows = sorted.slice((page - 1) * LIST_PAGE_SIZE, page * LIST_PAGE_SIZE)
-  const heading = (sort: ListSort, label: string) => {
+  const heading = (sort: ListSort, label: string, className?: string) => {
     const active = state.sort === sort
     return (
-      <th scope="col" aria-sort={active ? (state.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+      <th scope="col" className={className} aria-sort={active ? (state.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
         <Link href={calendarHref(state, { sort, dir: active && state.dir === 'asc' ? 'desc' : 'asc', page: 1 })} scroll={false}>{label}<span aria-hidden="true">{active ? (state.dir === 'asc' ? ' ▲' : ' ▼') : ''}</span></Link>
       </th>
     )
@@ -239,20 +257,20 @@ function ListView({ views, state, allDates }: { views: SessionView[]; state: Cal
         <table className="td-table">
           <caption className="sr-only">Sessions, {allDates ? 'all dates' : calendarPeriodLabel(state.date, 'month')}</caption>
           <thead>
-            <tr>{heading('date', 'Dates')}{heading('course', 'Course')}<th scope="col" className="td-col-extra">Mode</th><th scope="col" className="td-col-extra">Offering</th>{heading('trainer', 'Trainer')}{heading('venue', 'Venue')}{heading('seats', 'Seats')}<th scope="col">Go/No-Go</th>{heading('status', 'Status')}</tr>
+            <tr>{heading('date', 'Dates')}{heading('course', 'Course')}{heading('mode', 'Mode', 'td-col-extra')}{heading('offering', 'Offering', 'td-col-extra')}{heading('trainer', 'Trainer')}{heading('venue', 'Venue')}{heading('seats', 'Seats')}{heading('go', 'Go/No-Go')}{heading('status', 'Status')}</tr>
           </thead>
           <tbody>
             {rows.map((view) => (
               <tr key={view.session.id} className={state.session === view.session.id ? 'td-row-selected' : undefined}>
                 <td className="td-nowrap">{dayRange(view)}{view.days.length > 1 ? <small> · {view.days.length} days</small> : null}</td>
                 <th scope="row" className="td-col-course"><Link href={calendarHref(state, { session: view.session.id })} scroll={false} data-session={view.session.id}>{view.title}</Link><small>{view.number}{view.customerName ? ` · ${view.customerName}` : ''}</small></th>
-                <td className="td-col-extra">{view.mode}<small>{kindLabel(view.kind)}</small></td>
+                <td className="td-col-extra">{view.mode}<small className="td-under">{kindLabel(view.kind)}</small></td>
                 <td className="td-col-extra">{view.offering}</td>
                 <td className="td-nowrap">{view.trainerName ?? <span className="td-attention">No trainer yet</span>}</td>
                 <td>{view.venueName}</td>
                 <td className="td-nowrap">{view.seats.occupied} of {view.session.capacity}<small> · min {view.session.minimum_participants}</small></td>
-                <td><span className={`td-chip td-chip-${view.session.go_status}`}>{goShort(view)}</span></td>
-                <td><span className={`td-chip td-chip-${view.session.status}`}>{view.session.status.replaceAll('_', ' ')}</span></td>
+                <td><span className={`td-chip td-chip-${view.session.go_status}`}>{view.session.go_status === 'pending' ? 'Pending' : view.goLabel}</span></td>
+                <td><span className={`td-chip td-chip-${view.session.status}`}>{statusLabel(view.session.status)}</span></td>
               </tr>
             ))}
           </tbody>
@@ -275,9 +293,10 @@ interface DeliveryCalendarProps {
   /** The result of the last save. Shown inside the session panel while it is open. */
   message?: string
   error?: string
+  failed?: PanelFailure
 }
 
-export function DeliveryCalendar({ workspace, state, today, canManage, message, error }: DeliveryCalendarProps) {
+export function DeliveryCalendar({ workspace, state, today, canManage, message, error, failed }: DeliveryCalendarProps) {
   const sessions = [...workspace.sessions].sort((a, b) => a.starts_at.localeCompare(b.starts_at))
   const all = buildSessionViews(workspace, sessions)
   const categoryOf = new Map(workspace.courses.map((item) => [item.id, item.category_id]))
@@ -304,7 +323,7 @@ export function DeliveryCalendar({ workspace, state, today, canManage, message, 
   if (state.q) chips.push({ key: 'q', label: `Search: ${state.q}` })
   if (state.trainer) chips.push({ key: 'trainer', label: `Trainer: ${state.trainer === UNASSIGNED_TRAINER ? 'none yet' : name(workspace.trainers, state.trainer)}` })
   if (state.venue) chips.push({ key: 'venue', label: `Venue: ${name(workspace.venues, state.venue)}` })
-  if (state.status) chips.push({ key: 'status', label: `Status: ${state.status.replaceAll('_', ' ')}` })
+  if (state.status) chips.push({ key: 'status', label: `Status: ${statusLabel(state.status)}` })
   if (state.category) chips.push({ key: 'category', label: `Category: ${name(workspace.categories, state.category)}` })
   if (state.course) chips.push({ key: 'course', label: `Course: ${workspace.courses.find((item) => item.id === state.course)?.title ?? state.course}` })
   if (state.offering) chips.push({ key: 'offering', label: offeringLabel(state.offering) })
@@ -317,23 +336,23 @@ export function DeliveryCalendar({ workspace, state, today, canManage, message, 
   return (
     <div className={`td-workbench${selected ? ' td-workbench-open' : ''}`}>
       <div className="td-main">
-        <CalendarControls view={state.view}>
+        <CalendarControls view={state.view} activeFilters={chips.length - (state.q ? 1 : 0)}>
           <form className="td-filters" method="get" action="/training" role="search" aria-label="Find sessions">
             <input type="hidden" name="view" value={state.view} />
             <input type="hidden" name="date" value={state.date} />
             <label className="td-search"><span className="sr-only">Search by course, customer or session number</span><input type="search" name="q" defaultValue={state.q} placeholder="Search course, customer, session number" /></label>
             <label><span className="sr-only">Trainer</span><select name="trainer" defaultValue={state.trainer} data-auto-submit><option value="">All trainers</option><option value={UNASSIGNED_TRAINER}>No trainer yet</option>{workspace.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
             <label><span className="sr-only">Venue</span><select name="venue" defaultValue={state.venue} data-auto-submit><option value="">All venues</option>{workspace.venues.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-            <label><span className="sr-only">Status</span><select name="status" defaultValue={state.status} data-auto-submit><option value="">All statuses</option>{SESSION_STATUSES.map((status) => <option value={status} key={status}>{status.replaceAll('_', ' ')}</option>)}</select></label>
+            <label><span className="sr-only">Status</span><select name="status" defaultValue={state.status} data-auto-submit><option value="">All statuses</option>{SESSION_STATUSES.map((status) => <option value={status} key={status}>{statusLabel(status)}</option>)}</select></label>
             <details className="td-more-filters" open={moreCount > 0 ? true : undefined}>
               <summary>More filters{moreCount ? ` (${moreCount})` : ''}</summary>
               <div>
-                <label className="field"><span>Training type</span><select name="kind" defaultValue={state.kind}><option value="">PersCert and Professional</option><option value="perscert">PersCert</option><option value="professional">Professional</option></select></label>
-                <label className="field"><span>Category</span><select name="category" defaultValue={state.category}><option value="">All categories</option>{workspace.categories.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-                <label className="field"><span>Course</span><select name="course" defaultValue={state.course}><option value="">All courses</option>{workspace.courses.map((item) => <option value={item.id} key={item.id}>{item.code} · {item.title}</option>)}</select></label>
-                <label className="field"><span>Delivery mode</span><select name="mode" defaultValue={state.mode}><option value="">All modes</option><option value="classroom">Classroom</option><option value="virtual">Online</option><option value="onsite">Onsite</option></select></label>
-                <label className="field"><span>Offering</span><select name="offering" defaultValue={state.offering}><option value="">All offerings</option><option value="public">Public</option><option value="private">Private</option><option value="internal">Internal</option></select></label>
-                <label className="field"><span>Seats</span><select name="seats" defaultValue={state.seats}><option value="">Any</option><option value="open">Seats available</option></select></label>
+                <label className="field"><span>Training type</span><select name="kind" defaultValue={state.kind} data-auto-submit><option value="">PersCert and Professional</option><option value="perscert">PersCert</option><option value="professional">Professional</option></select></label>
+                <label className="field"><span>Category</span><select name="category" defaultValue={state.category} data-auto-submit><option value="">All categories</option>{workspace.categories.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+                <label className="field"><span>Course</span><select name="course" defaultValue={state.course} data-auto-submit><option value="">All courses</option>{workspace.courses.map((item) => <option value={item.id} key={item.id}>{item.code} · {item.title}</option>)}</select></label>
+                <label className="field"><span>Delivery mode</span><select name="mode" defaultValue={state.mode} data-auto-submit><option value="">All modes</option><option value="classroom">Classroom</option><option value="virtual">Online</option><option value="onsite">Onsite</option></select></label>
+                <label className="field"><span>Offering</span><select name="offering" defaultValue={state.offering} data-auto-submit><option value="">All offerings</option><option value="public">Public</option><option value="private">Private</option><option value="internal">Internal</option></select></label>
+                <label className="field"><span>Seats</span><select name="seats" defaultValue={state.seats} data-auto-submit><option value="">Any</option><option value="open">Seats available</option></select></label>
               </div>
             </details>
             <button className="button button-secondary" type="submit">Search</button>
@@ -385,7 +404,7 @@ export function DeliveryCalendar({ workspace, state, today, canManage, message, 
         ) : null}
       </div>
 
-      {selected ? <SessionPanel view={selected} all={all} workspace={workspace} canManage={canManage} closeHref={calendarHref(state, { session: '' })} returnTo={calendarHref(state)} message={message} error={error} /> : null}
+      {selected ? <SessionPanel view={selected} all={all} workspace={workspace} canManage={canManage} closeHref={calendarHref(state, { session: '' })} returnTo={calendarHref(state)} message={message} error={error} failed={failed} /> : null}
       <CalendarAssist sessionId={selected?.session.id ?? ''} closeHref={calendarHref(state, { session: '' })} />
     </div>
   )

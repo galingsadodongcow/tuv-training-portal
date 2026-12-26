@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
+export const CALENDAR_RETURN_KEY = 'academy:training-return'
+
 const LEAVE_QUESTION = 'You have changes in this panel that are not saved. Leave without saving?'
 
 function panelHasUnsavedChanges(): boolean {
@@ -15,7 +17,8 @@ function panelHasUnsavedChanges(): boolean {
  *   when it closes, and Escape closes it;
  * - a question before unsaved panel changes are left behind;
  * - a loading sign while the next month, filter or session is on its way;
- * - the selected training stays in view beside the floating panel.
+ * - the selected training stays in view beside the floating panel;
+ * - the calendar address is kept for the way back from the full session page.
  */
 export function CalendarAssist({ sessionId, closeHref }: { sessionId: string; closeHref: string }) {
   const router = useRouter()
@@ -25,11 +28,29 @@ export function CalendarAssist({ sessionId, closeHref }: { sessionId: string; cl
   const loading = askedFrom === query
   const previous = useRef('')
 
+  // The full session page links back to the calendar as it was left: month, filters and open session.
+  useEffect(() => {
+    const keep = new URLSearchParams(query)
+    for (const key of ['message', 'error', 'stale', 'form', 'tried', 'clash']) keep.delete(key)
+    try {
+      window.sessionStorage.setItem(CALENDAR_RETURN_KEY, `/training?${keep.toString()}`)
+    } catch {
+      // Storage can be off. The link then opens the calendar on today.
+    }
+  }, [query])
+
   useEffect(() => {
     const before = previous.current
     previous.current = sessionId
     if (sessionId && sessionId !== before) {
-      document.getElementById('td-panel-title')?.focus()
+      // After a refused save the page comes back with the reason under its field: go there, not to the top.
+      const refusal = document.querySelector<HTMLElement>('.td-panel .field-refusal')
+      if (refusal) {
+        refusal.closest('form')?.querySelector<HTMLElement>('button:not([type="button"])')?.focus({ preventScroll: true })
+        refusal.scrollIntoView({ block: 'center' })
+      } else {
+        document.getElementById('td-panel-title')?.focus()
+      }
     } else if (!sessionId && before) {
       const links = Array.from(document.querySelectorAll<HTMLElement>(`[data-session="${before}"]`))
       ;(links.find((link) => link.offsetParent !== null) ?? document.querySelector<HTMLElement>('.td-heading h1'))?.focus()

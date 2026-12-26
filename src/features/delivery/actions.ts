@@ -32,8 +32,21 @@ function returnPathFor(formData: FormData, fallback: string, changes: Record<str
   params.delete('message')
   params.delete('error')
   params.delete('stale')
+  for (const key of PANEL_RESULT_KEYS) params.delete(key)
   for (const [key, next] of Object.entries(changes)) params.set(key, next)
   return `/training?${params.toString()}`
+}
+
+const PANEL_RESULT_KEYS = ['form', 'tried', 'clash'] as const
+type PanelForm = 'move' | 'trainer' | 'place'
+
+/**
+ * A refusal from the side panel names its form and the value that was tried, so the
+ * panel can show the reason under that field. The full session page gets the plain path.
+ */
+function panelPath(returnPath: string, form: PanelForm, tried: string, clash = false): string {
+  if (!returnPath.startsWith('/training?')) return returnPath
+  return `${returnPath}&form=${form}&tried=${encodeURIComponent(tried.slice(0, 80))}${clash ? '&clash=1' : ''}`
 }
 
 /** The version of the session that the side panel showed. Absent on the full session page. */
@@ -43,12 +56,12 @@ function expectedVersion(formData: FormData): { p_expected_updated_at?: string }
 }
 
 /** A refused save. A stale screen gets its own message, and the form shows the latest values instead of the typed ones. */
-function refuse(returnPath: string, error: { code?: string; message?: string }): never {
+function refuse(returnPath: string, error: { code?: string; message?: string }, form?: PanelForm, tried = ''): never {
   if (error.code === 'TD409') {
     const separator = returnPath.includes('?') ? '&' : '?'
     finish(`${returnPath}${separator}stale=1`, 'error', 'Not saved. Someone changed this session after you opened it. The latest details are shown now. Check them and save again.')
   }
-  finish(returnPath, 'error', databaseMessage(error))
+  finish(form ? panelPath(returnPath, form, tried, error.code === '23P01') : returnPath, 'error', databaseMessage(error))
 }
 
 function positiveInteger(raw: string): number | null {
@@ -158,13 +171,22 @@ export async function assignTrainerAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
   const returnPath = returnPathFor(formData, `/training/sessions/${sessionId}`)
   await requireDeliveryManager(returnPath)
+  const trainerId = value(formData, 'trainer_id')
   const supabase = await createClient()
+  // The same trainer again is no change. Without this check it would write a second audit entry.
+  const [{ data: current }, { data: blocks }] = await Promise.all([
+    supabase.from('sessions').select('trainer_id').eq('id', sessionId).maybeSingle(),
+    supabase.from('session_schedule_blocks').select('trainer_id').eq('session_id', sessionId),
+  ])
+  if (current && current.trainer_id === trainerId && (blocks ?? []).every((block) => block.trainer_id === trainerId)) {
+    finish(panelPath(returnPath, 'trainer', trainerId), 'error', 'Choose another trainer before you save. This trainer is already set for every day.')
+  }
   const { error } = await supabase.rpc('assign_session_trainer', {
     p_session_id: sessionId,
-    p_trainer_id: value(formData, 'trainer_id'),
+    p_trainer_id: trainerId,
     ...expectedVersion(formData),
   })
-  if (error) refuse(returnPath, error)
+  if (error) refuse(returnPath, error, 'trainer', trainerId)
   refreshSession(sessionId)
   finish(returnPath, 'message', 'Trainer saved for every day of this session.')
 }
@@ -272,10 +294,10 @@ export async function moveSessionAction(formData: FormData) {
   const returnPath = returnPathFor(formData, `/training/sessions/${sessionId}`)
   await requireDeliveryManager(returnPath)
   const firstDay = value(formData, 'start_date')
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(firstDay)) finish(returnPath, 'error', 'Choose the new first day.')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(firstDay)) finish(panelPath(returnPath, 'move', ''), 'error', 'Choose the new first day.')
   const supabase = await createClient()
   const { error } = await supabase.rpc('move_session', { p_session_id: sessionId, p_start_date: firstDay, ...expectedVersion(formData) })
-  if (error) refuse(returnPath, error)
+  if (error) refuse(returnPath, error, 'move', firstDay)
   refreshSession(sessionId)
   // The calendar follows the session to its new month.
   finish(returnPathFor(formData, returnPath, { date: firstDay }), 'message', 'Session moved. Every day keeps its times, venue and trainer.')
@@ -286,12 +308,13 @@ export async function setVenueSeatsAction(formData: FormData) {
   const returnPath = returnPathFor(formData, `/training/sessions/${sessionId}`)
   await requireDeliveryManager(returnPath)
   // One control holds venue and room: "venue" or "venue|room".
-  const [venueId, roomId] = value(formData, 'place').split('|')
+  const place = value(formData, 'place')
+  const [venueId, roomId] = place.split('|')
   const capacity = positiveInteger(value(formData, 'capacity'))
   const minimum = positiveInteger(value(formData, 'minimum_participants'))
-  if (!venueId) finish(returnPath, 'error', 'Choose a venue.')
-  if (!capacity || !minimum) finish(returnPath, 'error', 'Enter seats and minimum participants as whole numbers above zero.')
-  if (minimum > capacity) finish(returnPath, 'error', 'Minimum participants cannot be higher than the seats.')
+  if (!venueId) finish(panelPath(returnPath, 'place', place), 'error', 'Choose a venue.')
+  if (!capacity || !minimum) finish(panelPath(returnPath, 'place', place), 'error', 'Enter seats and minimum participants as whole numbers above zero.')
+  if (minimum > capacity) finish(panelPath(returnPath, 'place', place), 'error', 'Minimum participants cannot be higher than the seats.')
   const supabase = await createClient()
   const { error } = await supabase.rpc('set_session_venue_and_seats', {
     p_session_id: sessionId,
@@ -301,7 +324,7 @@ export async function setVenueSeatsAction(formData: FormData) {
     p_minimum_participants: minimum,
     ...expectedVersion(formData),
   })
-  if (error) refuse(returnPath, error)
+  if (error) refuse(returnPath, error, 'place', place)
   refreshSession(sessionId)
   finish(returnPath, 'message', 'Venue and seats saved. Dates, times and trainer stay as they were.')
 }

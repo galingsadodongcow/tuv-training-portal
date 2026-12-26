@@ -17,7 +17,7 @@ import { canManageDelivery, canViewDelivery } from '@/lib/permissions'
 
 export const metadata = { title: 'Training calendar' }
 
-type Query = Partial<Record<'message' | 'error' | 'view' | 'date' | 'q' | 'trainer' | 'venue' | 'status' | 'category' | 'course' | 'offering' | 'mode' | 'seats' | 'kind' | 'session' | 'sort' | 'dir' | 'page', string>>
+type Query = Partial<Record<'message' | 'error' | 'view' | 'date' | 'q' | 'trainer' | 'venue' | 'status' | 'category' | 'course' | 'offering' | 'mode' | 'seats' | 'kind' | 'session' | 'sort' | 'dir' | 'page' | 'form' | 'tried' | 'clash', string>>
 
 function oneOf<T extends string>(value: string | undefined, allowed: readonly T[]): T | '' {
   return allowed.includes(value as T) ? value as T : ''
@@ -51,6 +51,7 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
     dir: query.dir === 'desc' ? 'desc' : 'asc',
     page: Math.max(1, Math.floor(Number(query.page)) || 1),
   }
+  const failedForm = oneOf(query.form, ['move', 'trainer', 'place'] as const)
   const upcoming = workspace.sessions.filter((item) => ['scheduled', 'open'].includes(item.status))
   const inProgress = workspace.sessions.filter((item) => item.status === 'in_progress')
   const waitlisted = workspace.participants.filter((item) => item.status === 'waitlisted').length
@@ -83,7 +84,7 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
         </div>
         {/* With a session open the result shows inside its panel, which covers a phone screen. */}
         {state.session ? null : <Notice message={query.message} error={query.error} />}
-        <DeliveryCalendar workspace={workspace} state={state} today={today} canManage={canManage} message={query.message} error={query.error} />
+        <DeliveryCalendar workspace={workspace} state={state} today={today} canManage={canManage} message={query.message} error={query.error} failed={failedForm ? { form: failedForm, tried: (query.tried ?? '').slice(0, 80), clash: query.clash === '1' } : undefined} />
         <p className="td-legend">Dates and times are shown in Manila time. {canManage ? 'The database blocks trainer and venue clashes on every save.' : 'Your role has read-only access.'}</p>
       </div>
 

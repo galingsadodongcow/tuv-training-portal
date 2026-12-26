@@ -6,7 +6,7 @@ import { assignTrainerAction, moveSessionAction, setVenueSeatsAction } from './a
 import { formatCalendarDay } from './calendar'
 import { SeatFields } from './SeatFields'
 import { formatSessionTime } from './rules'
-import { kindLabel, seminarNumber, trainerClashes, webshopLink, type SessionView } from './sessionView'
+import { blocksMovedTo, bookedAtSameTime, kindLabel, seminarNumber, statusLabel, trainerClashes, webshopLink, type SameTimeBooking, type SessionView } from './sessionView'
 import type { DeliveryWorkspace } from './types'
 
 interface SessionPanelProps {
@@ -19,10 +19,24 @@ interface SessionPanelProps {
   returnTo: string
   message?: string
   error?: string
+  /** The panel form whose save was refused, with the value that was tried. */
+  failed?: PanelFailure
+}
+
+export interface PanelFailure {
+  form: 'move' | 'trainer' | 'place'
+  tried: string
+  /** True when the database refused because the time is already booked. */
+  clash: boolean
+}
+
+function sameTimeText(found: SameTimeBooking[]): string {
+  if (!found.length) return ''
+  return ` Booked at the same time: ${found.map((item) => `${item.sessionNumber} (${item.title}) on ${formatCalendarDay(item.day, { day: 'numeric', month: 'short' })}`).join(', ')}.`
 }
 
 /** Quick review and the two most frequent changes, beside the calendar. The session page keeps the rest. */
-export function SessionPanel({ view, all, workspace, canManage, closeHref, returnTo, message, error }: SessionPanelProps) {
+export function SessionPanel({ view, all, workspace, canManage, closeHref, returnTo, message, error, failed }: SessionPanelProps) {
   const { session } = view
   const editable = canManage && (session.status === 'scheduled' || session.status === 'open')
   const first = view.days[0]
@@ -46,9 +60,26 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
   const shopUrl = webshopLink(view.course)
   const published = session.publication_status === 'published'
 
+  // A refused save shows under its own field. After a clash it names the sessions in the way.
+  let clashWith: SameTimeBooking[] = []
+  if (error && failed?.clash) {
+    if (failed.form === 'trainer') clashWith = bookedAtSameTime(view.blocks.map((block) => ({ ...block, trainer_id: failed.tried })), all, session.id, 'trainer')
+    if (failed.form === 'place') {
+      const [venueId, roomId] = failed.tried.split('|')
+      clashWith = bookedAtSameTime(view.blocks.map((block) => ({ ...block, venue_id: venueId, room_id: roomId || null })), all, session.id, 'place')
+    }
+    if (failed.form === 'move') {
+      const moved = blocksMovedTo(view.blocks, first, failed.tried)
+      const byTrainer = bookedAtSameTime(moved, all, session.id, 'trainer')
+      clashWith = byTrainer.length ? byTrainer : bookedAtSameTime(moved, all, session.id, 'place')
+    }
+  }
+  const refusal = (form: PanelFailure['form']) => (error && failed?.form === form ? <Notice field error={`${error}${error.endsWith('.') ? '' : '.'}${sameTimeText(clashWith)}`} /> : null)
+  const timeParts = view.blocks.length === view.days.length ? `${view.days.length} days` : `${view.blocks.length} time slots`
+
   return (
     <aside className="td-panel" aria-labelledby="td-panel-title">
-      <Notice message={message} error={error} inline />
+      <Notice message={message} error={error && failed ? undefined : error} inline />
       <header>
         <div>
           <p className="td-panel-kicker">{view.number} · {formatCalendarDay(first, { day: 'numeric', month: 'short' })}{first !== last ? ` to ${formatCalendarDay(last, { day: 'numeric', month: 'short', year: 'numeric' })} · ${view.days.length} days` : ` ${first.slice(0, 4)}`}</p>
@@ -63,7 +94,7 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
         <span className="td-chip">{view.mode}</span>
         <span className="td-chip">{view.offering}</span>
         <span className={`td-chip td-chip-${session.go_status}`}>{view.goLabel}</span>
-        <span className={`td-chip td-chip-${session.status}`}>{session.status.replaceAll('_', ' ')}</span>
+        <span className={`td-chip td-chip-${session.status}`}>{statusLabel(session.status)}</span>
       </div>
 
       {view.issues.length ? (
@@ -75,7 +106,7 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
 
       <dl className="td-facts">
         <div><dt>Seats</dt><dd>{view.seats.occupied} of {session.capacity} taken · minimum {session.minimum_participants}{view.seats.waitlisted ? ` · ${view.seats.waitlisted} waiting` : ''}</dd></div>
-        <div><dt>Times</dt><dd>{formatSessionTime(firstBlock.starts_at)} to {formatSessionTime(firstBlock.ends_at)} Manila time{view.blocks.length > 1 ? ` · ${view.blocks.length} schedule blocks` : ''}</dd></div>
+        <div><dt>Times</dt><dd>{formatSessionTime(firstBlock.starts_at)} to {formatSessionTime(firstBlock.ends_at)} Manila time{view.blocks.length > 1 ? ` · ${timeParts}` : ''}</dd></div>
         <div><dt>Trainer</dt><dd>{view.trainerName ?? 'No trainer yet'}</dd></div>
         <div><dt>Venue</dt><dd>{view.venueName}{view.roomName ? ` · ${view.roomName}` : ''}</dd></div>
         {view.customerName ? <div><dt>Customer</dt><dd>{view.customerName}</dd></div> : null}
@@ -100,6 +131,7 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
             <input type="hidden" name="expected_version" value={session.updated_at} />
             <h3>Move to new dates</h3>
             <label className="field"><span>New first day <em>required</em></span><input name="start_date" type="date" required defaultValue={first} /></label>
+            {refusal('move')}
             <p className="td-help">Every day moves by the same number of days. Times, venue and trainer stay. Go/No-Go resets to pending.{session.offering_type === 'public' && session.publication_status === 'published' ? ' Marketing gets a work item to update the webshop.' : ''}</p>
             <SubmitButton className="button-secondary">Move session</SubmitButton>
           </ActionForm>
@@ -119,6 +151,7 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
                 })}
               </select>
             </label>
+            {refusal('trainer')}
             {currentClash ? <p className="td-clash" role="alert">The current trainer is also booked on {formatCalendarDay(currentClash.day, { day: 'numeric', month: 'short' })} for {currentClash.sessionNumber}.</p> : null}
             <p className="td-help">The trainer is set for every day of this session. The database checks qualification and clashes when you save.</p>
             <SubmitButton className="button-secondary">Save trainer</SubmitButton>
@@ -134,6 +167,7 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
                 {places.map((place) => <option value={place.value} key={place.value}>{place.label}</option>)}
               </select>
             </label>
+            {refusal('place')}
             <SeatFields key={session.updated_at} capacity={session.capacity} minimum={session.minimum_participants} occupied={view.seats.occupied} limit={view.seatLimit} />
             {severalPlaces ? <p className="td-clash" role="note">The days of this session use different venues today. A save here sets one venue for every day.</p> : null}
             <p className="td-help">Applies to every day of this session. Dates, times, trainer and Go/No-Go stay.{view.seats.occupied ? ` ${view.seats.occupied} seats are taken, so seats cannot go below ${view.seats.occupied}.` : ''} The database checks venue size and clashes when you save.{session.offering_type === 'public' && session.publication_status === 'published' ? ' Marketing gets a work item to update the webshop.' : ''}</p>

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
+import { BackToCalendar } from '@/features/delivery/BackToCalendar'
 import { AppShell } from '@/components/AppShell'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -79,7 +80,7 @@ export default async function SessionDetailPage({
 
   return (
     <AppShell profile={profile} active="training">
-      <div className="breadcrumb"><Link href="/training">Training delivery</Link><span>/</span><span>{displaySessionNumber(session.session_number)}</span></div>
+      <div className="breadcrumb"><BackToCalendar>Training delivery</BackToCalendar><span>/</span><span>{displaySessionNumber(session.session_number)}</span></div>
       <div className="page-heading"><div><p className="eyebrow">{displaySessionNumber(session.session_number)} · {session.offering_type} · {session.learning_type}</p><h1>{course?.title ?? 'Training session'}</h1><p>{customer?.name ?? (session.offering_type === 'public' ? 'Public session inventory' : 'Internal academy delivery')} · {formatSessionDate(session.starts_at)} · {scheduleBlocks.length || 1} schedule block{(scheduleBlocks.length || 1) === 1 ? '' : 's'} · Manila time</p></div><div className="status-cluster"><span className={`workflow-status status-${session.publication_status}`}>{session.publication_status}</span><span className={`workflow-status status-${session.go_status}`}>{session.go_status.replaceAll('_', ' ')}</span><span className={`workflow-status status-${session.status}`}>{session.status.replaceAll('_', ' ')}</span></div></div>
       <Notice message={notice.message} error={notice.error} />
 
