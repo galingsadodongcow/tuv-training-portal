@@ -135,6 +135,7 @@ details .field { margin-top: 12px; }
 .search-form { display: grid; grid-template-columns: minmax(220px, 1fr) auto auto; gap: 10px; align-items: end; margin-bottom: 18px; }
 
 .table-wrap { position: relative; width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: white; }
+.table-wrap:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .compact-table { margin-top: 18px; }
 table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 th { padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--canvas); color: var(--ink); font-size: var(--text-xs); font-weight: 700; text-align: left; white-space: nowrap; }
