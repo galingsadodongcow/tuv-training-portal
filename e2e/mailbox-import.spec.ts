@@ -1,6 +1,6 @@
 import { burn } from '@kenjiuno/msgreader/lib/Burner.js'
 import { TypeEnum } from '@kenjiuno/msgreader/lib/Reader.js'
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Page } from './support/test'
 
 const PASSWORD = process.env.ACADEMY_DEV_PASSWORD ?? 'portaldev123'
 

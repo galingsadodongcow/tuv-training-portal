@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './support/test'
 
 // Demo credentials seeded by the local environment (.cursor/local-supabase/setup.sh).
 const ADMIN_EMAIL = process.env.ACADEMY_ADMIN_EMAIL ?? 'alanclifford.filart@tuv.com'

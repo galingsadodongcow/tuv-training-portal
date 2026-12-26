@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Page } from './support/test'
 
 // The paths beside the main journey: a rejected discount, missing master data, an order returned by Operations,
 // a cancelled order, a full session with a waitlist, a transfer, and a cancelled session.

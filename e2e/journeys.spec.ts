@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Page } from './support/test'
 
 // One business journey across Sales, management and Operations:
 // new customer, contact, lead, quotation, discount approval, order, handoff, and the way back

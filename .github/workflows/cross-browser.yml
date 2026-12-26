@@ -24,8 +24,7 @@ jobs:
       matrix:
         include:
           - { browser: firefox, install: firefox, label: Firefox, tests: '' }
-          # WebKit runs one test at a time. With two at a time the hosted runner slowed down test by test and was shut down by GitHub near test 57 of 74.
-          - { browser: webkit, install: webkit, label: WebKit, tests: '--workers=1' }
+          - { browser: webkit, install: webkit, label: WebKit, tests: '' }
           - { browser: msedge, install: msedge, label: Microsoft Edge, tests: '' }
           - { browser: mobile-chrome, install: chromium, label: Phone emulation (Chrome), tests: 'e2e/mobile.spec.ts e2e/smoke.spec.ts' }
           - { browser: mobile-safari, install: webkit, label: Phone emulation (WebKit), tests: 'e2e/mobile.spec.ts e2e/smoke.spec.ts' }
@@ -67,20 +66,15 @@ jobs:
       - name: Install Playwright browser
         run: pnpm exec playwright install --with-deps ${{ matrix.install }}
 
-      - name: Log runner memory and load every 30 seconds
-        run: |
-          (while true; do echo "runner $(date -u +%H:%M:%S) mem $(free -m | awk 'NR==2 {print $3 "/" $2 " MB used, " $7 " MB available"}') load $(cut -d' ' -f1-3 /proc/loadavg)"; sleep 30; done) > "$RUNNER_TEMP/runner-usage.log" 2>&1 &
-
       - name: Run end-to-end tests on ${{ matrix.label }}
         env:
           PLAYWRIGHT_BROWSERS: ${{ matrix.browser }}
           # The engines test the production Next.js build, the one Netlify ships. The dev server's error overlay covers the page on WebKit.
           PLAYWRIGHT_SERVER: next
-        run: pnpm exec playwright test ${{ matrix.tests }}
-
-      - name: Show runner memory and load
-        if: ${{ always() }}
-        run: cat "$RUNNER_TEMP/runner-usage.log" || true
+        # The loop prints memory and load into this step's log, so a run that the runner ends early still shows them.
+        run: |
+          (while true; do echo "runner $(date -u +%H:%M:%S) mem $(free -m | awk 'NR==2 {print $3 "/" $2 " MB used, " $7 " MB available"}') disk $(df -h / | awk 'NR==2 {print $4 " free"}') load $(cut -d' ' -f1-3 /proc/loadavg)"; sleep 30; done) &
+          pnpm exec playwright test ${{ matrix.tests }}
 
       - name: Write failure summary
         if: ${{ !cancelled() }}

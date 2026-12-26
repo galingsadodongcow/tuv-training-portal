@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Page } from './support/test'
 
 // Safeguards on the session side panel: stale saves, lost connection, keyboard,
 // unsaved changes, the loading sign, and where the result of a save shows.

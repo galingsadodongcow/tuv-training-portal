@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Page } from './support/test'
 
 // The nine follow-up items of the Training Delivery pilot review: where a refusal shows,
 // phone layout, weekend width, list sorting, spoken bar names, labels, filters and the way back.
