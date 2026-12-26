@@ -1,6 +1,6 @@
 import type { Profile, Role } from '@/types/auth'
 
-export type WorkArea = 'administration' | 'my-work' | 'leads' | 'sales' | 'customers' | 'training' | 'participants' | 'overview' | 'audit' | 'pnl' | 'rfq' | 'evaluations' | 'marketing'
+export type WorkArea = 'administration' | 'my-work' | 'leads' | 'sales' | 'customers' | 'training' | 'participants' | 'overview' | 'audit' | 'pnl' | 'rfq' | 'evaluations' | 'marketing' | 'data-quality'
 
 export interface NavigationItem {
   href: `/${string}`
@@ -28,6 +28,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
     { href: '/pnl', label: 'PnL', area: 'pnl' },
     { href: '/overview', label: 'Reports', area: 'overview' },
     { href: '/audit', label: 'Audit trail', area: 'audit' },
+    { href: '/data-quality', label: 'Data quality', area: 'data-quality' },
     { href: '/marketing', label: 'Marketing', area: 'marketing' },
   ],
   operations: [
@@ -40,6 +41,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
     { href: '/overview', label: 'Delivery reports', area: 'overview' },
     { href: '/customers', label: 'Customers', area: 'customers' },
     { href: '/administration', label: 'Setup', area: 'administration' },
+    { href: '/data-quality', label: 'Data quality', area: 'data-quality' },
     { href: '/marketing', label: 'Marketing', area: 'marketing' },
   ],
   sales: [
@@ -60,6 +62,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
     { href: '/training', label: 'Training calendar', area: 'training' },
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
     { href: '/evaluations', label: 'Evaluations', area: 'evaluations' },
+    { href: '/data-quality', label: 'Data quality', area: 'data-quality' },
     { href: '/marketing', label: 'Marketing', area: 'marketing' },
   ],
   auditor: [
@@ -71,6 +74,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
     { href: '/training', label: 'Training calendar', area: 'training' },
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
     { href: '/evaluations', label: 'Evaluations', area: 'evaluations' },
+    { href: '/data-quality', label: 'Data quality', area: 'data-quality' },
     { href: '/marketing', label: 'Marketing', area: 'marketing' },
   ],
 }
@@ -124,6 +128,7 @@ const AREA_GROUP: Record<WorkArea, (typeof GROUP_ORDER)[number]> = {
   overview: 'Finance and reports',
   audit: 'Finance and reports',
   administration: 'Setup',
+  'data-quality': 'Finance and reports',
   marketing: 'Setup',
 }
 
@@ -231,6 +236,11 @@ export function canManageMarketingAs(profile: { role: Role; is_marketing?: boole
 /** Campaign budgets and spend: Marketing, management and audit. */
 export function canViewCampaigns(profile: { role: Role; is_marketing?: boolean }): boolean {
   return canManageMarketingAs(profile) || profile.role === 'manager' || profile.role === 'auditor'
+}
+
+/** The data quality page is read only. Sales reads it only with the Marketing capability, for the Marketing findings. */
+export function canViewDataQuality(profile: { role: Role; is_marketing?: boolean; is_active?: boolean }): boolean {
+  return profile.role !== 'sales' || canManageMarketingAs(profile)
 }
 
 export function canRequestMarketing(role: Role): boolean {
