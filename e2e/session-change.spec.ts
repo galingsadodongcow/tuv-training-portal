@@ -46,19 +46,21 @@ test('a date change on a published session creates work for marketing', async ({
     await operations.getByRole('button', { name: 'Move session' }).click()
     await expect(operations.getByText('Session moved.')).toBeVisible()
   }
-  const work = () => marketing.getByRole('region', { name: 'Open requests' }).getByRole('row').filter({ hasText: number })
+  const work = () => marketing.getByRole('form', { name: 'Request steps' }).getByRole('row').filter({ hasText: number })
 
   // A draft session is not on the webshop, so a move creates no work.
   await move(date('04'))
-  await marketing.goto('/marketing')
+  await marketing.goto('/marketing?tab=queue')
+  await expect(marketing.getByRole('heading', { level: 1, name: 'Action queue' })).toBeVisible()
   await expect(work()).toHaveCount(0)
 
   await operations.getByRole('button', { name: 'Publish for Sales' }).click()
   await expect(operations.getByRole('button', { name: 'Withdraw from Sales' })).toBeVisible()
   await marketing.reload()
   await expect(work()).toContainText('Published on the calendar')
-  await work().getByText('Finish or decline').click()
-  await work().getByRole('button', { name: 'Mark as done' }).click()
+  await work().getByRole('link', { name: /^Finish or decline/ }).click()
+  await marketing.getByRole('form', { name: 'Finish or decline request' }).getByRole('button', { name: 'Mark as done' }).click()
+  await expect(marketing.getByText('Request updated.')).toBeVisible()
   await expect(work()).toHaveCount(0)
 
   await move(date('05'))
@@ -68,10 +70,10 @@ test('a date change on a published session creates work for marketing', async ({
   await expect(work().getByRole('link', { name: 'Open the session' })).toBeVisible()
 
   // Operations follows the item and leaves it for Marketing to close.
-  await operations.goto('/marketing')
-  const own = operations.getByRole('region', { name: 'Open requests' }).getByRole('row').filter({ hasText: number })
+  await operations.goto('/marketing?tab=queue')
+  const own = operations.getByRole('form', { name: 'Request steps' }).getByRole('row').filter({ hasText: number })
   await expect(own).toHaveCount(1)
-  await expect(own.getByRole('button', { name: 'Cancel request' })).toHaveCount(0)
+  await expect(own.getByRole('button')).toHaveCount(0)
 
   // A move back to the listed date removes the item.
   await operations.goto(await work().getByRole('link', { name: 'Open the session' }).getAttribute('href') ?? '')
