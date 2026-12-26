@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/server'
 import { ROLES, type Role } from '@/types/auth'
 
 function finish(kind: 'message' | 'error', message: string): never {
-  redirect(`/administration?${kind}=${encodeURIComponent(message)}#users`)
+  redirect(`/administration?tab=users&${kind}=${encodeURIComponent(message)}`)
 }
 
 function isRole(value: string): value is Role {

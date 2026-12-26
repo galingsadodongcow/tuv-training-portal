@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageTraining } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
+import { setupReturnPath } from './setup'
 import {
   parseCategory,
   parseCourse,
@@ -17,17 +18,25 @@ import {
 
 type Entity = 'categories' | 'courses' | 'course_prices' | 'trainers' | 'trainer_courses' | 'venues' | 'venue_rooms' | 'trainer_unavailability'
 
-function finish(kind: 'message' | 'error', message: string): never {
-  redirect(`/administration?${kind}=${encodeURIComponent(message)}`)
+/** Where a save returns to. A refused save keeps the form open, a done one closes it. */
+interface Back { open: string; done: string }
+
+function backOf(formData: FormData): Back {
+  const raw = String(formData.get('return_to') ?? '')
+  return { open: setupReturnPath(raw), done: setupReturnPath(raw, ['add', 'edit']) }
 }
 
-async function requireWriter() {
+function finish(path: string, kind: 'message' | 'error', message: string): never {
+  redirect(`${path}${path.includes('?') ? '&' : '?'}${kind}=${encodeURIComponent(message)}`)
+}
+
+async function requireWriter(back: Back) {
   const profile = await getCurrentProfile()
-  if (!profile?.is_active || !canManageTraining(profile.role)) finish('error', 'You do not have permission to change training configuration.')
+  if (!profile?.is_active || !canManageTraining(profile.role)) finish(back.done, 'error', 'You do not have permission to change training configuration.')
 }
 
-function valid<T>(result: ValidationResult<T>): T {
-  if (!result.ok) finish('error', result.message)
+function valid<T>(result: ValidationResult<T>, back: Back): T {
+  if (!result.ok) finish(back.open, 'error', result.message)
   return result.value
 }
 
@@ -38,52 +47,69 @@ function databaseMessage(code?: string): string {
   return 'The change could not be saved.'
 }
 
-async function insert(entity: Entity, values: Record<string, unknown>, success: string) {
-  await requireWriter()
+/** After a new record, the list shows that record: its name becomes the search. */
+function found(tab: string, view: string, name: string): string {
+  return `/administration?tab=${tab}&view=${view}&q=${encodeURIComponent(name)}`
+}
+
+async function insert(entity: Entity, values: Record<string, unknown>, success: string, back: Back, donePath = back.done) {
+  await requireWriter(back)
   const supabase = await createClient()
   const { error } = await supabase.from(entity).insert(values)
-  if (error) finish('error', databaseMessage(error.code))
+  if (error) finish(back.open, 'error', databaseMessage(error.code))
   revalidatePath('/administration')
-  finish('message', success)
+  finish(donePath, 'message', success)
 }
 
 export async function createCategoryAction(formData: FormData) {
-  await insert('categories', valid(parseCategory(formData)), 'Category created.')
+  const back = backOf(formData)
+  const values = valid(parseCategory(formData), back)
+  await insert('categories', values, 'Category created.', back, found('catalogue', 'categories', values.name))
 }
 
 export async function createCourseAction(formData: FormData) {
-  await insert('courses', valid(parseCourse(formData)), 'Course created. Add its standard price below.')
+  const back = backOf(formData)
+  const values = valid(parseCourse(formData), back)
+  await insert('courses', values, 'Course created. Add its standard price next.', back, found('catalogue', 'courses', values.code))
 }
 
 export async function createPriceAction(formData: FormData) {
-  await insert('course_prices', valid(parsePrice(formData)), 'Standard price added.')
+  const back = backOf(formData)
+  await insert('course_prices', valid(parsePrice(formData), back), 'Standard price added.', back)
 }
 
 export async function createTrainerAction(formData: FormData) {
-  await insert('trainers', valid(parseTrainer(formData)), 'Trainer created.')
+  const back = backOf(formData)
+  const values = valid(parseTrainer(formData), back)
+  await insert('trainers', values, 'Trainer created. Add a qualification next.', back, found('trainers', 'trainers', values.name))
 }
 
 export async function createQualificationAction(formData: FormData) {
-  await insert('trainer_courses', valid(parseQualification(formData)), 'Trainer qualification added.')
+  const back = backOf(formData)
+  await insert('trainer_courses', valid(parseQualification(formData), back), 'Trainer qualification added.', back)
 }
 
 export async function createVenueAction(formData: FormData) {
-  await insert('venues', valid(parseVenue(formData)), 'Venue created.')
+  const back = backOf(formData)
+  const values = valid(parseVenue(formData), back)
+  await insert('venues', values, 'Venue created.', back, found('venues', 'venues', values.name))
 }
 
 export async function createRoomAction(formData: FormData) {
+  const back = backOf(formData)
   const venueId = String(formData.get('venue_id') ?? '').trim()
   const name = String(formData.get('name') ?? '').trim()
   const capacity = Number(formData.get('capacity'))
   const equipment = String(formData.get('equipment') ?? '').trim() || null
   if (!venueId || name.length < 1 || name.length > 120 || !Number.isInteger(capacity) || capacity <= 0) {
-    finish('error', 'Choose a venue and enter a room name and positive whole-number capacity.')
+    finish(back.open, 'error', 'Choose a venue and enter a room name and positive whole-number capacity.')
   }
-  await insert('venue_rooms', { venue_id: venueId, name, capacity, equipment }, 'Venue room created.')
+  await insert('venue_rooms', { venue_id: venueId, name, capacity, equipment }, 'Venue room created.', back)
 }
 
 export async function createTrainerUnavailabilityAction(formData: FormData) {
-  await requireWriter()
+  const back = backOf(formData)
+  await requireWriter(back)
   const profile = await getCurrentProfile()
   const trainerId = String(formData.get('trainer_id') ?? '').trim()
   const starts = String(formData.get('starts_at') ?? '').trim()
@@ -91,7 +117,7 @@ export async function createTrainerUnavailabilityAction(formData: FormData) {
   const reason = String(formData.get('reason') ?? '').trim()
   if (!profile || !trainerId || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(starts)
     || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(ends) || reason.length < 3) {
-    finish('error', 'Trainer, start, end, and a short unavailability reason are required.')
+    finish(back.open, 'error', 'Trainer, start, end, and a short unavailability reason are required.')
   }
   await insert('trainer_unavailability', {
     trainer_id: trainerId,
@@ -99,34 +125,56 @@ export async function createTrainerUnavailabilityAction(formData: FormData) {
     ends_at: `${ends}:00+08:00`,
     reason,
     created_by: profile.id,
-  }, 'Trainer unavailability recorded and conflict checks updated.')
+  }, 'Trainer unavailability recorded and conflict checks updated.', back)
 }
 
 /** Says if a course ends with an assessment. The attendance sheet and the outcome rule read it. */
 export async function setCourseAssessmentAction(formData: FormData) {
-  await requireWriter()
+  const back = backOf(formData)
+  await requireWriter(back)
   const id = String(formData.get('id') ?? '')
   const required = String(formData.get('assessment_required')) === 'true'
-  if (!id) finish('error', 'The requested record is invalid.')
+  if (!id) finish(back.done, 'error', 'The requested record is invalid.')
   const supabase = await createClient()
   const { error } = await supabase.from('courses').update({ assessment_required: required }).eq('id', id)
-  if (error) finish('error', databaseMessage(error.code))
+  if (error) finish(back.done, 'error', databaseMessage(error.code))
   revalidatePath('/administration')
   revalidatePath('/training')
-  finish('message', required ? 'Assessment turned on for this course.' : 'Assessment turned off for this course.')
+  finish(back.done, 'message', required ? 'Assessment turned on for this course.' : 'Assessment turned off for this course.')
 }
 
 export async function setActiveAction(formData: FormData) {
-  await requireWriter()
+  const back = backOf(formData)
+  await requireWriter(back)
   const entity = String(formData.get('entity') ?? '') as Entity
   const id = String(formData.get('id') ?? '')
   const isActive = String(formData.get('is_active')) === 'true'
   const allowed: Entity[] = ['categories', 'courses', 'course_prices', 'trainers', 'trainer_courses', 'venues', 'venue_rooms', 'trainer_unavailability']
-  if (!allowed.includes(entity) || !id) finish('error', 'The requested record is invalid.')
+  if (!allowed.includes(entity) || !id) finish(back.done, 'error', 'The requested record is invalid.')
 
   const supabase = await createClient()
   const { error } = await supabase.from(entity).update({ is_active: isActive }).eq('id', id)
-  if (error) finish('error', databaseMessage(error.code))
+  if (error) finish(back.done, 'error', databaseMessage(error.code))
   revalidatePath('/administration')
-  finish('message', isActive ? 'Record activated.' : 'Record deactivated.')
+  finish(back.done, 'message', isActive ? 'Record activated.' : 'Record deactivated.')
+}
+
+/**
+ * One form serves a whole Setup list. The pressed button names the step:
+ * "activate:<entity>:<id>", "deactivate:<entity>:<id>", "assess-on:<id>" or "assess-off:<id>".
+ */
+export async function setupRowAction(formData: FormData) {
+  const [step, first, second] = String(formData.get('do') ?? '').split(':')
+  if (step === 'activate' || step === 'deactivate') {
+    formData.set('entity', first ?? '')
+    formData.set('id', second ?? '')
+    formData.set('is_active', String(step === 'activate'))
+    return setActiveAction(formData)
+  }
+  if (step === 'assess-on' || step === 'assess-off') {
+    formData.set('id', first ?? '')
+    formData.set('assessment_required', String(step === 'assess-on'))
+    return setCourseAssessmentAction(formData)
+  }
+  finish(backOf(formData).done, 'error', 'The requested step is not known.')
 }
