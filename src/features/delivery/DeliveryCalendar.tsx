@@ -16,7 +16,7 @@ import {
 import { CalendarControls } from './CalendarControls'
 import { layoutMonth, type WeekBar } from './monthLayout'
 import { SessionPanel } from './SessionPanel'
-import { buildSessionViews, matchesSearch, modeLabel, offeringLabel, type SessionView } from './sessionView'
+import { buildSessionViews, kindLabel, matchesSearch, modeLabel, offeringLabel, type CourseKind, type SessionView } from './sessionView'
 import type { DeliveryWorkspace, SessionStatus } from './types'
 
 export const LIST_SORTS = ['date', 'course', 'trainer', 'venue', 'seats', 'status'] as const
@@ -37,13 +37,14 @@ export interface CalendarState {
   offering: '' | 'public' | 'private' | 'internal'
   mode: '' | 'classroom' | 'virtual' | 'onsite'
   seats: '' | 'open'
+  kind: '' | CourseKind
   session: string
   sort: ListSort
   dir: 'asc' | 'desc'
   page: number
 }
 
-const FILTER_KEYS = ['q', 'trainer', 'venue', 'status', 'category', 'course', 'offering', 'mode', 'seats'] as const
+const FILTER_KEYS = ['q', 'trainer', 'venue', 'status', 'category', 'course', 'offering', 'mode', 'seats', 'kind'] as const
 
 export function calendarHref(state: CalendarState, changes: Partial<CalendarState> = {}): string {
   const next = { ...state, ...changes }
@@ -97,6 +98,8 @@ function SessionBar({ view, bar, state, wide }: { view: SessionView; bar: Pick<W
   }
   const classes = [
     'td-bar',
+    `td-bar-${view.kind}`,
+    `td-bar-${view.session.learning_type}`,
     `td-bar-${view.session.offering_type}`,
     selected ? 'td-bar-selected' : '',
     view.session.status === 'cancelled' ? 'td-bar-cancelled' : '',
@@ -187,7 +190,7 @@ function Agenda({ views, state, days }: { views: SessionView[]; state: CalendarS
         <section key={day} aria-label={formatCalendarDay(day, { weekday: 'long', day: 'numeric', month: 'long' })}>
           <h3>{formatCalendarDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}</h3>
           {groups.get(day)!.map((view) => (
-            <Link className={`td-agenda-item td-bar-${view.session.offering_type}${state.session === view.session.id ? ' td-bar-selected' : ''}`} href={calendarHref(state, { session: view.session.id })} scroll={false} key={view.session.id}>
+            <Link className={`td-agenda-item td-bar-${view.kind} td-bar-${view.session.learning_type} td-bar-${view.session.offering_type}${state.session === view.session.id ? ' td-bar-selected' : ''}`} href={calendarHref(state, { session: view.session.id })} scroll={false} key={view.session.id}>
               <b>{view.title}</b>
               <span>{view.days.length > 1 ? `Day ${view.days.indexOf(day) + 1} of ${view.days.length} · ` : ''}{view.mode} · {view.offering} · {seatText(view)} · {goShort(view)}</span>
               <span>{view.venueName} · {view.trainerName ?? 'No trainer yet'}</span>
@@ -241,7 +244,7 @@ function ListView({ views, state, allDates }: { views: SessionView[]; state: Cal
               <tr key={view.session.id} className={state.session === view.session.id ? 'td-row-selected' : undefined}>
                 <td className="td-nowrap">{dayRange(view)}{view.days.length > 1 ? <small> · {view.days.length} days</small> : null}</td>
                 <th scope="row" className="td-col-course"><Link href={calendarHref(state, { session: view.session.id })} scroll={false}>{view.title}</Link><small>{view.number}{view.customerName ? ` · ${view.customerName}` : ''}</small></th>
-                <td className="td-col-extra">{view.mode}</td>
+                <td className="td-col-extra">{view.mode}<small>{kindLabel(view.kind)}</small></td>
                 <td className="td-col-extra">{view.offering}</td>
                 <td className="td-nowrap">{view.trainerName ?? <span className="td-attention">No trainer yet</span>}</td>
                 <td>{view.venueName}</td>
@@ -282,7 +285,7 @@ export function DeliveryCalendar({ workspace, state, today, canManage }: Deliver
     && (!state.offering || session.offering_type === state.offering)
     && (!state.mode || session.learning_type === state.mode)
     && (!state.seats || seats.available > 0)
-  )).filter((view) => matchesSearch(view, state.q))
+  )).filter((view) => (!state.kind || view.kind === state.kind) && matchesSearch(view, state.q))
 
   // A search looks through every date, so it shows as a list whatever view was open.
   const searching = Boolean(state.q)
@@ -302,8 +305,9 @@ export function DeliveryCalendar({ workspace, state, today, canManage }: Deliver
   if (state.offering) chips.push({ key: 'offering', label: offeringLabel(state.offering) })
   if (state.mode) chips.push({ key: 'mode', label: modeLabel(state.mode) })
   if (state.seats) chips.push({ key: 'seats', label: 'Seats available' })
-  const cleared: Partial<CalendarState> = { q: '', trainer: '', venue: '', status: '', category: '', course: '', offering: '', mode: '', seats: '', page: 1 }
-  const moreCount = [state.category, state.course, state.offering, state.mode, state.seats].filter(Boolean).length
+  if (state.kind) chips.push({ key: 'kind', label: kindLabel(state.kind) })
+  const cleared: Partial<CalendarState> = { q: '', trainer: '', venue: '', status: '', category: '', course: '', offering: '', mode: '', seats: '', kind: '', page: 1 }
+  const moreCount = [state.category, state.course, state.offering, state.mode, state.seats, state.kind].filter(Boolean).length
 
   return (
     <div className={`td-workbench${selected ? ' td-workbench-open' : ''}`}>
@@ -319,6 +323,7 @@ export function DeliveryCalendar({ workspace, state, today, canManage }: Deliver
             <details className="td-more-filters" open={moreCount > 0 ? true : undefined}>
               <summary>More filters{moreCount ? ` (${moreCount})` : ''}</summary>
               <div>
+                <label className="field"><span>Training type</span><select name="kind" defaultValue={state.kind}><option value="">PersCert and Professional</option><option value="perscert">PersCert</option><option value="professional">Professional</option></select></label>
                 <label className="field"><span>Category</span><select name="category" defaultValue={state.category}><option value="">All categories</option>{workspace.categories.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
                 <label className="field"><span>Course</span><select name="course" defaultValue={state.course}><option value="">All courses</option>{workspace.courses.map((item) => <option value={item.id} key={item.id}>{item.code} · {item.title}</option>)}</select></label>
                 <label className="field"><span>Delivery mode</span><select name="mode" defaultValue={state.mode}><option value="">All modes</option><option value="classroom">Classroom</option><option value="virtual">Online</option><option value="onsite">Onsite</option></select></label>
@@ -363,7 +368,16 @@ export function DeliveryCalendar({ workspace, state, today, canManage }: Deliver
         {view === 'month' ? <><MonthView views={views} state={state} today={today} /><Agenda views={views} state={state} days={periodDays} /></> : null}
         {view === 'week' ? <><WeekView views={views} state={state} today={today} /><Agenda views={views} state={state} days={periodDays} /></> : null}
         {view === 'list' ? <ListView views={views} state={state} allDates={searching} /> : null}
-        {view !== 'list' ? <p className="td-legend">Solid bar: public. Dashed outline: private. Grey: internal. Each bar shows delivery mode, seats against minimum and Go/No-Go.{view === 'month' ? ' Bars of three or more days add venue and trainer.' : ''} Select a bar to review or change the session.</p> : null}
+        {view !== 'list' ? (
+          <p className="td-legend" aria-label="Bar colors">
+            <span><i className="td-key td-bar-perscert" />PersCert</span>
+            <span><i className="td-key td-bar-professional td-bar-virtual" />Professional, online</span>
+            <span><i className="td-key td-bar-professional td-bar-classroom" />Professional, classroom</span>
+            <span><i className="td-key td-bar-professional td-bar-onsite" />Professional, onsite</span>
+            <span>Stripe on the left: green classroom, light blue online.</span>
+            <span>Dashed outline: private. Dotted: internal. Black frame: selected.</span>
+          </p>
+        ) : null}
       </div>
 
       {selected ? <SessionPanel view={selected} all={all} workspace={workspace} canManage={canManage} closeHref={calendarHref(state, { session: '' })} returnTo={calendarHref(state)} /> : null}

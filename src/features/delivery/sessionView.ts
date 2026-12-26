@@ -9,6 +9,8 @@ export interface SessionView {
   number: string
   title: string
   mode: string
+  /** PersCert: personal certification courses. Professional: all other trainings. */
+  kind: CourseKind
   offering: string
   goLabel: string
   seats: { occupied: number; waitlisted: number; available: number }
@@ -26,6 +28,26 @@ const MODE_LABEL: Record<string, string> = { classroom: 'Classroom', virtual: 'O
 const OFFERING_LABEL: Record<string, string> = { public: 'Public', private: 'Private', internal: 'Internal' }
 const GO_LABEL: Record<string, string> = { go: 'Go', no_go: 'No-Go', pending: 'Go/No-Go pending' }
 
+export type CourseKind = 'perscert' | 'professional'
+
+/**
+ * PersCert courses by Alan's rule of 26 Dec 2026: CQI IRCA courses, data protection
+ * certification courses, and any course with TÜV in its name. All others are Professional.
+ * The rule reads names, so a renamed course changes class without a database change.
+ */
+export function courseKind(course: { code: string; title: string } | undefined, categoryName = ''): CourseKind {
+  if (!course) return 'professional'
+  const { code, title } = course
+  const irca = /\b(cqi|irca)/i.test(title) || /irca/i.test(code) || /irca/i.test(categoryName)
+  const tuv = /t[üu]v/i.test(title) || /perscert/i.test(code)
+  const dataProtection = /(data (protection|privacy)|\bdpo\b)/i.test(title) && /certif/i.test(title)
+  return irca || tuv || dataProtection ? 'perscert' : 'professional'
+}
+
+export function kindLabel(kind: CourseKind): string {
+  return kind === 'perscert' ? 'PersCert' : 'Professional'
+}
+
 export function modeLabel(value: string): string {
   return MODE_LABEL[value] ?? value
 }
@@ -40,6 +62,7 @@ function isOpenForPlanning(session: DeliverySession): boolean {
 
 export function buildSessionViews(workspace: DeliveryWorkspace, sessions: DeliverySession[]): SessionView[] {
   const courseById = new Map(workspace.courses.map((item) => [item.id, item]))
+  const categoryName = new Map(workspace.categories.map((item) => [item.id, item.name]))
   const trainerName = new Map(workspace.trainers.map((item) => [item.id, item.name]))
   const venueName = new Map(workspace.venues.map((item) => [item.id, item.name]))
   const roomName = new Map(workspace.rooms.map((item) => [item.id, item.name]))
@@ -68,6 +91,7 @@ export function buildSessionViews(workspace: DeliveryWorkspace, sessions: Delive
       number: displaySessionNumber(session.session_number),
       title: course?.title ?? 'Course unavailable',
       mode: modeLabel(session.learning_type),
+      kind: courseKind(course, categoryName.get(course?.category_id ?? '')),
       offering: offeringLabel(session.offering_type),
       goLabel: GO_LABEL[session.go_status] ?? session.go_status,
       seats,

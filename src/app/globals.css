@@ -442,16 +442,26 @@ a.timeline-item:hover { border-color: #b9c8d1; background: #fafcfc; }
 .td-bar b { font-size: 12px; }
 .td-bar span { font-size: 11px; }
 .td-bar:hover { border-color: var(--td-dark-blue); }
-.td-bar-private { border: 1px dashed var(--td-dark-blue); background: #fff; }
-.td-bar-internal { border-color: var(--td-border); background: var(--td-canvas); }
-.td-bar-selected, .td-bar-selected:hover { border: 1px solid var(--td-dark-blue); background: var(--td-dark-blue); color: #fff; }
+/* Fill: dark blue for PersCert, a tint by delivery mode for Professional. The left stripe repeats the mode on every bar. */
+.td-bar-virtual, .td-agenda-item.td-bar-virtual { border-color: #7FB3D6; border-left: 4px solid #109FDA; background: var(--td-blue-tint); }
+.td-bar-classroom, .td-agenda-item.td-bar-classroom { border-color: #7FC3A4; border-left: 4px solid #00894C; background: var(--td-green-tint); }
+.td-bar-onsite, .td-agenda-item.td-bar-onsite { border-color: #7FB0B6; border-left: 4px solid #00636F; background: var(--td-teal-tint); }
+.td-bar-perscert, .td-agenda-item.td-bar-perscert { border-top-color: var(--td-dark-blue); border-right-color: var(--td-dark-blue); border-bottom-color: var(--td-dark-blue); background: var(--td-dark-blue); color: #fff; }
+.td-bar-private, .td-agenda-item.td-bar-private { border-top-style: dashed; border-right-style: dashed; border-bottom-style: dashed; border-top-color: var(--td-dark-blue); border-right-color: var(--td-dark-blue); border-bottom-color: var(--td-dark-blue); }
+.td-bar-internal, .td-agenda-item.td-bar-internal { border-top-style: dotted; border-right-style: dotted; border-bottom-style: dotted; border-top-color: var(--td-border); border-right-color: var(--td-border); border-bottom-color: var(--td-border); }
+.td-bar-perscert.td-bar-private, .td-bar-perscert.td-bar-internal { border-top-color: #fff; border-right-color: #fff; border-bottom-color: #fff; }
+.td-bar-selected, .td-agenda-item.td-bar-selected { outline: 3px solid #000; outline-offset: 1px; z-index: 2; }
+.td-bar-selected b::before { content: "▸ "; }
 .td-bar-cancelled b { text-decoration: line-through; }
-.td-bar-cancelled { border-color: var(--td-line); background: #fff; color: var(--td-text-2); }
-.td-bar-from-before { margin-left: 0; border-left-width: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.td-bar.td-bar-cancelled { border-color: var(--td-line); background: #fff; color: var(--td-text-2); }
+.td-bar.td-bar-from-before { margin-left: 0; border-left-width: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .td-bar-goes-on { margin-right: 0; border-right-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .td-more { z-index: 1; display: flex; min-height: 24px; align-items: center; padding: 0 8px; color: var(--td-dark-blue); font-size: 11px; font-weight: 700; }
 .td-weekview .td-day-number { padding-bottom: 6px; font-weight: 700; }
-.td-legend { margin: 8px 0 0; color: var(--td-text-2); font-size: 12px; }
+.td-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; color: var(--td-text-2); font-size: 12px; }
+.td-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.td-key { display: inline-block; width: 22px; height: 12px; border: 1px solid; border-radius: var(--td-radius); }
+.td-chip.td-chip-perscert { background: var(--td-dark-blue); color: #fff; }
 .td-agenda { display: none; }
 
 .td-table-wrap { border: 1px solid var(--td-line); border-radius: var(--td-radius); background: #fff; overflow-x: auto; }
@@ -514,8 +524,6 @@ a.timeline-item:hover { border-color: #b9c8d1; background: #fafcfc; }
   .td-agenda h3 { margin: 0 0 4px; color: var(--td-dark-blue); font-size: 13px; }
   .td-agenda section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .td-agenda-item { display: block; min-height: 44px; padding: 6px 10px; border: 1px solid #7FB3D6; border-radius: var(--td-radius); background: var(--td-blue-tint); color: var(--td-text); font-size: 12px; text-decoration: none; }
-  .td-agenda-item.td-bar-private { border: 1px dashed var(--td-dark-blue); background: #fff; }
-  .td-agenda-item.td-bar-selected { background: var(--td-dark-blue); color: #fff; }
   .td-agenda-item b { font-size: 13px; }
   .td-filters label:not(.td-search) { flex: 1 1 30%; min-width: 0; }
   .td-filters select { width: 100%; max-width: none; }

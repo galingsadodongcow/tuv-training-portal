@@ -14,7 +14,7 @@ import { displayNumber } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageDelivery, canViewDelivery } from '@/lib/permissions'
 
-type Query = Partial<Record<'message' | 'error' | 'view' | 'date' | 'q' | 'trainer' | 'venue' | 'status' | 'category' | 'course' | 'offering' | 'mode' | 'seats' | 'session' | 'sort' | 'dir' | 'page', string>>
+type Query = Partial<Record<'message' | 'error' | 'view' | 'date' | 'q' | 'trainer' | 'venue' | 'status' | 'category' | 'course' | 'offering' | 'mode' | 'seats' | 'kind' | 'session' | 'sort' | 'dir' | 'page', string>>
 
 function oneOf<T extends string>(value: string | undefined, allowed: readonly T[]): T | '' {
   return allowed.includes(value as T) ? value as T : ''
@@ -42,6 +42,7 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
     offering: oneOf(query.offering, ['public', 'private', 'internal'] as const),
     mode: oneOf(query.mode, ['classroom', 'virtual', 'onsite'] as const),
     seats: oneOf(query.seats, ['open'] as const),
+    kind: oneOf(query.kind, ['perscert', 'professional'] as const),
     session: has(workspace.sessions, query.session),
     sort: oneOf<ListSort>(query.sort, LIST_SORTS) || 'date',
     dir: query.dir === 'desc' ? 'desc' : 'asc',

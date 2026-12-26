@@ -4,7 +4,7 @@ import { SubmitButton } from '@/components/ui/SubmitButton'
 import { assignTrainerAction, moveSessionAction } from './actions'
 import { formatCalendarDay } from './calendar'
 import { formatSessionTime } from './rules'
-import { trainerClashes, type SessionView } from './sessionView'
+import { kindLabel, trainerClashes, type SessionView } from './sessionView'
 import type { DeliveryWorkspace } from './types'
 
 interface SessionPanelProps {
@@ -41,6 +41,7 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
       </header>
 
       <div className="td-chips">
+        <span className={`td-chip td-chip-${view.kind}`}>{kindLabel(view.kind)}</span>
         <span className="td-chip">{view.mode}</span>
         <span className="td-chip">{view.offering}</span>
         <span className={`td-chip td-chip-${session.go_status}`}>{view.goLabel}</span>
