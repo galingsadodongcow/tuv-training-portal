@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { customerChoices, matchCustomerChoices, type CustomerChoice } from './customerChoice'
 
@@ -14,8 +14,9 @@ const SHOWN = 50
  * only, and empties when the customer changes.
  */
 export function CustomerContactFields({ customers, contacts, initialCustomerId }: { customers: Omit<CustomerChoice, 'label'>[]; contacts: ContactChoice[]; initialCustomerId?: string }) {
-  const listId = useId()
-  const hintId = useId()
+  // Fixed ids: the form shows once per page, and generated ids differed between server and browser on some loads.
+  const listId = 'inquiry-customer-options'
+  const hintId = 'inquiry-customer-hint'
   const choices = useMemo(() => customerChoices(customers), [customers])
   const initial = choices.find((item) => item.id === initialCustomerId)
   const [text, setText] = useState(initial?.label ?? '')
