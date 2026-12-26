@@ -4,6 +4,12 @@ import { AppShell } from '@/components/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { MetricCard } from '@/components/ui/MetricCard'
 import { getRecentAuditEvents } from '@/features/access/queries'
+import { currentManilaDate } from '@/features/delivery/calendar'
+import { getMarketingWorkspace } from '@/features/marketing/queries'
+import { isOpenRequest } from '@/features/marketing/rules'
+import { marketingRows } from '@/features/marketing/workspace'
+import { operationsReadiness } from '@/features/workspaces/derive'
+import { deliverySection, financeSection, salesSection, withAllowedLinks, type OverviewSection } from '@/features/workspaces/overview'
 import { getBidRequests } from '@/features/bids/queries'
 import { getEvaluations } from '@/features/evaluations/queries'
 import { formatRating } from '@/features/evaluations/rules'
@@ -48,6 +54,7 @@ export default async function OverviewPage({
   searchParams,
 }: {
   searchParams: Promise<{
+    tab?: string
     mode?: string
     from?: string
     to?: string
@@ -72,6 +79,44 @@ export default async function OverviewPage({
     canApproveBids(profile) ? getBidRequests() : Promise.resolve([]),
     canViewEvaluations(profile.role) ? getEvaluations() : Promise.resolve(null),
   ])
+  const navigation = navigationForProfile(profile)
+  const allowedPaths = navigation.map((item) => item.href as string)
+  if (allowedPaths.includes('/participants')) allowedPaths.push('/certificates')
+  const tab = query.tab === 'reports' || query.mode === 'simulation' ? 'reports' : 'overview'
+  const today = currentManilaDate()
+  const marketing = tab === 'overview' && allowedPaths.includes('/marketing') && (profile.role === 'administrator' || profile.role === 'manager') ? await getMarketingWorkspace() : null
+  const sections: OverviewSection[] = []
+  if (tab === 'overview') {
+    const isSalesSide = profile.role !== 'operations'
+    const isDeliverySide = !(profile.role === 'sales')
+    if (isSalesSide) sections.push(salesSection(commercial, today))
+    if (isDeliverySide) sections.push(deliverySection(delivery, today))
+    if (canViewPnl(profile)) sections.push(financeSection(delivery, pnls))
+    if (marketing) {
+      const rows = marketingRows(delivery, marketing, new Date(), today)
+      const open = marketing.requests.filter(isOpenRequest)
+      sections.push({ key: 'marketing', title: 'Marketing', note: 'Public sessions against the webshop records Marketing keeps in the portal.', items: [
+        { label: 'public sessions on sale', value: rows.filter((row) => row.sellable).length, href: '/marketing?tab=webshop' },
+        { label: 'sessions to list on Docebo', value: rows.filter((row) => row.gaps.includes('listing')).length, href: '/marketing?tab=webshop&gap=listing', attention: true },
+        { label: 'sessions below minimum seats', value: rows.filter((row) => row.sellable && row.enrollment.state === 'below_minimum').length, href: '/marketing?tab=enrollment&cls=below_minimum' },
+        { label: 'open Marketing requests', value: open.length, href: '/marketing?tab=queue' },
+        { label: 'requests overdue', value: open.filter((item) => item.needed_by < today).length, href: '/marketing?tab=queue&view=overdue', attention: true },
+      ] })
+    }
+    if (profile.role === 'administrator') {
+      const readiness = operationsReadiness(catalogue)
+      const withOrders = new Set(commercial.orders.map((item) => item.customer_id))
+      const activeCourses = catalogue.courses.filter((item) => item.is_active)
+      const linked = new Set(delivery.courses.filter((item) => item.webshop_url).map((item) => item.id))
+      sections.push({ key: 'setup', title: 'Setup and master data', note: 'Gaps that stop selling, scheduling or invoicing. Missing business facts are completed by the team, not by the portal.', items: [
+        { label: 'customers with an order and no SAP number', value: commercial.customers.filter((item) => item.status === 'active' && !item.sap_customer_number && withOrders.has(item.id)).length, href: '/customers?sap=missing', attention: true },
+        { label: 'active courses without a standard price', value: readiness.filter((item) => item.id.startsWith('course-')).length, href: '/administration?tab=catalogue&view=prices', attention: true },
+        { label: 'active courses without a webshop page', value: activeCourses.filter((item) => !linked.has(item.id)).length, href: '/administration?tab=catalogue' },
+        { label: 'active trainers without a qualification', value: readiness.filter((item) => item.id.startsWith('trainer-')).length, href: '/administration?tab=trainers&view=qualifications', attention: true },
+      ] })
+    }
+  }
+  const overview = withAllowedLinks(sections, allowedPaths)
   const pnlsForSignOff = canSignPnl(profile) ? pnls.filter((item) => item.status === 'pending_approval').length : 0
   const certificatesForSignOff = canSignCertificates(profile) ? delivery.certificateSignoffs.filter((item) => !item.signed_at).flatMap((item) => {
     const session = delivery.sessions.find((candidate) => candidate.id === item.session_id)
@@ -117,15 +162,21 @@ export default async function OverviewPage({
       <div className="page-heading report-heading">
         <div>
           <p className="eyebrow">{isAuditor ? 'Governance and reporting' : 'Management reporting'}</p>
-          <h1>{navigationForProfile(profile).find((item) => item.area === 'overview')?.label ?? 'Reports'}</h1>
-          <p>Monitor commercial flow, delivery capacity, participant outcomes, and operational follow-up from one read-only workspace.</p>
+          <h1>{tab === 'overview' ? 'Overview' : navigation.find((item) => item.area === 'overview')?.label ?? 'Reports'}</h1>
+          <p>{tab === 'overview' ? 'What waits for you, and where the work stands today. Each count opens its records.' : 'Commercial flow, delivery capacity, participant outcomes and follow-up. Read only.'}</p>
         </div>
-        <nav className="report-mode-switch" aria-label="Reporting data mode">
-          <Link href="/overview?mode=live" className={mode === 'live' ? 'active' : ''} aria-current={mode === 'live' ? 'page' : undefined}>Live data</Link>
+{tab === 'reports' ? <nav className="report-mode-switch" aria-label="Reporting data mode">
+          <Link href="/overview?tab=reports" className={mode === 'live' ? 'active' : ''} aria-current={mode === 'live' ? 'page' : undefined}>Live data</Link>
           <Link href="/overview?mode=simulation" className={mode === 'simulation' ? 'active' : ''} aria-current={mode === 'simulation' ? 'page' : undefined}>Simulation</Link>
-        </nav>
+        </nav> : null}
       </div>
 
+      <nav className="tabs" aria-label="Overview and reports">
+        <Link href="/overview" className={`tab${tab === 'overview' ? ' tab-active' : ''}`} aria-current={tab === 'overview' ? 'page' : undefined}>Overview</Link>
+        <Link href="/overview?tab=reports" className={`tab${tab === 'reports' ? ' tab-active' : ''}`} aria-current={tab === 'reports' ? 'page' : undefined}>Reports</Link>
+      </nav>
+
+      {tab === 'overview' ? <>
       {pnlsForSignOff ? <div className="alert" role="status"><Link className="table-link" href="/pnl">{pnlsForSignOff} session PnL {pnlsForSignOff === 1 ? 'waits' : 'wait'} for your sign-off</Link></div> : null}
       {bidsForApproval ? <div className="alert" role="status"><Link className="table-link" href="/rfq">{bidsForApproval} RFQ or RFP {bidsForApproval === 1 ? 'response waits' : 'responses wait'} for your approval</Link></div> : null}
 
@@ -150,6 +201,25 @@ export default async function OverviewPage({
         </section>
       ) : null}
 
+      {overview.map((section) => (
+        <section className="workspace-section" key={section.key} aria-labelledby={`overview-${section.key}`}>
+          <div className="section-heading"><div><h2 id={`overview-${section.key}`}>{section.title}</h2><p>{section.note}</p></div></div>
+          <ul className="summary-line overview-counts">
+            {section.items.map((item) => {
+              const urgent = item.attention && item.value > 0
+              const text = <><strong>{item.value}</strong> {item.label}</>
+              return <li key={item.label}>{item.href && item.value > 0 ? <Link className={`summary-item${urgent ? ' summary-item-urgent' : ''}`} href={item.href}>{text}</Link> : <span className={`summary-item${item.value === 0 ? ' summary-item-empty' : urgent ? ' summary-item-urgent' : ''}`}>{text}</span>}</li>
+            })}
+          </ul>
+        </section>
+      ))}
+      {profile.role === 'administrator' || isAuditor ? (
+        <section className="workspace-section" aria-labelledby="audit-title">
+          <div className="section-heading"><div><h2 id="audit-title">Latest recorded activity</h2><p>The ten newest entries of the audit trail. Read only.</p></div><Link className="table-link" href="/audit">Open the audit trail</Link></div>
+          {auditEvents.length === 0 ? <EmptyState>No audit events are available.</EmptyState> : <div className="table-wrap"><table><thead><tr><th scope="col">When</th><th scope="col">Action</th><th scope="col">Record</th><th scope="col">Reason</th></tr></thead><tbody>{auditEvents.slice(0, 10).map((event) => <tr key={event.id}><td>{dateTime(event.occurred_at)}</td><td className="cell-strong">{event.action.replaceAll('_', ' ').replaceAll('.', ': ')}</td><td>{event.entity_type.replaceAll('_', ' ')}</td><td>{event.reason ?? '—'}</td></tr>)}</tbody></table></div>}
+        </section>
+      ) : null}
+      </> : <>
       <div className={`report-scope-banner ${mode === 'simulation' ? 'report-scope-simulation' : ''}`}>
         <div>
           <strong>{mode === 'simulation' ? 'Simulation scenario' : 'Live Supabase data'}</strong>
@@ -160,7 +230,7 @@ export default async function OverviewPage({
 
       {mode === 'live' ? (
         <form className="report-filters" method="get">
-          <input type="hidden" name="mode" value="live" />
+          <input type="hidden" name="tab" value="reports" />
           <label className="field"><span>From</span><input type="date" name="from" defaultValue={filters.from} /></label>
           <label className="field"><span>To</span><input type="date" name="to" defaultValue={filters.to} /></label>
           <label className="field"><span>Customer</span><select name="customer" defaultValue={filters.customerId}><option value="">All customers</option>{commercial.customers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
@@ -168,7 +238,7 @@ export default async function OverviewPage({
           <label className="field"><span>Trainer</span><select name="trainer" defaultValue={filters.trainerId}><option value="">All trainers</option>{delivery.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
           <label className="field"><span>Venue</span><select name="venue" defaultValue={filters.venueId}><option value="">All venues</option>{delivery.venues.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
           {availableCurrencies.length > 1 ? <label className="field"><span>Currency</span><select name="currency" defaultValue={report.currency}>{availableCurrencies.map((item) => <option value={item} key={item}>{item}</option>)}</select></label> : null}
-          <div className="report-filter-actions"><button className="button" type="submit">Apply filters</button><Link className="button button-quiet" href="/overview?mode=live">Reset</Link></div>
+          <div className="report-filter-actions"><button className="button" type="submit">Apply filters</button><Link className="button button-quiet" href="/overview?tab=reports">Reset</Link></div>
         </form>
       ) : null}
 
@@ -238,14 +308,8 @@ export default async function OverviewPage({
         </article>
       </section>
 
-      {(profile.role === 'administrator' || isAuditor) && mode === 'live' ? (
-        <section className="workspace-section" aria-labelledby="audit-title">
-          <div className="section-heading"><div><h2 id="audit-title">Recent material activity</h2><p>Read-only evidence from the immutable audit trail.</p></div></div>
-          {auditEvents.length === 0 ? <EmptyState>No audit events are available.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>When</th><th>Action</th><th>Entity</th><th>Reason</th></tr></thead><tbody>{auditEvents.map((event) => <tr key={event.id}><td>{dateTime(event.occurred_at)}</td><td className="code">{event.action}</td><td>{event.entity_type} · {event.entity_id}</td><td>{event.reason ?? '—'}</td></tr>)}</tbody></table></div>}
-        </section>
-      ) : null}
-
       <details className="report-definitions"><summary>Metric definitions and source notes</summary><div><p><strong>Committed value</strong> sums participant count × unit price for Pending Operations, With Operations, Fulfillment, and Completed orders in the selected currency.</p><p><strong>Seat utilization</strong> divides enrolled, confirmed, completed, and no-show participants by non-cancelled session capacity.</p><p><strong>Outcome completion</strong> requires both attendance and assessment to be finalized for enrolled participants.</p><p><strong>Inquiry conversion</strong> divides Won inquiries by all closed Won or Lost inquiries.</p><p>Live values are calculated server-side from role-scoped Supabase tables. The catalogue currently contains {catalogue.courses.length} visible courses.</p></div></details>
+      </>}
     </AppShell>
   )
 }
