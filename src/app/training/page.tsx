@@ -3,10 +3,10 @@ import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { MetricCard } from '@/components/ui/MetricCard'
+import { Notice } from '@/components/ui/Notice'
 import { createCatalogueSessionAction, createSessionAction } from '@/features/delivery/actions'
 import { UNASSIGNED_TRAINER, currentManilaDate, isDateKey, type CalendarView } from '@/features/delivery/calendar'
-import { DeliveryCalendar } from '@/features/delivery/DeliveryCalendar'
+import { DeliveryCalendar, LIST_SORTS, type CalendarState, type ListSort } from '@/features/delivery/DeliveryCalendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { hasIncompleteOutcome } from '@/features/delivery/rules'
 import type { SessionStatus } from '@/features/delivery/types'
@@ -14,38 +14,42 @@ import { displayNumber } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageDelivery, canViewDelivery } from '@/lib/permissions'
 
-export default async function TrainingDeliveryPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ message?: string; error?: string; view?: string; date?: string; trainer?: string; venue?: string; status?: string; category?: string; course?: string; offering?: string }>
-}) {
+type Query = Partial<Record<'message' | 'error' | 'view' | 'date' | 'q' | 'trainer' | 'venue' | 'status' | 'category' | 'course' | 'offering' | 'mode' | 'seats' | 'kind' | 'session' | 'sort' | 'dir' | 'page', string>>
+
+function oneOf<T extends string>(value: string | undefined, allowed: readonly T[]): T | '' {
+  return allowed.includes(value as T) ? value as T : ''
+}
+
+export default async function TrainingDeliveryPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
   if (!canViewDelivery(profile.role)) redirect('/')
 
-  const [workspace, notice] = await Promise.all([getDeliveryWorkspace(), searchParams])
+  const [workspace, query] = await Promise.all([getDeliveryWorkspace(), searchParams])
   const canManage = canManageDelivery(profile.role)
-  const sessions = [...workspace.sessions].sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())
   const today = currentManilaDate()
-  const view: CalendarView = ['month', 'week', 'list'].includes(notice.view ?? '') ? notice.view as CalendarView : 'month'
-  const anchorDate = isDateKey(notice.date) ? notice.date : today
-  const trainerId = notice.trainer === UNASSIGNED_TRAINER || workspace.trainers.some((item) => item.id === notice.trainer) ? notice.trainer ?? '' : ''
-  const venueId = workspace.venues.some((item) => item.id === notice.venue) ? notice.venue ?? '' : ''
-  const status: SessionStatus | '' = ['scheduled', 'open', 'in_progress', 'completed', 'cancelled'].includes(notice.status ?? '') ? notice.status as SessionStatus : ''
-  const categoryId = workspace.categories.some((item) => item.id === notice.category) ? notice.category ?? '' : ''
-  const courseId = workspace.courses.some((item) => item.id === notice.course) ? notice.course ?? '' : ''
-  const offeringType = ['public', 'private', 'internal'].includes(notice.offering ?? '') ? notice.offering as 'public' | 'private' | 'internal' : ''
-  const calendarSessions = sessions.filter((session) => {
-    const course = workspace.courses.find((item) => item.id === session.course_id)
-    return (!trainerId || (session.trainer_id ?? UNASSIGNED_TRAINER) === trainerId)
-      && (!venueId || session.venue_id === venueId)
-      && (!status || session.status === status)
-      && (!categoryId || course?.category_id === categoryId)
-      && (!courseId || session.course_id === courseId)
-      && (!offeringType || session.offering_type === offeringType)
-  })
-  const upcoming = sessions.filter((item) => ['scheduled', 'open'].includes(item.status))
-  const inProgress = sessions.filter((item) => item.status === 'in_progress')
+  const has = (list: { id: string }[], id: string | undefined) => (id && list.some((item) => item.id === id) ? id : '')
+  // Only known values reach the page. Anything else in the address is dropped.
+  const state: CalendarState = {
+    view: oneOf<CalendarView>(query.view, ['month', 'week', 'list']) || 'month',
+    date: isDateKey(query.date) ? query.date : today,
+    q: (query.q ?? '').trim().slice(0, 80),
+    trainer: query.trainer === UNASSIGNED_TRAINER ? UNASSIGNED_TRAINER : has(workspace.trainers, query.trainer),
+    venue: has(workspace.venues, query.venue),
+    status: oneOf<SessionStatus>(query.status, ['scheduled', 'open', 'in_progress', 'completed', 'cancelled']),
+    category: has(workspace.categories, query.category),
+    course: has(workspace.courses, query.course),
+    offering: oneOf(query.offering, ['public', 'private', 'internal'] as const),
+    mode: oneOf(query.mode, ['classroom', 'virtual', 'onsite'] as const),
+    seats: oneOf(query.seats, ['open'] as const),
+    kind: oneOf(query.kind, ['perscert', 'professional'] as const),
+    session: has(workspace.sessions, query.session),
+    sort: oneOf<ListSort>(query.sort, LIST_SORTS) || 'date',
+    dir: query.dir === 'desc' ? 'desc' : 'asc',
+    page: Math.max(1, Math.floor(Number(query.page)) || 1),
+  }
+  const upcoming = workspace.sessions.filter((item) => ['scheduled', 'open'].includes(item.status))
+  const inProgress = workspace.sessions.filter((item) => item.status === 'in_progress')
   const waitlisted = workspace.participants.filter((item) => item.status === 'waitlisted').length
   const incomplete = workspace.participants.filter(hasIncompleteOutcome).length
   const sessionLineIds = new Set(workspace.sessions.map((item) => item.order_line_id))
@@ -60,28 +64,24 @@ export default async function TrainingDeliveryPage({
 
   return (
     <AppShell profile={profile} active="training">
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">Training delivery</p>
-          <h1>Session calendar and control desk</h1>
-          <p>{canManage ? 'Schedule accepted orders, prevent resource conflicts, and move each delivery through a controlled lifecycle.' : 'Read-only delivery visibility is scoped to the work your role is allowed to see.'}</p>
+      <div className="td">
+        <div className="td-heading">
+          <h1>Training delivery</h1>
+          <p className="td-summary" aria-label="Delivery summary">
+            <span><b>{upcoming.length}</b> upcoming</span>
+            <span><b>{inProgress.length}</b> in progress</span>
+            <span><b>{waitlisted}</b> waitlisted</span>
+            <span><b>{incomplete}</b> awaiting outcomes</span>
+          </p>
+          <div className="td-heading-actions">
+            {canManage ? <Link className="button button-secondary" href="#catalogue-session-title">New session</Link> : null}
+            <Link prefetch={false} className="button button-quiet" href="/api/exports/sessions">Export sessions</Link>
+          </div>
         </div>
-        <div className="heading-actions"><Link prefetch={false} className="button button-secondary" href="/api/exports/sessions">Export sessions</Link><div className="summary-chip">Calendar · {upcoming.length} upcoming</div></div>
+        <Notice message={query.message} error={query.error} />
+        <DeliveryCalendar workspace={workspace} state={state} today={today} canManage={canManage} />
+        <p className="td-legend">Dates and times are shown in Manila time. {canManage ? 'The database blocks trainer and venue clashes on every save.' : 'Your role has read-only access.'}</p>
       </div>
-      {notice.message ? <div className="alert alert-success" role="status">{notice.message}</div> : null}
-      {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
-
-      <section className="metric-grid" aria-label="Delivery summary">
-        <MetricCard label="Upcoming" value={upcoming.length} detail="Scheduled or open" />
-        <MetricCard label="In progress" value={inProgress.length} detail="Attendance can be recorded" />
-        <MetricCard label="Waitlisted" value={waitlisted} detail="Across visible sessions" />
-        <MetricCard label="Outcome queue" value={incomplete} detail="Active participants awaiting final results" />
-      </section>
-
-      <section className="workspace-section" aria-labelledby="calendar-title">
-        <div className="section-heading"><div><h2 id="calendar-title">Delivery calendar</h2><p>Dates and times are shown in Asia/Manila. Trainer and venue overlaps are blocked in the database.</p></div></div>
-        <DeliveryCalendar workspace={workspace} sessions={calendarSessions} view={view} anchorDate={anchorDate} today={today} filters={{ trainerId, venueId, status, categoryId, courseId, offeringType }} />
-      </section>
 
       {canManage ? (
         <section className="workspace-section" aria-labelledby="catalogue-session-title">

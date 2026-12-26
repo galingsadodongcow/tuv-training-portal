@@ -21,6 +21,20 @@ function optional(formData: FormData, key: string): string | null {
   return value(formData, key) || null
 }
 
+/**
+ * Where a save returns to. The calendar side panel sends its own address so that
+ * the month, filters and open panel stay as they were. Anything else is ignored.
+ */
+function returnPathFor(formData: FormData, fallback: string, changes: Record<string, string> = {}): string {
+  const raw = value(formData, 'return_to')
+  if (!raw.startsWith('/training?')) return fallback
+  const params = new URLSearchParams(raw.slice('/training?'.length))
+  params.delete('message')
+  params.delete('error')
+  for (const [key, next] of Object.entries(changes)) params.set(key, next)
+  return `/training?${params.toString()}`
+}
+
 function positiveInteger(raw: string): number | null {
   const parsed = Number(raw)
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null
@@ -126,7 +140,7 @@ export async function removeScheduleBlockAction(formData: FormData) {
 
 export async function assignTrainerAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = `/training/sessions/${sessionId}`
+  const returnPath = returnPathFor(formData, `/training/sessions/${sessionId}`)
   await requireDeliveryManager(returnPath)
   const supabase = await createClient()
   const { error } = await supabase.rpc('assign_session_trainer', {
@@ -238,7 +252,7 @@ export async function rescheduleSessionAction(formData: FormData) {
 
 export async function moveSessionAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = `/training/sessions/${sessionId}`
+  const returnPath = returnPathFor(formData, `/training/sessions/${sessionId}`)
   await requireDeliveryManager(returnPath)
   const firstDay = value(formData, 'start_date')
   if (!/^\d{4}-\d{2}-\d{2}$/.test(firstDay)) finish(returnPath, 'error', 'Choose the new first day.')
@@ -246,7 +260,32 @@ export async function moveSessionAction(formData: FormData) {
   const { error } = await supabase.rpc('move_session', { p_session_id: sessionId, p_start_date: firstDay })
   if (error) finish(returnPath, 'error', databaseMessage(error))
   refreshSession(sessionId)
-  finish(returnPath, 'message', 'Session moved. Every day keeps its times, venue and trainer.')
+  // The calendar follows the session to its new month.
+  finish(returnPathFor(formData, returnPath, { date: firstDay }), 'message', 'Session moved. Every day keeps its times, venue and trainer.')
+}
+
+export async function setVenueSeatsAction(formData: FormData) {
+  const sessionId = value(formData, 'session_id')
+  const returnPath = returnPathFor(formData, `/training/sessions/${sessionId}`)
+  await requireDeliveryManager(returnPath)
+  // One control holds venue and room: "venue" or "venue|room".
+  const [venueId, roomId] = value(formData, 'place').split('|')
+  const capacity = positiveInteger(value(formData, 'capacity'))
+  const minimum = positiveInteger(value(formData, 'minimum_participants'))
+  if (!venueId) finish(returnPath, 'error', 'Choose a venue.')
+  if (!capacity || !minimum) finish(returnPath, 'error', 'Enter seats and minimum participants as whole numbers above zero.')
+  if (minimum > capacity) finish(returnPath, 'error', 'Minimum participants cannot be higher than the seats.')
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('set_session_venue_and_seats', {
+    p_session_id: sessionId,
+    p_venue_id: venueId,
+    p_room_id: roomId || null,
+    p_capacity: capacity,
+    p_minimum_participants: minimum,
+  })
+  if (error) finish(returnPath, 'error', databaseMessage(error))
+  refreshSession(sessionId)
+  finish(returnPath, 'message', 'Venue and seats saved. Dates, times and trainer stay as they were.')
 }
 
 export async function transitionSessionAction(formData: FormData) {

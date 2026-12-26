@@ -2,215 +2,385 @@ import Link from 'next/link'
 import { EmptyState } from '@/components/ui/EmptyState'
 import {
   CALENDAR_VIEWS,
-  UNASSIGNED_TRAINER,
   SESSION_STATUSES,
+  UNASSIGNED_TRAINER,
   WEEKDAY_LABELS,
   calendarPeriodLabel,
   formatCalendarDay,
   isDateInAnchorMonth,
   monthCalendarDays,
   moveCalendarAnchor,
-  sessionDateKey,
   weekCalendarDays,
   type CalendarView,
 } from './calendar'
-import { displaySessionNumber, formatSessionTime, sessionSeatSummary } from './rules'
-import type { DeliveryWorkspace, DeliverySession, SessionStatus } from './types'
+import { CalendarControls } from './CalendarControls'
+import { layoutMonth, type WeekBar } from './monthLayout'
+import { SessionPanel } from './SessionPanel'
+import { buildSessionViews, kindLabel, matchesSearch, modeLabel, offeringLabel, type CourseKind, type SessionView } from './sessionView'
+import type { DeliveryWorkspace, SessionStatus } from './types'
 
-interface CalendarOccurrence {
-  session: DeliverySession
-  starts_at: string
-  ends_at: string
-}
+export const LIST_SORTS = ['date', 'course', 'trainer', 'venue', 'seats', 'status'] as const
+export type ListSort = (typeof LIST_SORTS)[number]
+export const LIST_PAGE_SIZE = 25
+const MONTH_LANES = 4
 
-export interface CalendarFilters {
-  trainerId: string
-  venueId: string
-  status: SessionStatus | ''
-  categoryId: string
-  courseId: string
-  offeringType: '' | 'public' | 'private' | 'internal'
-}
-
-interface DeliveryCalendarProps {
-  workspace: DeliveryWorkspace
-  sessions: DeliverySession[]
+/** Everything the address holds about the calendar. Empty text means "not set". */
+export interface CalendarState {
   view: CalendarView
-  anchorDate: string
-  today: string
-  filters: CalendarFilters
+  date: string
+  q: string
+  trainer: string
+  venue: string
+  status: SessionStatus | ''
+  category: string
+  course: string
+  offering: '' | 'public' | 'private' | 'internal'
+  mode: '' | 'classroom' | 'virtual' | 'onsite'
+  seats: '' | 'open'
+  kind: '' | CourseKind
+  session: string
+  sort: ListSort
+  dir: 'asc' | 'desc'
+  page: number
 }
 
-function calendarHref(view: CalendarView, date: string, filters: CalendarFilters): string {
-  const params = new URLSearchParams({ view, date })
-  if (filters.trainerId) params.set('trainer', filters.trainerId)
-  if (filters.venueId) params.set('venue', filters.venueId)
-  if (filters.status) params.set('status', filters.status)
-  if (filters.categoryId) params.set('category', filters.categoryId)
-  if (filters.courseId) params.set('course', filters.courseId)
-  if (filters.offeringType) params.set('offering', filters.offeringType)
+const FILTER_KEYS = ['q', 'trainer', 'venue', 'status', 'category', 'course', 'offering', 'mode', 'seats', 'kind'] as const
+
+export function calendarHref(state: CalendarState, changes: Partial<CalendarState> = {}): string {
+  const next = { ...state, ...changes }
+  const params = new URLSearchParams({ view: next.view, date: next.date })
+  for (const key of FILTER_KEYS) if (next[key]) params.set(key, next[key])
+  if (next.sort !== 'date') params.set('sort', next.sort)
+  if (next.dir !== 'asc') params.set('dir', next.dir)
+  if (next.page > 1) params.set('page', String(next.page))
+  if (next.session) params.set('session', next.session)
   return `/training?${params.toString()}`
 }
 
-function capacitySignal(session: DeliverySession, workspace: DeliveryWorkspace): 'open' | 'full' | 'waitlist' {
-  const seats = sessionSeatSummary(session, workspace.participants, workspace.reservations)
-  if (seats.waitlisted) return 'waitlist'
-  if (seats.available === 0) return 'full'
-  return 'open'
+function dayRange(view: SessionView): string {
+  const first = view.days[0]
+  const last = view.days[view.days.length - 1]
+  if (first === last) return formatCalendarDay(first, { day: 'numeric', month: 'short', year: 'numeric' })
+  const year = last.slice(0, 4)
+  if (first.slice(0, 7) === last.slice(0, 7)) return `${formatCalendarDay(first, { month: 'short', day: 'numeric' })} to ${Number(last.slice(8))}, ${year}`
+  return `${formatCalendarDay(first, { month: 'short', day: 'numeric' })} to ${formatCalendarDay(last, { month: 'short', day: 'numeric' })}, ${year}`
 }
 
-function calendarOccurrences(workspace: DeliveryWorkspace, sessions: DeliverySession[]): CalendarOccurrence[] {
-  return sessions.flatMap((session) => {
-    const blocks = workspace.scheduleBlocks.filter((item) => item.session_id === session.id)
-    return blocks.length
-      ? blocks.map((block) => ({ session, starts_at: block.starts_at, ends_at: block.ends_at }))
-      : [{ session, starts_at: session.starts_at, ends_at: session.ends_at }]
-  }).sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())
+function seatText(view: SessionView): string {
+  return `${view.seats.occupied}/${view.session.minimum_participants} min`
 }
 
-function CalendarEvent({ occurrence, workspace, compact = false }: { occurrence: CalendarOccurrence; workspace: DeliveryWorkspace; compact?: boolean }) {
-  const { session } = occurrence
-  const course = workspace.courses.find((item) => item.id === session.course_id)
-  const seats = sessionSeatSummary(session, workspace.participants, workspace.reservations)
-  const signal = capacitySignal(session, workspace)
+function goShort(view: SessionView): string {
+  return view.session.go_status === 'pending' ? 'Pending' : view.goLabel
+}
+
+function fullLabel(view: SessionView): string {
+  return [
+    view.title,
+    dayRange(view),
+    view.mode,
+    view.offering,
+    `${view.seats.occupied} of ${view.session.capacity} seats, minimum ${view.session.minimum_participants}`,
+    view.goLabel,
+    view.venueName,
+    view.trainerName ?? 'No trainer yet',
+    view.session.status === 'cancelled' ? 'Cancelled' : '',
+  ].filter(Boolean).join(' · ')
+}
+
+function SessionBar({ view, bar, state, wide }: { view: SessionView; bar: Pick<WeekBar, 'column' | 'span' | 'lane' | 'firstDayNumber' | 'totalDays' | 'continuesBefore' | 'continuesAfter'>; state: CalendarState; wide: boolean }) {
+  const selected = state.session === view.session.id
+  const facts = [view.mode, seatText(view), goShort(view)]
+  // A bar of three or more days has room for all six facts.
+  if (wide || bar.span >= 3) {
+    facts.splice(1, 0, view.offering)
+    facts.push(view.venueName, view.trainerName ?? 'No trainer yet')
+  }
+  const classes = [
+    'td-bar',
+    `td-bar-${view.kind}`,
+    `td-bar-${view.session.learning_type}`,
+    `td-bar-${view.session.offering_type}`,
+    selected ? 'td-bar-selected' : '',
+    view.session.status === 'cancelled' ? 'td-bar-cancelled' : '',
+    bar.continuesBefore ? 'td-bar-from-before' : '',
+    bar.continuesAfter ? 'td-bar-goes-on' : '',
+  ].filter(Boolean).join(' ')
   return (
     <Link
-      className={`calendar-event calendar-event-${signal}${compact ? ' calendar-event-compact' : ''}`}
-      href={`/training/sessions/${session.id}`}
-      title={`${displaySessionNumber(session.session_number)} · ${course ? `${course.code} · ${course.title}` : 'Course unavailable'} · ${seats.occupied}/${session.capacity} seats`}
+      className={classes}
+      style={{ gridColumn: `${bar.column} / span ${bar.span}`, gridRow: bar.lane + 1 }}
+      data-days={bar.span}
+      href={calendarHref(state, { session: view.session.id })}
+      scroll={false}
+      aria-current={selected ? 'true' : undefined}
+      aria-label={fullLabel(view)}
+      title={fullLabel(view)}
     >
-      <span className="calendar-event-time">{formatSessionTime(occurrence.starts_at)}</span>
-      <strong>{compact ? course?.title ?? 'Course' : course?.code ?? 'Course'}</strong>
-      {!compact ? <><span>{course?.title}</span><span>{seats.occupied}/{session.capacity} seats</span></> : null}
+      <b>{bar.totalDays > 1 && bar.firstDayNumber > 1 ? `Day ${bar.firstDayNumber} · ` : ''}{view.title}</b>
+      <span>{facts.join(' · ')}</span>
     </Link>
   )
 }
 
-function MonthView({ workspace, sessions, anchorDate, today, filters }: Omit<DeliveryCalendarProps, 'view'>) {
-  const days = monthCalendarDays(anchorDate)
-  const occurrences = calendarOccurrences(workspace, sessions)
-  const occurrencesByDay = Map.groupBy(occurrences, sessionDateKey)
+function MonthView({ views, state, today }: { views: SessionView[]; state: CalendarState; today: string }) {
+  const byId = new Map(views.map((view) => [view.session.id, view]))
+  const weeks = layoutMonth(monthCalendarDays(state.date), views.map((view) => ({ sessionId: view.session.id, days: view.days })), MONTH_LANES)
   return (
-    <div className="calendar-scroll" tabIndex={0} aria-label="Monthly training calendar">
-      <div className="month-calendar">
-        <div className="calendar-weekdays" aria-hidden="true">{WEEKDAY_LABELS.map((day) => <span key={day}>{day}</span>)}</div>
-        <div className="calendar-month-grid">
-          {days.map((day) => {
-            const dayOccurrences = occurrencesByDay.get(day) ?? []
-            const isToday = day === today
-            return (
-              <div className={`calendar-day${isDateInAnchorMonth(day, anchorDate) ? '' : ' calendar-day-muted'}${isToday ? ' calendar-day-today' : ''}`} key={day}>
-                <div className="calendar-day-header">
-                  <span className={isToday ? 'calendar-today-number' : ''}>{formatCalendarDay(day, { day: 'numeric' })}</span>
-                  {dayOccurrences.length ? <span>{dayOccurrences.length}</span> : null}
-                </div>
-                <div className="calendar-events">
-                  {dayOccurrences.slice(0, 3).map((occurrence) => <CalendarEvent occurrence={occurrence} workspace={workspace} compact key={`${occurrence.session.id}-${occurrence.starts_at}`} />)}
-                  {dayOccurrences.length > 3 ? <Link className="calendar-more" href={calendarHref('week', day, filters)}>+{dayOccurrences.length - 3} more</Link> : null}
-                </div>
-              </div>
-            )
+    <div className="td-month" role="group" aria-label={`Training calendar, ${calendarPeriodLabel(state.date, 'month')}`}>
+      <div className="td-weekdays" aria-hidden="true">{WEEKDAY_LABELS.map((day) => <span key={day}>{day}</span>)}</div>
+      {weeks.map((week) => (
+        <div className="td-week" key={week.days[0]} style={{ gridTemplateRows: `24px repeat(${Math.max(week.lanes, 1)}, auto) minmax(6px, auto)` }}>
+          {week.days.map((day, index) => (
+            <div
+              className={`td-day${isDateInAnchorMonth(day, state.date) ? '' : ' td-day-outside'}${day === today ? ' td-day-today' : ''}${index > 4 ? ' td-day-weekend' : ''}`}
+              style={{ gridColumn: index + 1, gridRow: `1 / span ${Math.max(week.lanes, 1) + 2}` }}
+              key={day}
+            >
+              <span className="td-day-number">{formatCalendarDay(day, index === 0 || day.endsWith('-01') ? { day: 'numeric', month: 'short' } : { day: 'numeric' })}</span>
+            </div>
+          ))}
+          {week.bars.map((bar) => {
+            const view = byId.get(bar.sessionId)
+            return view ? <SessionBar view={view} bar={bar} state={state} wide={false} key={`${bar.sessionId}-${bar.column}`} /> : null
           })}
+          {week.hidden.map((count, index) => count ? (
+            <Link className="td-more" style={{ gridColumn: index + 1, gridRow: Math.max(week.lanes, 1) + 2 }} href={calendarHref(state, { view: 'week', date: week.days[index], session: '' })} key={week.days[index]}>
+              +{count} more
+            </Link>
+          ) : null)}
         </div>
-      </div>
+      ))}
     </div>
   )
 }
 
-function WeekView({ workspace, sessions, anchorDate, today }: Omit<DeliveryCalendarProps, 'view' | 'filters'>) {
-  const days = weekCalendarDays(anchorDate)
-  const occurrences = calendarOccurrences(workspace, sessions)
+function WeekView({ views, state, today }: { views: SessionView[]; state: CalendarState; today: string }) {
+  const days = weekCalendarDays(state.date)
+  const byId = new Map(views.map((view) => [view.session.id, view]))
+  const [week] = layoutMonth(days, views.map((view) => ({ sessionId: view.session.id, days: view.days })), 99)
+  if (!week.bars.length) return <EmptyState>No sessions match in this week.</EmptyState>
   return (
-    <div className="calendar-scroll" tabIndex={0} aria-label="Weekly training calendar">
-      <div className="calendar-week-grid">
-        {days.map((day) => {
-          const dayOccurrences = occurrences.filter((item) => sessionDateKey(item) === day)
-          return (
-            <section className={`calendar-week-day${day === today ? ' calendar-day-today' : ''}`} key={day}>
-              <header><span>{formatCalendarDay(day, { weekday: 'short' })}</span><strong className={day === today ? 'calendar-today-number' : ''}>{formatCalendarDay(day, { day: 'numeric' })}</strong></header>
-              <div className="calendar-week-events">
-                {dayOccurrences.length ? dayOccurrences.map((occurrence) => <CalendarEvent occurrence={occurrence} workspace={workspace} key={`${occurrence.session.id}-${occurrence.starts_at}`} />) : <span className="calendar-no-session">No sessions</span>}
-              </div>
-            </section>
-          )
+    <div className="td-month td-weekview" role="group" aria-label={`Training calendar, week of ${calendarPeriodLabel(state.date, 'week')}`}>
+      <div className="td-week" style={{ gridTemplateRows: `28px repeat(${week.lanes}, auto) 12px` }}>
+        {days.map((day, index) => (
+          <div className={`td-day${day === today ? ' td-day-today' : ''}${index > 4 ? ' td-day-weekend' : ''}`} style={{ gridColumn: index + 1, gridRow: `1 / span ${week.lanes + 2}` }} key={day}>
+            <span className="td-day-number">{formatCalendarDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+          </div>
+        ))}
+        {week.bars.map((bar) => {
+          const view = byId.get(bar.sessionId)
+          return view ? <SessionBar view={view} bar={bar} state={state} wide key={`${bar.sessionId}-${bar.column}`} /> : null
         })}
       </div>
     </div>
   )
 }
 
-function ListView({ workspace, sessions, anchorDate }: Omit<DeliveryCalendarProps, 'view' | 'today' | 'filters'>) {
-  const monthOccurrences = calendarOccurrences(workspace, sessions).filter((item) => isDateInAnchorMonth(sessionDateKey(item), anchorDate))
-  const groups = Array.from(new Set(monthOccurrences.map(sessionDateKey))).sort()
-  if (!groups.length) return <EmptyState>No sessions match these filters in this month.</EmptyState>
-
+/** The phone layout of the month and week views: one group per day. */
+function Agenda({ views, state, days }: { views: SessionView[]; state: CalendarState; days: string[] }) {
+  const wanted = new Set(days)
+  const groups = new Map<string, SessionView[]>()
+  for (const view of views) for (const day of view.days) if (wanted.has(day)) groups.set(day, [...(groups.get(day) ?? []), view])
+  const dayKeys = Array.from(groups.keys()).sort()
+  if (!dayKeys.length) return <div className="td-agenda"><EmptyState>No sessions match in this period.</EmptyState></div>
   return (
-    <div className="calendar-list">
-      {groups.map((day) => (
-        <section className="calendar-list-group" key={day}>
-          <div className="calendar-list-date"><strong>{formatCalendarDay(day, { weekday: 'long' })}</strong><span>{formatCalendarDay(day, { month: 'short', day: 'numeric' })}</span></div>
-          <div className="calendar-list-sessions">
-            {monthOccurrences.filter((occurrence) => sessionDateKey(occurrence) === day).map((occurrence) => {
-              const { session } = occurrence
-              const course = workspace.courses.find((item) => item.id === session.course_id)
-              const trainer = workspace.trainers.find((item) => item.id === session.trainer_id)
-              const venue = workspace.venues.find((item) => item.id === session.venue_id)
-              const seats = sessionSeatSummary(session, workspace.participants, workspace.reservations)
-              return (
-                <Link className={`calendar-list-session calendar-event-${capacitySignal(session, workspace)}`} href={`/training/sessions/${session.id}`} key={`${session.id}-${occurrence.starts_at}`}>
-                  <div><span className="code">{displaySessionNumber(session.session_number)}</span><strong>{course?.title ?? 'Course unavailable'}</strong><span>{formatSessionTime(occurrence.starts_at)}–{formatSessionTime(occurrence.ends_at)} · {trainer?.name ?? 'Trainer to be assigned'} · {venue?.name}</span></div>
-                  <div className="calendar-list-meta"><span className={`workflow-status status-${session.status}`}>{session.status.replaceAll('_', ' ')}</span><span>{seats.occupied}/{session.capacity} seats{seats.waitlisted ? ` · ${seats.waitlisted} waiting` : ''}</span></div>
-                </Link>
-              )
-            })}
-          </div>
+    <div className="td-agenda">
+      {dayKeys.map((day) => (
+        <section key={day} aria-label={formatCalendarDay(day, { weekday: 'long', day: 'numeric', month: 'long' })}>
+          <h3>{formatCalendarDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}</h3>
+          {groups.get(day)!.map((view) => (
+            <Link className={`td-agenda-item td-bar-${view.kind} td-bar-${view.session.learning_type} td-bar-${view.session.offering_type}${state.session === view.session.id ? ' td-bar-selected' : ''}`} href={calendarHref(state, { session: view.session.id })} scroll={false} key={view.session.id}>
+              <b>{view.title}</b>
+              <span>{view.days.length > 1 ? `Day ${view.days.indexOf(day) + 1} of ${view.days.length} · ` : ''}{view.mode} · {view.offering} · {seatText(view)} · {goShort(view)}</span>
+              <span>{view.venueName} · {view.trainerName ?? 'No trainer yet'}</span>
+            </Link>
+          ))}
         </section>
       ))}
     </div>
   )
 }
 
-export function DeliveryCalendar({ workspace, sessions, view, anchorDate, today, filters }: DeliveryCalendarProps) {
-  const previousDate = moveCalendarAnchor(anchorDate, view, -1)
-  const nextDate = moveCalendarAnchor(anchorDate, view, 1)
-  const occurrences = calendarOccurrences(workspace, sessions)
-  const visibleCount = view === 'week'
-    ? occurrences.filter((item) => weekCalendarDays(anchorDate).includes(sessionDateKey(item))).length
-    : occurrences.filter((item) => isDateInAnchorMonth(sessionDateKey(item), anchorDate)).length
+function sortValue(view: SessionView, sort: ListSort): string | number {
+  if (sort === 'course') return view.title.toLowerCase()
+  if (sort === 'trainer') return (view.trainerName ?? '').toLowerCase()
+  if (sort === 'venue') return view.venueName.toLowerCase()
+  if (sort === 'seats') return view.seats.occupied
+  if (sort === 'status') return view.session.status
+  return view.session.starts_at
+}
 
+function ListView({ views, state, allDates }: { views: SessionView[]; state: CalendarState; allDates: boolean }) {
+  const scoped = allDates ? views : views.filter((view) => view.days.some((day) => isDateInAnchorMonth(day, state.date)))
+  if (!scoped.length) return <EmptyState>{allDates ? 'No sessions match this search.' : 'No sessions match in this month.'}</EmptyState>
+  const direction = state.dir === 'desc' ? -1 : 1
+  const sorted = [...scoped].sort((a, b) => {
+    const left = sortValue(a, state.sort)
+    const right = sortValue(b, state.sort)
+    return (left < right ? -1 : left > right ? 1 : a.session.starts_at.localeCompare(b.session.starts_at)) * direction
+  })
+  const pages = Math.max(1, Math.ceil(sorted.length / LIST_PAGE_SIZE))
+  const page = Math.min(state.page, pages)
+  const rows = sorted.slice((page - 1) * LIST_PAGE_SIZE, page * LIST_PAGE_SIZE)
+  const heading = (sort: ListSort, label: string) => {
+    const active = state.sort === sort
+    return (
+      <th scope="col" aria-sort={active ? (state.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+        <Link href={calendarHref(state, { sort, dir: active && state.dir === 'asc' ? 'desc' : 'asc', page: 1 })} scroll={false}>{label}<span aria-hidden="true">{active ? (state.dir === 'asc' ? ' ▲' : ' ▼') : ''}</span></Link>
+      </th>
+    )
+  }
   return (
     <>
-      <form className="calendar-filters" method="get">
-        <input type="hidden" name="view" value={view} />
-        <input type="hidden" name="date" value={anchorDate} />
-        <label className="field"><span>Trainer</span><select name="trainer" defaultValue={filters.trainerId}><option value="">All trainers</option><option value={UNASSIGNED_TRAINER}>To be assigned</option>{workspace.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-        <label className="field"><span>Venue</span><select name="venue" defaultValue={filters.venueId}><option value="">All venues</option>{workspace.venues.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-        <label className="field"><span>Status</span><select name="status" defaultValue={filters.status}><option value="">All statuses</option>{SESSION_STATUSES.map((status) => <option value={status} key={status}>{status.replaceAll('_', ' ')}</option>)}</select></label>
-        <label className="field"><span>Category</span><select name="category" defaultValue={filters.categoryId}><option value="">All categories</option>{workspace.categories.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-        <label className="field"><span>Course</span><select name="course" defaultValue={filters.courseId}><option value="">All courses</option>{workspace.courses.map((item) => <option value={item.id} key={item.id}>{item.code} · {item.title}</option>)}</select></label>
-        <label className="field"><span>Offering</span><select name="offering" defaultValue={filters.offeringType}><option value="">All offerings</option><option value="public">Public</option><option value="private">Private</option><option value="internal">Internal</option></select></label>
-        <button className="button button-secondary" type="submit">Apply filters</button>
-        <Link className="button button-quiet" href={calendarHref(view, anchorDate, { trainerId: '', venueId: '', status: '', categoryId: '', courseId: '', offeringType: '' })}>Clear</Link>
-      </form>
+      <div className="td-table-wrap">
+        <table className="td-table">
+          <caption className="sr-only">Sessions, {allDates ? 'all dates' : calendarPeriodLabel(state.date, 'month')}</caption>
+          <thead>
+            <tr>{heading('date', 'Dates')}{heading('course', 'Course')}<th scope="col" className="td-col-extra">Mode</th><th scope="col" className="td-col-extra">Offering</th>{heading('trainer', 'Trainer')}{heading('venue', 'Venue')}{heading('seats', 'Seats')}<th scope="col">Go/No-Go</th>{heading('status', 'Status')}</tr>
+          </thead>
+          <tbody>
+            {rows.map((view) => (
+              <tr key={view.session.id} className={state.session === view.session.id ? 'td-row-selected' : undefined}>
+                <td className="td-nowrap">{dayRange(view)}{view.days.length > 1 ? <small> · {view.days.length} days</small> : null}</td>
+                <th scope="row" className="td-col-course"><Link href={calendarHref(state, { session: view.session.id })} scroll={false}>{view.title}</Link><small>{view.number}{view.customerName ? ` · ${view.customerName}` : ''}</small></th>
+                <td className="td-col-extra">{view.mode}<small>{kindLabel(view.kind)}</small></td>
+                <td className="td-col-extra">{view.offering}</td>
+                <td className="td-nowrap">{view.trainerName ?? <span className="td-attention">No trainer yet</span>}</td>
+                <td>{view.venueName}</td>
+                <td className="td-nowrap">{view.seats.occupied} of {view.session.capacity}<small> · min {view.session.minimum_participants}</small></td>
+                <td><span className={`td-chip td-chip-${view.session.go_status}`}>{goShort(view)}</span></td>
+                <td><span className={`td-chip td-chip-${view.session.status}`}>{view.session.status.replaceAll('_', ' ')}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <nav className="td-paging" aria-label="List pages">
+        <span>{(page - 1) * LIST_PAGE_SIZE + 1} to {Math.min(page * LIST_PAGE_SIZE, sorted.length)} of {sorted.length}</span>
+        {page > 1 ? <Link className="button button-quiet" href={calendarHref(state, { page: page - 1 })} scroll={false}>Previous</Link> : null}
+        {page < pages ? <Link className="button button-quiet" href={calendarHref(state, { page: page + 1 })} scroll={false}>Next</Link> : null}
+      </nav>
+    </>
+  )
+}
 
-      <div className="calendar-toolbar">
-        <div className="calendar-nav">
-          <Link className="button button-quiet" href={calendarHref(view, previousDate, filters)} aria-label="Previous period">←</Link>
-          <Link className="button button-quiet" href={calendarHref(view, today, filters)}>Today</Link>
-          <Link className="button button-quiet" href={calendarHref(view, nextDate, filters)} aria-label="Next period">→</Link>
-        </div>
-        <div className="calendar-period"><strong>{calendarPeriodLabel(anchorDate, view)}</strong><span>{visibleCount} schedule block{visibleCount === 1 ? '' : 's'}</span></div>
-        <nav className="calendar-view-switch" aria-label="Calendar view">
-          {CALENDAR_VIEWS.map((item) => <Link className={item === view ? 'active' : ''} href={calendarHref(item, anchorDate, filters)} key={item} aria-current={item === view ? 'page' : undefined}>{item}</Link>)}
-        </nav>
+interface DeliveryCalendarProps {
+  workspace: DeliveryWorkspace
+  state: CalendarState
+  today: string
+  canManage: boolean
+}
+
+export function DeliveryCalendar({ workspace, state, today, canManage }: DeliveryCalendarProps) {
+  const sessions = [...workspace.sessions].sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+  const all = buildSessionViews(workspace, sessions)
+  const categoryOf = new Map(workspace.courses.map((item) => [item.id, item.category_id]))
+  const views = all.filter(({ session, seats }) => (
+    (!state.trainer || (session.trainer_id ?? UNASSIGNED_TRAINER) === state.trainer)
+    && (!state.venue || session.venue_id === state.venue)
+    && (!state.status || session.status === state.status)
+    && (!state.category || categoryOf.get(session.course_id) === state.category)
+    && (!state.course || session.course_id === state.course)
+    && (!state.offering || session.offering_type === state.offering)
+    && (!state.mode || session.learning_type === state.mode)
+    && (!state.seats || seats.available > 0)
+  )).filter((view) => (!state.kind || view.kind === state.kind) && matchesSearch(view, state.q))
+
+  // A search looks through every date, so it shows as a list whatever view was open.
+  const searching = Boolean(state.q)
+  const view: CalendarView = searching ? 'list' : state.view
+  const selected = state.session ? all.find((item) => item.session.id === state.session) : undefined
+  const periodDays = view === 'week' ? weekCalendarDays(state.date) : monthCalendarDays(state.date).filter((day) => isDateInAnchorMonth(day, state.date))
+  const inPeriod = views.filter((item) => item.days.some((day) => periodDays.includes(day))).length
+
+  const name = (list: { id: string; name: string }[], id: string) => list.find((item) => item.id === id)?.name ?? id
+  const chips: { key: (typeof FILTER_KEYS)[number]; label: string }[] = []
+  if (state.q) chips.push({ key: 'q', label: `Search: ${state.q}` })
+  if (state.trainer) chips.push({ key: 'trainer', label: `Trainer: ${state.trainer === UNASSIGNED_TRAINER ? 'none yet' : name(workspace.trainers, state.trainer)}` })
+  if (state.venue) chips.push({ key: 'venue', label: `Venue: ${name(workspace.venues, state.venue)}` })
+  if (state.status) chips.push({ key: 'status', label: `Status: ${state.status.replaceAll('_', ' ')}` })
+  if (state.category) chips.push({ key: 'category', label: `Category: ${name(workspace.categories, state.category)}` })
+  if (state.course) chips.push({ key: 'course', label: `Course: ${workspace.courses.find((item) => item.id === state.course)?.title ?? state.course}` })
+  if (state.offering) chips.push({ key: 'offering', label: offeringLabel(state.offering) })
+  if (state.mode) chips.push({ key: 'mode', label: modeLabel(state.mode) })
+  if (state.seats) chips.push({ key: 'seats', label: 'Seats available' })
+  if (state.kind) chips.push({ key: 'kind', label: kindLabel(state.kind) })
+  const cleared: Partial<CalendarState> = { q: '', trainer: '', venue: '', status: '', category: '', course: '', offering: '', mode: '', seats: '', kind: '', page: 1 }
+  const moreCount = [state.category, state.course, state.offering, state.mode, state.seats, state.kind].filter(Boolean).length
+
+  return (
+    <div className={`td-workbench${selected ? ' td-workbench-open' : ''}`}>
+      <div className="td-main">
+        <CalendarControls view={state.view}>
+          <form className="td-filters" method="get" action="/training" role="search" aria-label="Find sessions">
+            <input type="hidden" name="view" value={state.view} />
+            <input type="hidden" name="date" value={state.date} />
+            <label className="td-search"><span className="sr-only">Search by course, customer or session number</span><input type="search" name="q" defaultValue={state.q} placeholder="Search course, customer, session number" /></label>
+            <label><span className="sr-only">Trainer</span><select name="trainer" defaultValue={state.trainer} data-auto-submit><option value="">All trainers</option><option value={UNASSIGNED_TRAINER}>No trainer yet</option>{workspace.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+            <label><span className="sr-only">Venue</span><select name="venue" defaultValue={state.venue} data-auto-submit><option value="">All venues</option>{workspace.venues.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+            <label><span className="sr-only">Status</span><select name="status" defaultValue={state.status} data-auto-submit><option value="">All statuses</option>{SESSION_STATUSES.map((status) => <option value={status} key={status}>{status.replaceAll('_', ' ')}</option>)}</select></label>
+            <details className="td-more-filters" open={moreCount > 0 ? true : undefined}>
+              <summary>More filters{moreCount ? ` (${moreCount})` : ''}</summary>
+              <div>
+                <label className="field"><span>Training type</span><select name="kind" defaultValue={state.kind}><option value="">PersCert and Professional</option><option value="perscert">PersCert</option><option value="professional">Professional</option></select></label>
+                <label className="field"><span>Category</span><select name="category" defaultValue={state.category}><option value="">All categories</option>{workspace.categories.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+                <label className="field"><span>Course</span><select name="course" defaultValue={state.course}><option value="">All courses</option>{workspace.courses.map((item) => <option value={item.id} key={item.id}>{item.code} · {item.title}</option>)}</select></label>
+                <label className="field"><span>Delivery mode</span><select name="mode" defaultValue={state.mode}><option value="">All modes</option><option value="classroom">Classroom</option><option value="virtual">Online</option><option value="onsite">Onsite</option></select></label>
+                <label className="field"><span>Offering</span><select name="offering" defaultValue={state.offering}><option value="">All offerings</option><option value="public">Public</option><option value="private">Private</option><option value="internal">Internal</option></select></label>
+                <label className="field"><span>Seats</span><select name="seats" defaultValue={state.seats}><option value="">Any</option><option value="open">Seats available</option></select></label>
+              </div>
+            </details>
+            <button className="button button-secondary" type="submit">Search</button>
+          </form>
+
+          {chips.length ? (
+            <div className="td-active" aria-label="Active filters">
+              {chips.map((chip) => <Link className="td-filter-chip" href={calendarHref(state, { [chip.key]: '', page: 1 })} key={chip.key} aria-label={`Remove filter ${chip.label}`}>{chip.label}<span aria-hidden="true">×</span></Link>)}
+              <Link className="td-reset" href={calendarHref(state, cleared)}>Reset filters</Link>
+            </div>
+          ) : null}
+
+          <div className="td-toolbar">
+            {searching ? (
+              <p className="td-period" aria-live="polite"><strong>{views.length} result{views.length === 1 ? '' : 's'}</strong><span>All dates</span></p>
+            ) : (
+              <>
+                <div className="td-nav">
+                  <Link className="button button-quiet" href={calendarHref(state, { date: moveCalendarAnchor(state.date, view, -1), page: 1 })} aria-label="Previous period">‹</Link>
+                  <Link className="button button-quiet" href={calendarHref(state, { date: today, page: 1 })}>Today</Link>
+                  <Link className="button button-quiet" href={calendarHref(state, { date: moveCalendarAnchor(state.date, view, 1), page: 1 })} aria-label="Next period">›</Link>
+                  <form method="get" action="/training" className="td-jump">
+                    <input type="hidden" name="view" value={state.view} />
+                    {FILTER_KEYS.map((key) => state[key] ? <input type="hidden" name={key} value={state[key]} key={key} /> : null)}
+                    <label><span className="sr-only">Go to date</span><input type="date" name="date" defaultValue={state.date} data-auto-submit required /></label>
+                  </form>
+                </div>
+                <p className="td-period" aria-live="polite"><strong>{calendarPeriodLabel(state.date, view)}</strong><span>{inPeriod} session{inPeriod === 1 ? '' : 's'}</span></p>
+              </>
+            )}
+            <nav className="td-views" aria-label="Calendar view">
+              {CALENDAR_VIEWS.map((item) => <Link className={item === view ? 'active' : ''} href={calendarHref(state, { view: item, q: '', page: 1 })} key={item} aria-current={item === view ? 'page' : undefined} data-view={item}>{item}</Link>)}
+            </nav>
+          </div>
+        </CalendarControls>
+
+        {view === 'month' ? <><MonthView views={views} state={state} today={today} /><Agenda views={views} state={state} days={periodDays} /></> : null}
+        {view === 'week' ? <><WeekView views={views} state={state} today={today} /><Agenda views={views} state={state} days={periodDays} /></> : null}
+        {view === 'list' ? <ListView views={views} state={state} allDates={searching} /> : null}
+        {view !== 'list' ? (
+          <p className="td-legend" aria-label="Bar colors">
+            <span><i className="td-key td-bar-perscert" />PersCert</span>
+            <span><i className="td-key td-bar-professional td-bar-virtual" />Professional, online</span>
+            <span><i className="td-key td-bar-professional td-bar-classroom" />Professional, classroom</span>
+            <span><i className="td-key td-bar-professional td-bar-onsite" />Professional, onsite</span>
+            <span>Stripe on the left: green classroom, light blue online.</span>
+            <span>Dashed outline: private. Dotted: internal. Black frame: selected.</span>
+          </p>
+        ) : null}
       </div>
 
-      <div className="calendar-legend" aria-label="Capacity legend"><span><i className="legend-open" />Seats available</span><span><i className="legend-full" />Full</span><span><i className="legend-waitlist" />Waitlist</span></div>
-
-      {sessions.length === 0 ? <EmptyState>No sessions match these filters.</EmptyState> : null}
-      {sessions.length > 0 && view === 'month' ? <MonthView workspace={workspace} sessions={sessions} anchorDate={anchorDate} today={today} filters={filters} /> : null}
-      {sessions.length > 0 && view === 'week' ? <WeekView workspace={workspace} sessions={sessions} anchorDate={anchorDate} today={today} /> : null}
-      {sessions.length > 0 && view === 'list' ? <ListView workspace={workspace} sessions={sessions} anchorDate={anchorDate} /> : null}
-    </>
+      {selected ? <SessionPanel view={selected} all={all} workspace={workspace} canManage={canManage} closeHref={calendarHref(state, { session: '' })} returnTo={calendarHref(state)} /> : null}
+    </div>
   )
 }
