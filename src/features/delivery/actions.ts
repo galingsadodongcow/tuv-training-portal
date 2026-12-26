@@ -210,7 +210,7 @@ export async function issueEligibleCertificatesAction(formData: FormData) {
   const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
   const supabase = await createClient()
-  const { data: participants, error: listError } = await supabase.rpc('list_participants')
+  const { data: participants, error: listError } = await supabase.rpc('list_participants').eq('session_id', sessionId)
   if (listError) finish(returnPath, 'error', databaseMessage(listError))
   const eligible = (participants ?? []).filter((item: { session_id: string; certificate_status: string }) => item.session_id === sessionId && item.certificate_status === 'eligible')
   if (!eligible.length) finish(returnPath, 'error', 'No eligible certificates are waiting for issuance.')
@@ -475,7 +475,7 @@ export async function recordOutcomeSheetAction(formData: FormData) {
   const ids = value(formData, 'participant_ids').split(',').filter(Boolean).slice(0, 500)
   const { rows, problems } = readOutcomeSheet((field) => value(formData, field), ids)
   const supabase = await createClient()
-  const { data, error: listError } = await supabase.rpc('list_participants')
+  const { data, error: listError } = await supabase.rpc('list_participants').eq('session_id', sessionId)
   if (listError) finish(returnPath, 'error', databaseMessage(listError))
   const current = new Map(((data ?? []) as Participant[]).filter((item) => item.session_id === sessionId).map((item) => [item.id, item]))
   const refused: SheetProblem[] = [...problems]
