@@ -2,7 +2,6 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { MetricCard } from '@/components/ui/MetricCard'
 import { getBidRequests } from '@/features/bids/queries'
 import { displayBidNumber, dueLabel, salesNextStep } from '@/features/bids/rules'
 import { getCommercialWorkspace } from '@/features/sales/queries'
@@ -68,18 +67,31 @@ export default async function MyWorkPage() {
   const deliveryWaitlist = isOperations && delivery ? delivery.participants.filter((item) => item.status === 'waitlisted') : []
   const catalogueSummary = catalogue ? catalogueMetrics(catalogue) : null
   const totalActions = pendingHandoffs.length + returnedOrders.length + overdueFollowUps.length + unassignedLeads.length + pnlActions.length + bidActions.length + evaluationActions.length + webshopActions.length + marketingRequests.length + readiness.length + deliveryExceptions.length + deliveryWaitlist.length
+  const isSales = profile.role === 'sales' || profile.role === 'administrator'
+  // One count per queue on this page. Each links to its section.
+  const queues = [
+    { label: 'Unassigned leads', value: unassignedLeads.length, anchor: 'lead-assignment-title', show: canWriteSales(profile) },
+    { label: 'Returned orders and overdue follow-ups', value: returnedOrders.length + overdueFollowUps.length, anchor: 'sales-actions-title', show: isSales },
+    { label: 'RFQ and RFP responses', value: bidActions.length, anchor: 'bid-actions-title', show: canWriteSales(profile) },
+    { label: 'Handoffs to decide', value: pendingHandoffs.length, anchor: 'handoff-title', show: isOperations },
+    { label: 'Delivery actions', value: deliveryExceptions.length + deliveryWaitlist.length, anchor: 'delivery-actions-title', show: isOperations },
+    { label: 'PnL to confirm', value: pnlActions.length, anchor: 'pnl-actions-title', show: canViewPnl(profile) },
+    { label: 'Evaluations', value: evaluationActions.length, anchor: 'evaluation-actions-title', show: isOperations },
+    { label: 'Marketing actions', value: webshopActions.length + marketingRequests.length, anchor: 'marketing-actions-title', show: canManageMarketing(profile.role) },
+    { label: 'Setup gaps', value: readiness.length, anchor: 'readiness-title', show: isOperations },
+  ]
   const customerName = new Map(workspace.customers.map((item) => [item.id, item.name]))
   const profileName = new Map(workspace.profiles.map((item) => [item.id, item.full_name]))
 
   return (
     <AppShell profile={profile} active="my-work">
       <div className="page-heading"><div><p className="eyebrow">My Work</p><h1>Items requiring action</h1><p>Every item is derived from its source record; completing the business action removes it from this queue.</p></div><div className="summary-chip">{totalActions} actions</div></div>
-      <section className="metric-grid" aria-label="My Work summary">
-        <MetricCard label="Handoffs" value={pendingHandoffs.length} detail="Awaiting Operations" />
-        <MetricCard label="Returned orders" value={returnedOrders.length} detail="Sales correction required" />
-        <MetricCard label="Follow-ups" value={overdueFollowUps.length} detail="Past due and unresolved" />
-        <MetricCard label="Discounts with the Business Owner" value={waitingDiscounts.length} detail="Above 10%, waiting for approval" />
-      </section>
+      <nav className="summary-line" aria-label="My Work summary">
+        {queues.filter((item) => item.show).map((item) => item.value > 0
+          ? <a key={item.label} className="summary-item" href={`#${item.anchor}`}><strong>{item.value}</strong> {item.label}</a>
+          : <span key={item.label} className="summary-item summary-item-empty"><strong>0</strong> {item.label}</span>)}
+        <span className="summary-item summary-item-empty"><strong>{waitingDiscounts.length}</strong> Discounts with the Business Owner</span>
+      </nav>
 
       {canWriteSales(profile) ? <section className="workspace-section" aria-labelledby="lead-assignment-title"><div className="section-heading"><div><h2 id="lead-assignment-title">Unassigned leads</h2><p>New leads from every channel wait here until they have a Sales owner.</p></div></div>{unassignedLeads.length === 0 ? <EmptyState>Every lead has an owner.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Inquiry</th><th>Channel</th><th>Customer</th><th>Next step</th></tr></thead><tbody>{unassignedLeads.map((inquiry) => <tr key={inquiry.id}><td className="code">{displayNumber('INQ', inquiry.inquiry_number)}</td><td>{inquiry.channel ? LEAD_CHANNELS[inquiry.channel] : 'Not recorded'}</td><td>{customerName.get(inquiry.customer_id)}</td><td><Link className="table-link" href={`/leads/${inquiry.id}`}>{canAssignLeads(profile) ? 'Assign owner' : 'Open and take'}</Link></td></tr>)}</tbody></table></div>}</section> : null}
 

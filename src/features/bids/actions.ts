@@ -22,7 +22,7 @@ const MESSAGES: Record<string, string> = {
 }
 
 function finish(path: string, kind: 'message' | 'error', message: string): never {
-  redirect(`${path}?${kind}=${encodeURIComponent(message)}`)
+  redirect(`${path}${path.includes('?') ? '&' : '?'}${kind}=${encodeURIComponent(message)}`)
 }
 
 function value(formData: FormData, key: string): string {
@@ -50,7 +50,7 @@ export async function createBidAction(formData: FormData) {
   await requireAccess('/rfq', canWriteSales)
   const dueOn = value(formData, 'due_on')
   const scope = value(formData, 'scope')
-  if (!isDateKey(dueOn) || scope.length < 5) finish('/rfq', 'error', 'Enter the due date and describe the scope.')
+  if (!isDateKey(dueOn) || scope.length < 5) finish('/rfq?new=1', 'error', 'Enter the due date and describe the scope.')
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('create_bid_request', {
     p_inquiry_id: value(formData, 'inquiry_id'),
@@ -59,7 +59,7 @@ export async function createBidAction(formData: FormData) {
     p_due_on: dueOn,
     p_customer_reference: value(formData, 'customer_reference') || null,
   })
-  if (error || !data) finish('/rfq', 'error', error ? databaseMessage(error) : 'The request could not be saved.')
+  if (error || !data) finish('/rfq?new=1', 'error', error ? databaseMessage(error) : 'The request could not be saved.')
   refresh('/rfq')
   finish(`/rfq/${String(data)}`, 'message', 'Request recorded. Prepare the response next.')
 }

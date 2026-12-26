@@ -15,7 +15,7 @@ async function signedInPage(browser: Browser, email: string): Promise<Page> {
 /** A sales rep raises a quotation with a 12.5% discount, so each run brings its own pending approval. */
 async function pendingDiscountQuote(rep: Page): Promise<string> {
   const requirement = `Discount approval check ${Date.now()}`
-  await rep.goto('/sales')
+  await rep.goto('/sales?new=1')
   await rep.locator('select[name="channel"]').selectOption('webshop')
   await rep.locator('select[name="customer_id"]').selectOption({ label: 'Harbor Foods — Sample' })
   await rep.locator('textarea[name="requirement_summary"]').fill(requirement)

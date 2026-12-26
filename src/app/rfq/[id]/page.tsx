@@ -6,7 +6,8 @@ import { notFound, redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { saveBidResponseAction, transitionBidAction } from '@/features/bids/actions'
 import { getBidRequests } from '@/features/bids/queries'
-import { BID_STATUS_LABELS, displayBidNumber, dueLabel } from '@/features/bids/rules'
+import { BID_STATUS_LABELS, displayBidNumber, dueLabel, bidNextStep } from '@/features/bids/rules'
+import { NextStepBar } from '@/features/sales/RecordParts'
 import { formatSessionDate } from '@/features/delivery/rules'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber } from '@/features/sales/rules'
@@ -61,11 +62,12 @@ export default async function BidPage({
       <div className="breadcrumb"><Link href="/rfq">RFQ and RFP</Link><span>/</span><span>{number}</span></div>
       <div className="page-heading"><div><p className="eyebrow">{number}</p><h1>{customer?.name}</h1><p>Due {bid.due_on}{due ? ` · ${due.text}` : ''} · Owner: {inquiry.owner_id ? names.get(inquiry.owner_id) ?? 'Inactive user' : 'Unassigned'}</p></div><span className={`workflow-status status-${bid.status}`}>{BID_STATUS_LABELS[bid.status]}</span></div>
       <Notice message={notice.message} error={notice.error} />
+      <NextStepBar step={bidNextStep(bid)} />
       {bid.status === 'drafting' && bid.return_reason ? <div className="alert alert-error"><strong>Returned:</strong> {bid.return_reason}</div> : null}
 
       <div className="detail-layout">
         <section className="workspace-section" aria-labelledby="bid-response">
-          <div className="section-heading"><div><h2 id="bid-response">Response</h2><p>Amount in Philippine pesos.</p></div>{canViewSales(profile.role) ? <Link className="table-link" href="/sales#pipeline">{displayNumber('INQ', inquiry.inquiry_number)}</Link> : <span className="code">{displayNumber('INQ', inquiry.inquiry_number)}</span>}</div>
+          <div className="section-heading"><div><h2 id="bid-response">Response</h2><p>Amount in Philippine pesos.</p></div>{canViewSales(profile.role) ? <Link className="table-link" href={`/leads/${inquiry.id}`}>{displayNumber('INQ', inquiry.inquiry_number)}</Link> : <span className="code">{displayNumber('INQ', inquiry.inquiry_number)}</span>}</div>
           {mayEdit ? <ActionForm name="rfq-id-2" action={saveBidResponseAction} className="workflow-form">
             <input type="hidden" name="request_id" value={bid.id} /><input type="hidden" name="version" value={bid.version} />
             <div className="field-grid">
@@ -88,10 +90,10 @@ export default async function BidPage({
         </section>
 
         <aside className="action-panel" aria-label="Request actions">
-          <h2>Next step</h2>
+          <h2>Request actions</h2>
           {mayEdit && bid.response_amount === null ? <p className="action-note">Save a response amount, then request approval.</p> : null}
           {maySell && bid.status === 'pending_approval' ? <p className="action-note">A manager reviews this response.</p> : null}
-          {maySell && bid.status === 'won' ? <p className="action-note">Create the quotation from the <Link className="table-link" href="/sales#pipeline">Sales pipeline</Link>.</p> : null}
+          {maySell && bid.status === 'won' ? <p className="action-note">Create the quotation from <Link className="table-link" href={`/leads/${inquiry.id}`}>{displayNumber('INQ', inquiry.inquiry_number)}</Link>.</p> : null}
           {salesSteps}
           {decisionSteps}
           {!maySell && !decisionSteps ? <p className="action-note">{mayDecide && ['received', 'drafting'].includes(bid.status) ? 'Sales prepares this response before you approve it.' : 'No action is open to you.'}</p> : null}

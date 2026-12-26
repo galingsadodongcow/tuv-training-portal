@@ -106,14 +106,14 @@ export async function createContactAction(formData: FormData) {
 }
 
 export async function createInquiryAction(formData: FormData) {
-  const profile = await requireCommercialWriter('/sales')
+  const profile = await requireCommercialWriter('/sales?new=1')
   const customerId = value(formData, 'customer_id')
   const summary = value(formData, 'requirement_summary')
   const participantEstimate = optional(formData, 'participant_estimate')
-  if (!customerId || summary.length < 5) finish('/sales', 'error', 'Choose a customer and describe the training requirement.')
+  if (!customerId || summary.length < 5) finish('/sales?new=1', 'error', 'Choose a customer and describe the training requirement.')
 
   const channel = value(formData, 'channel')
-  if (!isLeadChannel(channel)) finish('/sales', 'error', 'Choose the channel this lead came from.')
+  if (!isLeadChannel(channel)) finish('/sales?new=1', 'error', 'Choose the channel this lead came from.')
 
   // Supervisors and administrators may leave a lead unassigned; everyone else owns what they record.
   const ownerId = canAssignLeads(profile) ? optional(formData, 'owner_id') : profile.id
@@ -129,16 +129,50 @@ export async function createInquiryAction(formData: FormData) {
     next_action: optional(formData, 'next_action'),
     follow_up_on: optional(formData, 'follow_up_on'),
   })
-  if (error) finish('/sales', 'error', databaseMessage(error.code))
+  if (error) finish('/sales?new=1', 'error', databaseMessage(error.code))
   revalidatePath('/sales')
+  revalidatePath('/leads')
   revalidatePath('/my-work')
   finish('/sales', 'message', ownerId ? 'Inquiry recorded in the pipeline.' : 'Lead recorded. Assign a Sales owner next.')
 }
 
 // Leads open from several pages, so the form says where to return.
+/** Where a lead save returns to: a lead page, or a lead list with its filters, tab and page. */
 function leadReturnPath(formData: FormData): string {
   const path = value(formData, 'return_to')
-  return path === '/leads' || /^\/leads\/[0-9a-f-]{36}$/.test(path) ? path : '/sales'
+  if (/^\/leads\/[0-9a-f-]{36}$/.test(path)) return path
+  const [base, query = ''] = path.split('?')
+  if (base !== '/leads' && base !== '/sales') return '/sales'
+  const params = new URLSearchParams(query)
+  const kept = new URLSearchParams()
+  for (const key of ['tab', 'q', 'owner', 'status', 'sort', 'dir', 'page']) {
+    const raw = params.get(key)
+    if (raw && raw.length <= 120) kept.set(key, raw)
+  }
+  const text = kept.toString()
+  return text ? `${base}?${text}` : base
+}
+
+/**
+ * One form serves a whole lead list. The pressed button says what to do and for which lead,
+ * as "take:<id>", "assign:<id>", "qualify:<id>" or "quote:<id>". Each goes to its own action,
+ * so every check stays where it was.
+ */
+export async function leadRowAction(formData: FormData) {
+  const [step, inquiryId = ''] = value(formData, 'do').split(':')
+  const returnPath = leadReturnPath(formData)
+  if (!/^[0-9a-f-]{36}$/.test(inquiryId)) finish(returnPath, 'error', 'Choose a lead.')
+  const next = new FormData()
+  next.set('inquiry_id', inquiryId)
+  next.set('return_to', value(formData, 'return_to'))
+  if (step === 'take') return claimInquiryAction(next)
+  if (step === 'assign') {
+    next.set('owner_id', value(formData, `owner_${inquiryId}`))
+    return assignInquiryAction(next)
+  }
+  if (step === 'qualify') return qualifyInquiryAction(next)
+  if (step === 'quote') return createQuotationAction(next)
+  finish(returnPath, 'error', 'This step is not available.')
 }
 
 export async function claimInquiryAction(formData: FormData) {
@@ -172,22 +206,26 @@ export async function assignInquiryAction(formData: FormData) {
 }
 
 export async function qualifyInquiryAction(formData: FormData) {
-  await requireCommercialWriter('/sales')
+  const returnPath = leadReturnPath(formData)
+  await requireCommercialWriter(returnPath)
   const inquiryId = value(formData, 'inquiry_id')
   const supabase = await createClient()
   const { data, error } = await supabase.from('inquiries').update({ status: 'qualified' }).eq('id', inquiryId).eq('status', 'new').select('id')
-  if (error || !data?.length) finish('/sales', 'error', databaseMessage(error?.code))
+  if (error || !data?.length) finish(returnPath, 'error', databaseMessage(error?.code))
   revalidatePath('/sales')
-  finish('/sales', 'message', 'Inquiry qualified and ready for quotation.')
+  revalidatePath('/leads')
+  finish(returnPath, 'message', 'Inquiry qualified and ready for quotation.')
 }
 
 export async function createQuotationAction(formData: FormData) {
-  await requireCommercialWriter('/sales')
+  const returnPath = leadReturnPath(formData)
+  await requireCommercialWriter(returnPath)
   const inquiryId = value(formData, 'inquiry_id')
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('create_quotation_from_inquiry', { p_inquiry_id: inquiryId })
-  if (error || !data) finish('/sales', 'error', databaseMessage(error?.code, error?.message))
+  if (error || !data) finish(returnPath, 'error', databaseMessage(error?.code, error?.message))
   revalidatePath('/sales')
+  revalidatePath('/leads')
   finish(`/sales/quotes/${String(data)}`, 'message', 'Quotation created. Check the commercial lines.')
 }
 
