@@ -25,6 +25,8 @@ export interface MarketingRequest {
   response_note: string | null
   version: number
   requested_by: string
+  // Set when a change to this session created the request.
+  session_id: string | null
 }
 
 export interface MarketingWorkspace {

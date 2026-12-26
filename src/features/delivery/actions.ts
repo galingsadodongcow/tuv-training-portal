@@ -55,6 +55,7 @@ function refreshSession(sessionId?: string) {
   revalidatePath('/overview')
   revalidatePath('/certificates')
   revalidatePath('/sales')
+  revalidatePath('/marketing')
   if (sessionId) revalidatePath(`/training/sessions/${sessionId}`)
 }
 
@@ -73,7 +74,7 @@ export async function createCatalogueSessionAction(formData: FormData) {
     p_offering_type: offeringType,
     p_course_id: value(formData, 'course_id'),
     p_learning_type: value(formData, 'learning_type'),
-    p_trainer_id: value(formData, 'trainer_id'),
+    p_trainer_id: optional(formData, 'trainer_id'),
     p_venue_id: value(formData, 'venue_id'),
     p_room_id: optional(formData, 'room_id'),
     p_starts_at: startsAt,
@@ -97,7 +98,7 @@ export async function addScheduleBlockAction(formData: FormData) {
   const supabase = await createClient()
   const { error } = await supabase.rpc('add_session_schedule_block', {
     p_session_id: sessionId,
-    p_trainer_id: value(formData, 'trainer_id'),
+    p_trainer_id: optional(formData, 'trainer_id'),
     p_venue_id: value(formData, 'venue_id'),
     p_room_id: optional(formData, 'room_id'),
     p_starts_at: startsAt,
@@ -221,7 +222,7 @@ export async function rescheduleSessionAction(formData: FormData) {
   if (!minimum || minimum > capacity) finish(returnPath, 'error', 'Minimum participants must be between one and capacity.')
   const { error } = await supabase.rpc('reschedule_session_v2', {
     p_session_id: sessionId,
-    p_trainer_id: value(formData, 'trainer_id'),
+    p_trainer_id: optional(formData, 'trainer_id'),
     p_venue_id: value(formData, 'venue_id'),
     p_room_id: optional(formData, 'room_id'),
     p_starts_at: startsAt,
@@ -233,6 +234,19 @@ export async function rescheduleSessionAction(formData: FormData) {
   if (error) finish(returnPath, 'error', databaseMessage(error))
   refreshSession(sessionId)
   finish(returnPath, 'message', 'Session plan updated after conflict and capacity checks.')
+}
+
+export async function moveSessionAction(formData: FormData) {
+  const sessionId = value(formData, 'session_id')
+  const returnPath = `/training/sessions/${sessionId}`
+  await requireDeliveryManager(returnPath)
+  const firstDay = value(formData, 'start_date')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(firstDay)) finish(returnPath, 'error', 'Choose the new first day.')
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('move_session', { p_session_id: sessionId, p_start_date: firstDay })
+  if (error) finish(returnPath, 'error', databaseMessage(error))
+  refreshSession(sessionId)
+  finish(returnPath, 'message', 'Session moved. Every day keeps its times, venue and trainer.')
 }
 
 export async function transitionSessionAction(formData: FormData) {
