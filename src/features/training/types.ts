@@ -24,6 +24,8 @@ export interface Course {
   default_capacity: number
   default_min_participants: number
   is_active: boolean
+  /** Absent while the database does not hold the setting yet. */
+  assessment_required?: boolean
 }
 
 export interface CoursePrice {

@@ -24,6 +24,14 @@ export async function getDeliveryWorkspace(): Promise<DeliveryWorkspace> {
   const webshop = await supabase.from('courses').select('id, webshop_url').not('webshop_url', 'is', null)
   const webshopUrl = new Map(((webshop.error ? [] : webshop.data) ?? []).map((row) => [row.id as string, row.webshop_url as string]))
 
+  // Read apart for the same reason: before the rules reach the database, the pages work as before.
+  const [assessed, signoffs, decisions] = await Promise.all([
+    supabase.from('courses').select('id').eq('assessment_required', true),
+    supabase.from('session_certificate_signoffs').select('session_id, requested_at, requested_by, signed_at, signed_by'),
+    supabase.from('participant_certificate_decisions').select('participant_id, session_id, reason, decided_by, decided_at'),
+  ])
+  const assessedCourses = new Set(((assessed.error ? [] : assessed.data) ?? []).map((row) => row.id as string))
+
   const failed = results.find((result) => result.error)
   if (failed?.error) throw new Error('Training delivery data could not be loaded.')
 
@@ -32,7 +40,7 @@ export async function getDeliveryWorkspace(): Promise<DeliveryWorkspace> {
     participants: (results[1].data ?? []) as DeliveryWorkspace['participants'],
     orders: (results[2].data ?? []) as DeliveryWorkspace['orders'],
     orderLines: (results[3].data ?? []) as DeliveryWorkspace['orderLines'],
-    courses: ((results[4].data ?? []) as DeliveryWorkspace['courses']).map((course) => ({ ...course, webshop_url: webshopUrl.get(course.id) ?? null })),
+    courses: ((results[4].data ?? []) as DeliveryWorkspace['courses']).map((course) => ({ ...course, webshop_url: webshopUrl.get(course.id) ?? null, assessment_required: assessedCourses.has(course.id) })),
     trainers: (results[5].data ?? []) as DeliveryWorkspace['trainers'],
     trainerCourses: (results[6].data ?? []) as DeliveryWorkspace['trainerCourses'],
     venues: (results[7].data ?? []) as DeliveryWorkspace['venues'],
@@ -42,5 +50,9 @@ export async function getDeliveryWorkspace(): Promise<DeliveryWorkspace> {
     scheduleBlocks: (results[11].data ?? []) as DeliveryWorkspace['scheduleBlocks'],
     reservations: (results[12].data ?? []) as DeliveryWorkspace['reservations'],
     categories: (results[13].data ?? []) as DeliveryWorkspace['categories'],
+    certificateSignoffs: ((signoffs.error ? [] : signoffs.data) ?? []) as DeliveryWorkspace['certificateSignoffs'],
+    signoffRule: !signoffs.error,
+    certificateDecisions: ((decisions.error ? [] : decisions.data) ?? []) as DeliveryWorkspace['certificateDecisions'],
+    decisionRule: !decisions.error,
   }
 }

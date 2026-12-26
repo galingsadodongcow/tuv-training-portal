@@ -27,7 +27,8 @@ test('a participant answers without an account and only operations and managers 
   await operations.goto('/pnl')
   const href = await operations.getByRole('link', { name: 'SES-00001' }).first().getAttribute('href')
   const sessionId = href?.split('/').pop()
-  await operations.goto(`/training/sessions/${sessionId}`)
+  // The session page opens on the tab that fits its status, so name the Plan tab.
+  await operations.goto(`/training/sessions/${sessionId}?tab=plan`)
   // Pages stream in behind a loading screen, so wait for the controls before reading them.
   await expect(operations.getByRole('heading', { name: 'Session controls' })).toBeVisible()
   const start = operations.getByRole('button', { name: 'Start session' })
