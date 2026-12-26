@@ -88,6 +88,8 @@ export interface DeliveryCourse {
   duration_minutes: number
   default_capacity: number
   default_min_participants: number
+  /** Public webshop page. Absent when none is on record. */
+  webshop_url?: string | null
 }
 
 export interface DeliveryTrainer {

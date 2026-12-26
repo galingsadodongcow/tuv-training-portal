@@ -20,6 +20,9 @@ export async function getDeliveryWorkspace(): Promise<DeliveryWorkspace> {
     supabase.from('session_reservations').select('id, session_id, order_line_id, requested_seats, confirmed_seats, waitlisted_seats, status').neq('status', 'released'),
     supabase.from('categories').select('id, parent_id, name').order('name'),
   ])
+  // Read apart from the rest: a missing column or a refused read leaves the calendar working, without links.
+  const webshop = await supabase.from('courses').select('id, webshop_url').not('webshop_url', 'is', null)
+  const webshopUrl = new Map(((webshop.error ? [] : webshop.data) ?? []).map((row) => [row.id as string, row.webshop_url as string]))
 
   const failed = results.find((result) => result.error)
   if (failed?.error) throw new Error('Training delivery data could not be loaded.')
@@ -29,7 +32,7 @@ export async function getDeliveryWorkspace(): Promise<DeliveryWorkspace> {
     participants: (results[1].data ?? []) as DeliveryWorkspace['participants'],
     orders: (results[2].data ?? []) as DeliveryWorkspace['orders'],
     orderLines: (results[3].data ?? []) as DeliveryWorkspace['orderLines'],
-    courses: (results[4].data ?? []) as DeliveryWorkspace['courses'],
+    courses: ((results[4].data ?? []) as DeliveryWorkspace['courses']).map((course) => ({ ...course, webshop_url: webshopUrl.get(course.id) ?? null })),
     trainers: (results[5].data ?? []) as DeliveryWorkspace['trainers'],
     trainerCourses: (results[6].data ?? []) as DeliveryWorkspace['trainerCourses'],
     venues: (results[7].data ?? []) as DeliveryWorkspace['venues'],

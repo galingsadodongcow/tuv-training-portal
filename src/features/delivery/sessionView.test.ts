@@ -30,3 +30,21 @@ describe('courseKind', () => {
     expect(courseKind(undefined)).toBe('professional')
   })
 })
+
+describe('seminarNumber and webshopLink', () => {
+  it('shows the course code as the seminar number, but no placeholder code', async () => {
+    const { seminarNumber } = await import('./sessionView')
+    expect(seminarNumber({ code: 'PH-C05-ISO9001-IRCALA-VC' })).toBe('PH-C05-ISO9001-IRCALA-VC')
+    expect(seminarNumber({ code: 'PH-TBC-PURCHASING' })).toBeNull()
+    expect(seminarNumber(undefined)).toBeNull()
+  })
+
+  it('accepts only https webshop links', async () => {
+    const { webshopLink } = await import('./sessionView')
+    expect(webshopLink({ webshop_url: 'https://academy.tuv.com/en_ph/product/x-1' })).toBe('https://academy.tuv.com/en_ph/product/x-1')
+    expect(webshopLink({ webshop_url: 'javascript:alert(1)' })).toBeNull()
+    expect(webshopLink({ webshop_url: 'http://academy.tuv.com/x' })).toBeNull()
+    expect(webshopLink({ webshop_url: null })).toBeNull()
+    expect(webshopLink({})).toBeNull()
+  })
+})

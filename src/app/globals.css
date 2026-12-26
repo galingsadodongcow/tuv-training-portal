@@ -496,6 +496,10 @@ a.timeline-item:hover { border-color: #b9c8d1; background: #fafcfc; }
 .td-panel h2 { margin: 0; color: var(--td-dark-blue); font-size: 16px; line-height: 1.2; }
 .td-panel h3 { margin: 0; font-size: 13px; }
 .td-panel-kicker { margin: 0 0 4px; color: var(--td-text-2); font-size: 12px; }
+.td-panel-seminar { margin: 4px 0 0; color: var(--td-text-2); font-size: 12px; }
+.td-panel-seminar span { color: var(--td-text); font-weight: 600; overflow-wrap: anywhere; }
+.td-external { color: var(--td-blue); font-weight: 600; text-decoration: underline; }
+.td-facts dd::first-letter { text-transform: uppercase; }
 .td-panel-close { display: inline-grid; flex: 0 0 auto; width: 32px; height: 32px; place-items: center; border: 1px solid var(--td-line); border-radius: var(--td-radius); color: var(--td-dark-blue); font-size: 20px; line-height: 1; text-decoration: none; }
 .td-panel-close:hover { background: var(--td-blue-tint); }
 .td-issues { padding: 8px 10px; border-left: 3px solid #951981; background: var(--td-purple-tint); font-size: 13px; }

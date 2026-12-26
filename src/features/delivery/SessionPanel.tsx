@@ -4,7 +4,7 @@ import { SubmitButton } from '@/components/ui/SubmitButton'
 import { assignTrainerAction, moveSessionAction } from './actions'
 import { formatCalendarDay } from './calendar'
 import { formatSessionTime } from './rules'
-import { kindLabel, trainerClashes, type SessionView } from './sessionView'
+import { kindLabel, seminarNumber, trainerClashes, webshopLink, type SessionView } from './sessionView'
 import type { DeliveryWorkspace } from './types'
 
 interface SessionPanelProps {
@@ -29,6 +29,9 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
   const clashes = editable ? trainerClashes(view, all) : new Map()
   const trainers = [...workspace.trainers].sort((a, b) => Number(qualified.has(b.id)) - Number(qualified.has(a.id)) || a.name.localeCompare(b.name))
   const currentClash = session.trainer_id ? clashes.get(session.trainer_id) : undefined
+  const seminar = seminarNumber(view.course)
+  const shopUrl = webshopLink(view.course)
+  const published = session.publication_status === 'published'
 
   return (
     <aside className="td-panel" aria-labelledby="td-panel-title">
@@ -36,6 +39,7 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
         <div>
           <p className="td-panel-kicker">{view.number} · {formatCalendarDay(first, { day: 'numeric', month: 'short' })}{first !== last ? ` to ${formatCalendarDay(last, { day: 'numeric', month: 'short', year: 'numeric' })} · ${view.days.length} days` : ` ${first.slice(0, 4)}`}</p>
           <h2 id="td-panel-title">{view.title}</h2>
+          <p className="td-panel-seminar">Seminar number: {seminar ? <span>{seminar}</span> : 'to be confirmed'}</p>
         </div>
         <Link className="td-panel-close" href={closeHref} scroll={false} aria-label="Close session panel">×</Link>
       </header>
@@ -61,7 +65,17 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
         <div><dt>Trainer</dt><dd>{view.trainerName ?? 'No trainer yet'}</dd></div>
         <div><dt>Venue</dt><dd>{view.venueName}{view.roomName ? ` · ${view.roomName}` : ''}</dd></div>
         {view.customerName ? <div><dt>Customer</dt><dd>{view.customerName}</dd></div> : null}
-        {session.offering_type === 'public' ? <div><dt>Webshop</dt><dd>{session.publication_status}</dd></div> : null}
+        {session.offering_type === 'public' ? (
+          <div>
+            <dt>Webshop</dt>
+            <dd>
+              {published ? 'Published' : session.publication_status.replaceAll('_', ' ')}
+              {published ? (shopUrl
+                ? <> · <a className="td-external" href={shopUrl} target="_blank" rel="noopener noreferrer">Open webshop page<span className="sr-only"> (opens in a new tab)</span> ↗</a></>
+                : ' · no webshop page on record') : null}
+            </dd>
+          </div>
+        ) : null}
       </dl>
 
       {editable ? (

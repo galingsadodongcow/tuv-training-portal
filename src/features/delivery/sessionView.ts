@@ -44,6 +44,18 @@ export function courseKind(course: { code: string; title: string } | undefined, 
   return irca || tuv || dataProtection ? 'perscert' : 'professional'
 }
 
+/** The seminar number is the course code. Codes with TBC are placeholders from the calendar load, not real numbers. */
+export function seminarNumber(course: { code: string } | undefined): string | null {
+  const code = course?.code.trim()
+  return code && !/(^|-)TBC(-|$)/i.test(code) ? code : null
+}
+
+/** Only https links leave the portal. */
+export function webshopLink(course: { webshop_url?: string | null } | undefined): string | null {
+  const url = course?.webshop_url?.trim()
+  return url && /^https:\/\/\S+$/.test(url) ? url : null
+}
+
 export function kindLabel(kind: CourseKind): string {
   return kind === 'perscert' ? 'PersCert' : 'Professional'
 }
