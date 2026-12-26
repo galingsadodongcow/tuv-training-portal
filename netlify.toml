@@ -9,3 +9,8 @@
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"
+
+# The database is in Mumbai. Run the server in Singapore, the closest region
+# Netlify offers, so each database call crosses about 4,000 km and not 13,000.
+[functions."___netlify-server-handler"]
+  region = "sin"
