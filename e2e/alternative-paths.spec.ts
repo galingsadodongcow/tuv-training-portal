@@ -1,0 +1,197 @@
+import { expect, test, type Browser, type Page } from '@playwright/test'
+import { chooseCustomer } from './support/customer'
+
+// The paths beside the main journey: a rejected discount, an order returned by Operations,
+// a cancelled order, a full session with a waitlist, a transfer, and a cancelled session.
+
+const PASSWORD = process.env.ACADEMY_DEV_PASSWORD ?? 'portaldev123'
+
+// A fresh day for each run, far in the future, so repeat runs never share a trainer day.
+const slot = Math.floor(Date.now() / 60_000) % 3000
+function day(offset: number): string {
+  const date = new Date(Date.UTC(2051, 0, 2 + slot * 2 + offset))
+  return date.toISOString().slice(0, 10)
+}
+
+async function signedIn(browser: Browser, email: string): Promise<Page> {
+  const page = await (await browser.newContext()).newPage()
+  await page.goto('/login')
+  await page.locator('input[name="email"]').fill(email)
+  await page.locator('input[name="password"]').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
+  return page
+}
+
+async function choose(page: Page, form: string, name: string, label: string) {
+  const select = page.locator('form', { hasText: form }).locator(`select[name="${name}"]`)
+  await select.selectOption(await select.locator('option').filter({ hasText: label }).first().getAttribute('value'))
+}
+
+/** Creates an online session with the given seats and returns its number and path. */
+async function createSession(page: Page, date: string, seats: number): Promise<{ number: string; path: string }> {
+  await page.goto('/training')
+  const form = page.locator('form', { hasText: 'Create draft session' })
+  await choose(page, 'Create draft session', 'course_id', 'ISO-9001-IA ')
+  await form.locator('select[name="learning_type"]').selectOption('virtual')
+  await choose(page, 'Create draft session', 'venue_id', 'Microsoft Teams Classroom')
+  await form.locator('input[name="capacity"]').fill(String(seats))
+  await form.locator('input[name="minimum_participants"]').fill('1')
+  await form.locator('input[name="starts_at"]').fill(`${date}T08:30`)
+  await form.locator('input[name="ends_at"]').fill(`${date}T16:30`)
+  await form.getByRole('button', { name: 'Create draft session' }).click()
+  await expect(page.getByText('Session created as draft inventory.')).toBeVisible()
+  const number = (await page.locator('body').innerText()).match(/SES-\d{5}/)?.[0]
+  expect(number).toBeTruthy()
+  return { number: number!, path: new URL(page.url()).pathname }
+}
+
+async function addParticipant(page: Page, name: string) {
+  const form = page.locator('form', { hasText: 'Add to roster' })
+  await choose(page, 'Add to roster', 'customer_id', 'Harbor Foods')
+  await form.locator('input[name="full_name"]').fill(name)
+  await form.getByRole('button', { name: 'Add to roster' }).click()
+  await expect(page.getByRole('row').filter({ hasText: name })).toBeVisible()
+}
+
+test('a rejected discount stops the quotation, and a returned order goes back to Sales with its reason', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const [rep, manager, operations] = await Promise.all([
+    signedIn(browser, 'melis.test@tuv-portal.local'),
+    signedIn(browser, 'pinky.test@tuv-portal.local'),
+    signedIn(browser, 'alan.test@tuv-portal.local'),
+  ])
+  const stamp = Date.now()
+  const requirement = `Alternative path ${stamp}`
+
+  await rep.goto('/sales?new=1')
+  await rep.locator('select[name="channel"]').selectOption('webshop')
+  await chooseCustomer(rep, 'harborfoods-sample.test')
+  const contact = rep.locator('select[name="contact_id"]')
+  await contact.selectOption({ index: 1 })
+  await rep.locator('textarea[name="requirement_summary"]').fill(requirement)
+  await rep.getByRole('button', { name: 'Record inquiry' }).click()
+  await expect(rep.getByText('Inquiry recorded in the pipeline.')).toBeVisible()
+  const lead = rep.getByRole('region', { name: 'Pipeline' }).getByRole('row').filter({ hasText: requirement })
+  await lead.getByRole('button', { name: 'Qualify' }).click()
+  await expect(rep.getByText('Inquiry qualified and ready for quotation.')).toBeVisible()
+  await lead.getByRole('button', { name: 'Create quote' }).click()
+  await expect(rep).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}/)
+  const quotePath = new URL(rep.url()).pathname
+
+  const line = rep.locator('form', { hasText: 'Add line' })
+  const course = line.locator('select[name="course_id"]')
+  await course.selectOption(await course.locator('option').filter({ hasText: 'ISO-9001-IA ' }).first().getAttribute('value'))
+  await line.locator('select[name="learning_type"]').selectOption('virtual')
+  await line.locator('input[name="participant_count"]').fill('6')
+  await line.locator('input[name="unit_price"]').fill('20000')
+  await line.getByRole('button', { name: 'Add line' }).click()
+  await expect(rep.getByText('Quotation line added.')).toBeVisible()
+  await rep.locator('input[name="discount_percent"]').fill('15')
+  await rep.getByRole('button', { name: 'Save discount' }).click()
+  await expect(rep.getByText('the Business Owner approves discounts above 10%')).toBeVisible()
+
+  // The manager rejects, with a reason. The rep sees the rejection and what to do next, and no acceptance is offered.
+  const reason = `Margin too thin ${stamp}`
+  await manager.goto(quotePath)
+  await manager.locator('form', { hasText: 'Reject discount' }).locator('textarea[name="reason"]').fill(reason)
+  await manager.getByRole('button', { name: 'Reject discount' }).click()
+  await expect(manager.getByText('Discount rejected.')).toBeVisible()
+  await rep.goto(quotePath)
+  await expect(rep.getByRole('main')).toContainText('Lower the discount, then submit again.')
+  await expect(rep.getByRole('button', { name: 'Record customer acceptance' })).toHaveCount(0)
+
+  // The rep lowers the discount to the level Sales may give, and the quotation moves on.
+  await rep.locator('input[name="discount_percent"]').fill('5')
+  await rep.getByRole('button', { name: 'Save discount' }).click()
+  await expect(rep.getByRole('main')).toContainText('Discount (5%)')
+  await rep.getByRole('button', { name: 'Submit quotation' }).click()
+  await expect(rep.getByText('Quotation submitted.')).toBeVisible()
+  await rep.getByRole('button', { name: 'Record customer acceptance' }).click()
+  await rep.getByRole('button', { name: 'Create order' }).click()
+  await expect(rep).toHaveURL(/\/sales\/orders\/[0-9a-f-]{36}/)
+  const orderPath = new URL(rep.url()).pathname
+
+  await rep.locator('input[name="requested_start_date"]').fill('2031-05-05')
+  const owner = rep.locator('select[name="operations_target_id"]')
+  await owner.selectOption(await owner.locator('option').filter({ hasText: 'Operations' }).first().getAttribute('value'))
+  await rep.locator('textarea[name="delivery_notes"]').fill('Alternative path test: six people online.')
+  await rep.getByRole('button', { name: 'Save preparation' }).click()
+  await expect(rep.getByText('Order preparation details saved.')).toBeVisible()
+  await rep.getByRole('button', { name: 'Send to Operations' }).click()
+  await expect(rep.getByText('Order sent to Operations.')).toBeVisible()
+
+  // Operations returns the order. A return without a reason is not sent.
+  const returnReason = `Start date clashes ${stamp}`
+  await operations.goto(orderPath)
+  const returnForm = operations.locator('form', { hasText: 'Return to Sales' })
+  await operations.getByRole('button', { name: 'Return to Sales' }).click()
+  await expect(operations.getByText('Order returned to Sales for correction.')).toHaveCount(0)
+  await returnForm.locator('textarea[name="reason"]').fill(returnReason)
+  await operations.getByRole('button', { name: 'Return to Sales' }).click()
+  // Operations no longer reads a returned order, so the result shows on My Work.
+  await expect(operations.getByText('Order returned to Sales for correction.')).toBeVisible()
+  await expect(operations).toHaveURL(/\/my-work/)
+
+  // Sales reads the reason, corrects and sends again. Operations accepts.
+  await rep.goto(orderPath)
+  await expect(rep.getByRole('main')).toContainText(returnReason)
+  await rep.locator('input[name="requested_start_date"]').fill('2031-06-09')
+  await rep.getByRole('button', { name: 'Save preparation' }).click()
+  await expect(rep.getByText('Order preparation details saved.')).toBeVisible()
+  await rep.getByRole('button', { name: 'Send to Operations' }).click()
+  await expect(rep.getByText('Order sent to Operations.')).toBeVisible()
+  await operations.goto(orderPath)
+  await operations.getByRole('button', { name: 'Accept handoff' }).click()
+  await expect(operations.getByText('Handoff accepted. Operations now owns delivery.')).toBeVisible()
+
+  // The order is cancelled with a reason, and no further step is offered.
+  await operations.locator('summary', { hasText: 'Cancel order' }).click()
+  await operations.locator('form', { hasText: 'Cancel and release seats' }).locator('textarea[name="reason"]').fill(`Customer withdrew ${stamp}`)
+  await operations.getByRole('button', { name: 'Cancel and release seats' }).click()
+  await expect(operations.getByText('Order cancelled and its public-session reservations released.')).toBeVisible()
+  await expect(operations.getByRole('button', { name: 'Start fulfillment' })).toHaveCount(0)
+  await expect(operations.getByRole('button', { name: 'Cancel and release seats' })).toHaveCount(0)
+})
+
+test('a full session waitlists the next person, a transfer frees the seat, and a cancelled session closes', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const operations = await signedIn(browser, 'alan.test@tuv-portal.local')
+  const stamp = Date.now()
+  const full = await createSession(operations, day(0), 1)
+  const other = await createSession(operations, day(1), 5)
+  const first = `Seat Holder ${stamp}`
+  const second = `Waiting Person ${stamp}`
+
+  // One seat: the first person takes it, the second waits.
+  await operations.goto(`${full.path}?tab=participants`)
+  await addParticipant(operations, first)
+  await addParticipant(operations, second)
+  const firstRow = operations.getByRole('row').filter({ hasText: first })
+  const secondRow = operations.getByRole('row').filter({ hasText: second })
+  await expect(firstRow.locator('.workflow-status')).toHaveText(/registered/i)
+  await expect(secondRow.locator('.workflow-status')).toHaveText(/waitlisted/i)
+
+  // The first person moves to the other session. The waiting person gets the seat.
+  await firstRow.locator('summary', { hasText: 'Transfer' }).click()
+  const target = firstRow.locator('select[name="target_session_id"]')
+  await target.selectOption(await target.locator('option').filter({ hasText: other.number }).first().getAttribute('value'))
+  await firstRow.getByRole('button', { name: 'Transfer' }).click()
+  await expect(operations.getByText('Participant transferred.')).toBeVisible()
+  await expect(firstRow.locator('.workflow-status')).toHaveText(/transferred/i)
+  await expect(secondRow.locator('.workflow-status')).not.toHaveText(/waitlisted/i)
+  await operations.goto(`${other.path}?tab=participants`)
+  await expect(operations.getByRole('row').filter({ hasText: first })).toBeVisible()
+
+  // A cancellation needs a reason. After it the session takes no new participant.
+  await operations.goto(`${full.path}?tab=plan`)
+  await operations.locator('summary', { hasText: 'Cancel session' }).click()
+  const cancel = operations.locator('form', { hasText: 'Cancel session' }).last()
+  await cancel.getByRole('button', { name: 'Cancel session' }).click()
+  await expect(operations.getByText('Session cancelled with an audit reason.')).toHaveCount(0)
+  await cancel.locator('textarea[name="reason"]').fill(`Trainer unavailable ${stamp}`)
+  await cancel.getByRole('button', { name: 'Cancel session' }).click()
+  await expect(operations.getByText('Session cancelled with an audit reason.')).toBeVisible()
+  await operations.goto(`${full.path}?tab=participants`)
+  await expect(operations.getByRole('button', { name: 'Add to roster' })).toHaveCount(0)
+})

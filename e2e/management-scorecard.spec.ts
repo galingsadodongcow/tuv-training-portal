@@ -19,6 +19,7 @@ test('reports are split by subject, and each role gets its views', async ({ brow
   ])
   await manager.goto('/overview?tab=reports')
   const views = manager.getByRole('navigation', { name: 'Report views' })
+  await expect(manager).toHaveTitle(/^Reports · /)
   await expect(views.getByRole('link')).toHaveText(['Summary', 'Sales', 'Training', 'Marketing', 'Finance'])
   await expect(manager.getByRole('heading', { name: 'Orders by status' })).toBeVisible()
 

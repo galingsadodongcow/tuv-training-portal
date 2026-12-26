@@ -1,6 +1,6 @@
 import { fetchAll } from '@/lib/supabase/fetchAll'
 import { createClient } from '@/lib/supabase/server'
-import type { CommercialWorkspace } from './types'
+import type { CommercialWorkspace, Contact, Customer } from './types'
 
 export async function getCommercialWorkspace(): Promise<CommercialWorkspace> {
   const supabase = await createClient()
@@ -36,5 +36,31 @@ export async function getCommercialWorkspace(): Promise<CommercialWorkspace> {
     prices: (results[9].data ?? []) as CommercialWorkspace['prices'],
     sessions: (results[10].data ?? []) as CommercialWorkspace['sessions'],
     reservations: (results[11].data ?? []) as CommercialWorkspace['reservations'],
+  }
+}
+
+export interface CustomerDirectoryData {
+  customers: Customer[]
+  contacts: Contact[]
+  inquiries: { id: string; customer_id: string; status: string }[]
+  orders: { customer_id: string }[]
+}
+
+/** The customer list needs four tables, not the whole commercial workspace. */
+export async function getCustomerDirectoryData(): Promise<CustomerDirectoryData> {
+  const supabase = await createClient()
+  const [customers, contacts, inquiries, orders] = await Promise.all([
+    fetchAll((from, to) => supabase.from('customers').select('id, name, email_domain, industry, address, sap_customer_number, status').order('name').order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('contacts').select('id, customer_id, full_name, job_title, email, phone, is_active').order('full_name').order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('inquiries').select('id, customer_id, status').order('created_at', { ascending: false }).order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('orders').select('id, customer_id').order('created_at', { ascending: false }).order('id').range(from, to)),
+  ])
+  if (customers.error || contacts.error || inquiries.error || orders.error) throw new Error('Customer directory data could not be loaded.')
+
+  return {
+    customers: (customers.data ?? []) as Customer[],
+    contacts: (contacts.data ?? []) as Contact[],
+    inquiries: (inquiries.data ?? []) as CustomerDirectoryData['inquiries'],
+    orders: (orders.data ?? []) as CustomerDirectoryData['orders'],
   }
 }

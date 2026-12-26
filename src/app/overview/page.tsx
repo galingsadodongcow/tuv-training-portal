@@ -30,7 +30,10 @@ import { getTrainingCatalogue } from '@/features/training/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canApproveBids, canApproveDiscount, canSignCertificates, canSignPnl, canViewEvaluations, canViewPnl, canViewReporting, navigationForProfile } from '@/lib/permissions'
 
-export const metadata = { title: 'Reports' }
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ tab?: string; mode?: string }> }) {
+  const query = await searchParams
+  return { title: query.tab === 'reports' || query.mode === 'simulation' ? 'Reports' : 'Overview' }
+}
 
 const dateTime = (value: string) => new Intl.DateTimeFormat('en-PH', {
   dateStyle: 'medium',

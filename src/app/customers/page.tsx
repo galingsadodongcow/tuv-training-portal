@@ -9,7 +9,7 @@ import { Notice } from '@/components/ui/Notice'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { CUSTOMER_COLUMNS, STAGE_LABELS, customerStage, findLookalikes, matchesCustomerSearch, matchesStage } from '@/features/customers/customerList'
 import { createCustomerAction } from '@/features/sales/actions'
-import { getCommercialWorkspace } from '@/features/sales/queries'
+import { getCustomerDirectoryData } from '@/features/sales/queries'
 import type { Contact } from '@/features/sales/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { listHref, pageRows, readListState, sortRows } from '@/lib/listState'
@@ -26,7 +26,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
   if (!canViewCustomers(profile.role)) redirect('/')
-  const [workspace, query] = await Promise.all([getCommercialWorkspace(), searchParams])
+  const [workspace, query] = await Promise.all([getCustomerDirectoryData(), searchParams])
   const mayWrite = canWriteSales(profile)
   const search = query.q?.trim() ?? ''
   const stage = query.stage ?? ''
