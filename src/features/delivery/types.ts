@@ -92,6 +92,17 @@ export interface DeliveryCourse {
   default_min_participants: number
   /** Public webshop page. Absent when none is on record. */
   webshop_url?: string | null
+  /** True when the course ends with an assessment. */
+  assessment_required?: boolean
+}
+
+/** A manager's sign-off of the certificates of one session. */
+export interface CertificateSignoff {
+  session_id: string
+  requested_at: string
+  requested_by: string
+  signed_at: string | null
+  signed_by: string | null
 }
 
 export interface DeliveryTrainer {
@@ -177,4 +188,7 @@ export interface DeliveryWorkspace {
   scheduleBlocks: DeliveryScheduleBlock[]
   reservations: SessionReservation[]
   categories: DeliveryCategory[]
+  certificateSignoffs: CertificateSignoff[]
+  /** False while the database does not hold the sign-off rule yet. Certificates are then issued as before. */
+  signoffRule: boolean
 }

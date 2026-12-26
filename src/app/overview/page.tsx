@@ -19,7 +19,7 @@ import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber } from '@/features/sales/rules'
 import { getTrainingCatalogue } from '@/features/training/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canApproveBids, canApproveDiscount, canSignPnl, canViewEvaluations, canViewPnl, canViewReporting, navigationForProfile } from '@/lib/permissions'
+import { canApproveBids, canApproveDiscount, canSignCertificates, canSignPnl, canViewEvaluations, canViewPnl, canViewReporting, navigationForProfile } from '@/lib/permissions'
 
 export const metadata = { title: 'Reports' }
 
@@ -73,6 +73,11 @@ export default async function OverviewPage({
     canViewEvaluations(profile.role) ? getEvaluations() : Promise.resolve(null),
   ])
   const pnlsForSignOff = canSignPnl(profile) ? pnls.filter((item) => item.status === 'pending_approval').length : 0
+  const certificatesForSignOff = canSignCertificates(profile) ? delivery.certificateSignoffs.filter((item) => !item.signed_at).flatMap((item) => {
+    const session = delivery.sessions.find((candidate) => candidate.id === item.session_id)
+    const ready = delivery.participants.filter((participant) => participant.session_id === item.session_id && participant.certificate_status === 'eligible').length
+    return session && ready ? [{ session, ready, requestedAt: item.requested_at }] : []
+  }) : []
   const discountsForApproval = canApproveDiscount(profile) ? commercial.quotations.filter((item) => item.approval_status === 'pending') : []
   const channels = channelPerformance(commercial.inquiries)
   const pnlTotals = pnlSummary(pnls)
@@ -112,6 +117,13 @@ export default async function OverviewPage({
 
       {pnlsForSignOff ? <div className="alert" role="status"><Link className="table-link" href="/pnl">{pnlsForSignOff} session PnL {pnlsForSignOff === 1 ? 'waits' : 'wait'} for your sign-off</Link></div> : null}
       {bidsForApproval ? <div className="alert" role="status"><Link className="table-link" href="/rfq">{bidsForApproval} RFQ or RFP {bidsForApproval === 1 ? 'response waits' : 'responses wait'} for your approval</Link></div> : null}
+
+      {certificatesForSignOff.length ? (
+        <section className="workspace-section" aria-labelledby="certificate-signoff-title">
+          <div className="section-heading"><div><h2 id="certificate-signoff-title">Certificates waiting for your sign-off</h2><p>Operations prepared these certificates. Open the session, check the results and sign.</p></div></div>
+          <div className="table-wrap"><table><thead><tr><th>Session</th><th>Course</th><th>Certificates</th><th>Asked</th></tr></thead><tbody>{certificatesForSignOff.map((item) => <tr key={item.session.id}><td><Link className="code table-link" href={`/training/sessions/${item.session.id}?tab=attendance`}>{displaySessionNumber(item.session.session_number)}</Link></td><td>{delivery.courses.find((course) => course.id === item.session.course_id)?.title ?? '—'}</td><td>{item.ready}</td><td>{formatSessionDate(item.requestedAt)}</td></tr>)}</tbody></table></div>
+        </section>
+      ) : null}
 
       {discountsForApproval.length ? (
         <section className="workspace-section" aria-labelledby="discount-approval-title">

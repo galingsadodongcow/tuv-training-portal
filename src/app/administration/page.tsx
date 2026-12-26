@@ -18,6 +18,7 @@ import {
   createTrainerUnavailabilityAction,
   createVenueAction,
   setActiveAction,
+  setCourseAssessmentAction,
 } from '@/features/training/actions'
 import { getTrainingCatalogue } from '@/features/training/queries'
 import { LEARNING_TYPES, LEARNING_TYPE_LABELS } from '@/features/training/types'
@@ -67,6 +68,7 @@ export default async function AdministrationPage({
     profile.role === 'administrator' ? getManagedProfiles() : Promise.resolve([]),
   ])
   const categoryName = new Map(catalogue.categories.map((item) => [item.id, item.name]))
+  const hasAssessmentSetting = catalogue.courses.some((item) => item.assessment_required !== undefined)
   const courseName = new Map(catalogue.courses.map((item) => [item.id, `${item.code} · ${item.title}`]))
   const roots = catalogue.categories.filter((item) => !item.parent_id && item.is_active)
   const activeCategories = catalogue.categories.filter((item) => item.is_active)
@@ -137,7 +139,7 @@ export default async function AdministrationPage({
         <div className="table-wrap">
           {catalogue.courses.length === 0 ? <EmptyState>No courses yet. Create a category first, then add a course.</EmptyState> : (
             <table>
-              <thead><tr><th>Course</th><th>Category</th><th>Duration</th><th>Capacity</th><th>Minimum</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+              <thead><tr><th>Course</th><th>Category</th><th>Duration</th><th>Capacity</th><th>Minimum</th>{hasAssessmentSetting ? <th>Assessment</th> : null}<th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {catalogue.courses.map((course) => (
                   <tr key={course.id}>
@@ -146,6 +148,7 @@ export default async function AdministrationPage({
                     <td>{course.duration_minutes / 60}h</td>
                     <td>{course.default_capacity}</td>
                     <td>{course.default_min_participants}</td>
+                    {hasAssessmentSetting ? <td><ActionForm name={`assessment-${course.id}`} action={setCourseAssessmentAction}><input type="hidden" name="id" value={course.id} /><input type="hidden" name="assessment_required" value={String(!course.assessment_required)} /><span className="cell-inline">{course.assessment_required ? 'Yes' : 'No'}</span> <SubmitButton className="button-quiet button-small" aria-label={`${course.assessment_required ? 'Turn off' : 'Turn on'} assessment for ${course.title}`}>{course.assessment_required ? 'Turn off' : 'Turn on'}</SubmitButton></ActionForm></td> : null}
                     <td><StatusBadge active={course.is_active} /></td>
                     <td className="cell-action"><ActiveToggle entity="courses" id={course.id} active={course.is_active} /></td>
                   </tr>

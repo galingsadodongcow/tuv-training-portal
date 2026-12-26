@@ -190,6 +190,11 @@ export function canConfirmCosts(profile: Profile): boolean {
   return profile.role === 'administrator' || profile.role === 'operations'
 }
 
+/** The Business Owner and the Operations Manager hold the manager role. One signature clears a sign-off. */
+export function canSignCertificates(profile: Profile): boolean {
+  return profile.role === 'manager'
+}
+
 export function canSignPnl(profile: Profile): boolean {
   return profile.role === 'manager'
 }

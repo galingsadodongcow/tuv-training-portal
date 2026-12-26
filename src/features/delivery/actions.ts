@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canManageDelivery } from '@/lib/permissions'
+import { canManageDelivery, canSignCertificates } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 import { encodeProblems, readOutcomeSheet, sameOutcome, SESSION_TABS, type SessionTab, type SheetProblem } from './outcomeSheet'
 import type { Participant } from './types'
@@ -217,11 +217,36 @@ export async function issueEligibleCertificatesAction(formData: FormData) {
   let issued = 0
   for (const participant of eligible) {
     const { error } = await supabase.rpc('issue_certificate', { p_participant_id: participant.id })
-    if (error) finish(returnPath, 'error', `${issued} certificates were issued before a database validation stopped the batch.`)
+    if (error) finish(returnPath, 'error', issued ? `${issued} certificates were issued. Then the database refused one: ${databaseMessage(error)}` : databaseMessage(error))
     issued += 1
   }
   refreshSession(sessionId)
   finish(returnPath, 'message', `${issued} eligible certificate${issued === 1 ? '' : 's'} issued and ready for controlled PDF download.`)
+}
+
+/** Operations asks a manager to sign off the certificates of a completed session. */
+export async function requestCertificateSignoffAction(formData: FormData) {
+  const sessionId = value(formData, 'session_id')
+  const returnPath = sessionPath(formData, sessionId)
+  await requireDeliveryManager(returnPath)
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('request_certificate_signoff', { p_session_id: sessionId })
+  if (error) finish(returnPath, 'error', databaseMessage(error))
+  refreshSession(sessionId)
+  finish(returnPath, 'message', 'Sign-off requested. A manager sees the request on the reports page.')
+}
+
+/** A manager signs off the certificates. Operations issues them after that. */
+export async function signCertificatesAction(formData: FormData) {
+  const sessionId = value(formData, 'session_id')
+  const returnPath = sessionPath(formData, sessionId)
+  const profile = await getCurrentProfile()
+  if (!profile?.is_active || !canSignCertificates(profile)) finish(returnPath, 'error', 'Only a manager signs off certificates.')
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('sign_certificates', { p_session_id: sessionId })
+  if (error) finish(returnPath, 'error', databaseMessage(error))
+  refreshSession(sessionId)
+  finish(returnPath, 'message', 'Certificates signed off. Operations issues them now.')
 }
 
 export async function createSessionAction(formData: FormData) {
