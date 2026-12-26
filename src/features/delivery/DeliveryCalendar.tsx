@@ -331,7 +331,7 @@ export function DeliveryCalendar({ workspace, state, today, canManage }: Deliver
 
           {chips.length ? (
             <div className="td-active" aria-label="Active filters">
-              {chips.map((chip) => <Link className="td-filter-chip" href={calendarHref(state, { [chip.key]: '', page: 1 })} key={chip.key} aria-label={`Remove filter ${chip.label}`}>{chip.label}<span aria-hidden="true"> ×</span></Link>)}
+              {chips.map((chip) => <Link className="td-filter-chip" href={calendarHref(state, { [chip.key]: '', page: 1 })} key={chip.key} aria-label={`Remove filter ${chip.label}`}>{chip.label}<span aria-hidden="true">×</span></Link>)}
               <Link className="td-reset" href={calendarHref(state, cleared)}>Reset filters</Link>
             </div>
           ) : null}
@@ -363,7 +363,7 @@ export function DeliveryCalendar({ workspace, state, today, canManage }: Deliver
         {view === 'month' ? <><MonthView views={views} state={state} today={today} /><Agenda views={views} state={state} days={periodDays} /></> : null}
         {view === 'week' ? <><WeekView views={views} state={state} today={today} /><Agenda views={views} state={state} days={periodDays} /></> : null}
         {view === 'list' ? <ListView views={views} state={state} allDates={searching} /> : null}
-        {view !== 'list' ? <p className="td-legend">Solid bar: public. Dashed outline: private. Grey: internal. Each bar shows delivery mode, seats against minimum and Go/No-Go. Bars of three or more days add venue and trainer.</p> : null}
+        {view !== 'list' ? <p className="td-legend">Solid bar: public. Dashed outline: private. Grey: internal. Each bar shows delivery mode, seats against minimum and Go/No-Go.{view === 'month' ? ' Bars of three or more days add venue and trainer.' : ''} Select a bar to review or change the session.</p> : null}
       </div>
 
       {selected ? <SessionPanel view={selected} all={all} workspace={workspace} canManage={canManage} closeHref={calendarHref(state, { session: '' })} returnTo={calendarHref(state)} /> : null}
