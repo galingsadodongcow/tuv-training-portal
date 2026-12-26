@@ -12,21 +12,57 @@ async function signedInPage(browser: Browser, email: string): Promise<Page> {
   return page
 }
 
+/** A sales rep raises a quotation with a 12.5% discount, so each run brings its own pending approval. */
+async function pendingDiscountQuote(rep: Page): Promise<string> {
+  const requirement = `Discount approval check ${Date.now()}`
+  await rep.goto('/sales')
+  await rep.locator('select[name="channel"]').selectOption('webshop')
+  await rep.locator('select[name="customer_id"]').selectOption({ label: 'Harbor Foods — Sample' })
+  await rep.locator('textarea[name="requirement_summary"]').fill(requirement)
+  await rep.getByRole('button', { name: 'Record inquiry' }).click()
+  await expect(rep.getByText('Inquiry recorded in the pipeline.')).toBeVisible()
+
+  const row = rep.getByRole('region', { name: 'Pipeline' }).getByRole('row').filter({ hasText: requirement })
+  await row.getByRole('button', { name: 'Qualify' }).click()
+  await expect(rep.getByText('Inquiry qualified and ready for quotation.')).toBeVisible()
+  await row.getByRole('button', { name: 'Create quote' }).click()
+  await expect(rep).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}/)
+  const quotePath = new URL(rep.url()).pathname
+
+  const line = rep.locator('form', { hasText: 'Add line' })
+  const course = line.locator('select[name="course_id"]')
+  await course.selectOption(await course.locator('option').filter({ hasText: 'ISO-9001-IA ' }).first().getAttribute('value'))
+  await line.locator('select[name="learning_type"]').selectOption('virtual')
+  await line.locator('input[name="participant_count"]').fill('10')
+  await line.locator('input[name="unit_price"]').fill('22000')
+  await line.getByRole('button', { name: 'Add line' }).click()
+  await expect(rep.getByText('Quotation line added.')).toBeVisible()
+
+  await rep.locator('input[name="discount_percent"]').fill('12.5')
+  await rep.getByRole('button', { name: 'Save discount' }).click()
+  // Saving a discount above 10% sends the quotation for approval at once.
+  await expect(rep.getByText('the Business Owner approves discounts above 10%')).toBeVisible()
+  await expect(rep.getByRole('button', { name: 'Submit quotation' })).toHaveCount(0)
+  return quotePath
+}
+
 test('the manager decides a discount above 10%, and the sales supervisor does not', async ({ browser }) => {
-  test.setTimeout(60_000)
-  const [manager, supervisor] = await Promise.all([
+  test.setTimeout(90_000)
+  const [manager, supervisor, rep] = await Promise.all([
     signedInPage(browser, 'pinky.test@tuv-portal.local'),
     signedInPage(browser, 'romely.test@tuv-portal.local'),
+    signedInPage(browser, 'melis.test@tuv-portal.local'),
   ])
+  // The seed data holds a single pending discount, and a run uses it up. So the test makes its own.
+  const quotePath = await pendingDiscountQuote(rep)
 
   await manager.goto('/overview')
   const queue = manager.getByRole('region', { name: 'Discounts waiting for your approval' })
-  const quoteLink = queue.getByRole('link', { name: /^Q-/ }).first()
-  const quotePath = await quoteLink.getAttribute('href')
-  expect(quotePath).toMatch(/^\/sales\/quotes\//)
+  const quoteLink = queue.locator(`a[href="${quotePath}"]`).filter({ hasText: /^Q-/ })
+  await expect(quoteLink).toBeVisible()
 
   // The supervisor sees the same quotation, without a decision.
-  await supervisor.goto(quotePath!)
+  await supervisor.goto(quotePath)
   await expect(supervisor.getByText("waiting for the Business Owner's approval")).toBeVisible()
   await expect(supervisor.getByRole('button', { name: 'Approve and issue' })).toHaveCount(0)
   await expect(supervisor.getByRole('button', { name: 'Reject discount' })).toHaveCount(0)
@@ -40,6 +76,9 @@ test('the manager decides a discount above 10%, and the sales supervisor does no
   await expect(manager.getByText('Discount approved and quotation issued.')).toBeVisible()
   await expect(manager.getByRole('button', { name: 'Record customer acceptance' })).toHaveCount(0)
 
+  // The quotation goes back to its owner for the next step.
+  await rep.reload()
+  await expect(rep.getByRole('button', { name: 'Record customer acceptance' })).toBeVisible()
   await supervisor.reload()
-  await expect(supervisor.getByRole('button', { name: 'Record customer acceptance' })).toBeVisible()
+  await expect(supervisor.getByRole('button', { name: 'Approve and issue' })).toHaveCount(0)
 })
