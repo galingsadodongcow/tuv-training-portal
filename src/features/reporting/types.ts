@@ -84,10 +84,37 @@ export interface ManagementReport {
   courses: CoursePerformanceRow[]
   trainers: TrainerPerformanceRow[]
   followUps: DeliveryFollowUp[]
+  /** Live reports only. Counts of the records in the same filter scope as the metrics above. */
+  funnel?: CountPoint[]
+  quotes?: CountPoint[]
+  sessionStatus?: CountPoint[]
+  owners?: OwnerRow[]
+  /** Orders that count toward committed value. */
+  committedOrders?: number
+  committedValue?: number
+  /** The filtered records, for sections that summarize them further. */
+  scope?: { inquiryIds: string[]; sessionIds: string[] }
   sourceCounts: {
     inquiries: number
     orders: number
     sessions: number
     participants: number
   }
+}
+
+export interface CountPoint {
+  key: string
+  label: string
+  count: number
+}
+
+export interface OwnerRow {
+  id: string
+  name: string
+  leads: number
+  open: number
+  won: number
+  lost: number
+  /** Won leads divided by closed leads. Null while none has closed. */
+  conversion: number | null
 }

@@ -1,9 +1,10 @@
-import type { CommercialWorkspace, OrderStatus } from '@/features/sales/types'
+import type { CommercialWorkspace, Inquiry, OrderStatus } from '@/features/sales/types'
 import type { DeliverySession, DeliveryWorkspace, Participant } from '@/features/delivery/types'
 import { sessionDateKey } from '../delivery/calendar'
 import type {
   CoursePerformanceRow,
   ManagementReport,
+  OwnerRow,
   MonthlyDeliveryPoint,
   PipelinePoint,
   ReportingFilters,
@@ -94,6 +95,7 @@ export function buildManagementReport(
   const orderLines = commercial.orderLines.filter((line) => orderIds.has(line.order_id) && line.currency === currency && (!filters.courseId || line.course_id === filters.courseId))
   const inquiries = commercial.inquiries.filter((inquiry) => inDateRange(inquiry.created_at, filters.from, filters.to) && (!filters.customerId || inquiry.customer_id === filters.customerId) && (!filters.courseId || inquiry.course_id === filters.courseId))
 
+  const quotations = commercial.quotations.filter((quotation) => inDateRange(quotation.created_at, filters.from, filters.to) && (!filters.customerId || quotation.customer_id === filters.customerId))
   const enrolledParticipants = participants.filter(participantIsEnrolled)
   const completedOutcomes = participants.filter(participantOutcomeIsComplete)
   const waitlisted = participants.filter((participant) => participant.status === 'waitlisted').length
@@ -191,8 +193,27 @@ export function buildManagementReport(
     courses,
     trainers,
     followUps,
+    funnel: (['new', 'qualified', 'quoted', 'won', 'lost'] as const).map((key) => ({ key, label: key.charAt(0).toUpperCase() + key.slice(1), count: inquiries.filter((inquiry) => inquiry.status === key).length })),
+    quotes: (['draft', 'sent', 'accepted', 'declined', 'expired'] as const).map((key) => ({ key, label: key.charAt(0).toUpperCase() + key.slice(1), count: quotations.filter((quotation) => quotation.status === key).length })),
+    sessionStatus: (['scheduled', 'open', 'in_progress', 'completed', 'cancelled'] as const).map((key) => ({ key, label: (key.charAt(0).toUpperCase() + key.slice(1)).replaceAll('_', ' '), count: sessions.filter((session) => session.status === key).length })),
+    owners: ownerRows(inquiries, commercial.profiles),
+    committedOrders: committedOrderIds.size,
+    committedValue,
+    scope: { inquiryIds: inquiries.map((inquiry) => inquiry.id), sessionIds: sessions.map((session) => session.id) },
     sourceCounts: { inquiries: inquiries.length, orders: orders.length, sessions: sessions.length, participants: participants.length },
   }
+}
+
+/** Leads per owner in the scope. Leads without an owner form one row. */
+export function ownerRows(inquiries: Pick<Inquiry, 'owner_id' | 'status'>[], profiles: { id: string; full_name: string }[]): OwnerRow[] {
+  const name = new Map(profiles.map((profile) => [profile.id, profile.full_name]))
+  const ids = Array.from(new Set(inquiries.map((inquiry) => inquiry.owner_id ?? '')))
+  return ids.map((id) => {
+    const rows = inquiries.filter((inquiry) => (inquiry.owner_id ?? '') === id)
+    const won = rows.filter((inquiry) => inquiry.status === 'won').length
+    const lost = rows.filter((inquiry) => inquiry.status === 'lost').length
+    return { id: id || 'unassigned', name: id ? name.get(id) ?? 'A colleague' : 'No owner yet', leads: rows.length, open: rows.length - won - lost, won, lost, conversion: won + lost ? won / (won + lost) : null }
+  }).sort((a, b) => b.leads - a.leads || a.name.localeCompare(b.name))
 }
 
 export function buildSimulationReport(): ManagementReport {

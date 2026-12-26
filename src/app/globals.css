@@ -699,3 +699,14 @@ th[aria-sort] .sort-mark { color: var(--navy); }
 @media (min-width: 761px) { .marketing-table .table-link { white-space: nowrap; } }
 .overview-counts { list-style: none; margin: 0; padding: 0; }
 .overview-counts li { display: contents; }
+.simulation-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 18px; padding: 14px 16px; border: 2px solid var(--warning); border-radius: var(--radius); background: var(--warning-bg); color: var(--ink); }
+.simulation-banner div { display: grid; gap: 2px; }
+.report-views { margin: 0 0 14px; }
+.report-period { margin: 6px 0 16px; }
+.kpi-definition { padding: 10px 0; border-top: 1px solid var(--line); }
+.kpi-definition:first-child { border-top: 0; }
+.kpi-definition h3 { margin: 0 0 4px; font-size: var(--text-md, 1rem); }
+.kpi-definition dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 18px; margin: 6px 0 0; }
+.kpi-definition dt { font-weight: 720; color: var(--muted); font-size: var(--text-xs); }
+.kpi-definition dd { margin: 0; }
+.report-scope-banner .table-link { color: var(--navy); }
