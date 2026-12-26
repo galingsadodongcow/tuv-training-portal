@@ -31,6 +31,9 @@ export default defineConfig({
     baseURL: process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000',
     trace: crossBrowser ? 'retain-on-failure' : 'on-first-retry',
     screenshot: crossBrowser ? 'only-on-failure' : 'off',
+    // The pages scroll smoothly to an anchor. A click aimed during that scroll lands beside its target, which Firefox showed.
+    // The portal turns the motion off for people who ask for reduced motion, so the tests ask for it too.
+    contextOptions: { reducedMotion: 'reduce' },
   },
   projects: wanted.map((name) => ALL_PROJECTS[name]),
   webServer: process.env.PLAYWRIGHT_BASE_URL

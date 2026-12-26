@@ -50,8 +50,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Port 54322 sits in the range the runner hands out for outgoing connections, so a start can find it taken.
+      # One clean second start covers that. This is the service start, not a test retry.
       - name: Start Supabase
-        run: supabase start
+        run: supabase start || { supabase stop --no-backup; sleep 10; supabase start; }
 
       - name: Seed database and write .env.local
         run: bash .cursor/local-supabase/setup.sh
