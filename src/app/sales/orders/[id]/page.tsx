@@ -1,3 +1,4 @@
+import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
@@ -12,6 +13,8 @@ import { getMailboxImport } from '@/features/mailbox/queries'
 import { LEARNING_TYPE_LABELS } from '@/features/training/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canWriteSales } from '@/lib/permissions'
+
+export const metadata = { title: 'Order' }
 
 const money = (amount: number, currency = 'PHP') => new Intl.NumberFormat('en-PH', { style: 'currency', currency }).format(amount)
 
@@ -44,8 +47,7 @@ export default async function OrderPage({
     <AppShell profile={profile} active={activeArea}>
       <div className="breadcrumb"><Link href={profile.role === 'operations' ? '/my-work' : '/sales'}>{profile.role === 'operations' ? 'My Work' : 'Sales'}</Link><span>/</span><span>{displayNumber('ORD', order.order_number)}</span></div>
       <div className="page-heading"><div><p className="eyebrow">Order</p><h1>{displayNumber('ORD', order.order_number)} · {customer?.name}</h1><p>Sales owner: {salesOwner?.full_name ?? '—'} · Operations owner: {operationsOwner?.full_name ?? 'Not accepted'}</p></div><span className={`workflow-status status-${order.status}`}>{order.status.replaceAll('_', ' ')}</span></div>
-      {notice.message ? <div className="alert alert-success" role="status">{notice.message}</div> : null}
-      {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
+      <Notice message={notice.message} error={notice.error} />
       {order.status === 'returned' && order.operations_note ? <div className="alert alert-error" role="alert"><strong>Returned for correction:</strong> {order.operations_note}</div> : null}
 
       <div className="detail-layout">

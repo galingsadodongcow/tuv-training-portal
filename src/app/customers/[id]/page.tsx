@@ -1,3 +1,4 @@
+import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
@@ -9,6 +10,8 @@ import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber, LEAD_CHANNELS } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canViewCustomers, canWriteSales } from '@/lib/permissions'
+
+export const metadata = { title: 'Customer' }
 
 export default async function CustomerPage({
   params,
@@ -33,8 +36,7 @@ export default async function CustomerPage({
     <AppShell profile={profile} active="customers">
       <div className="breadcrumb"><Link href="/customers">Customers</Link><span>/</span><span>{customer.name}</span></div>
       <div className="page-heading"><div><p className="eyebrow">Customer 360</p><h1>{customer.name}</h1><p>{customer.industry ?? 'Industry not recorded'} · {customer.email_domain ?? 'No domain'} · {customer.address ?? 'No address'}</p></div><span className={`workflow-status status-${customer.status}`}>{customer.status}</span></div>
-      {notice.message ? <div className="alert alert-success" role="status">{notice.message}</div> : null}
-      {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
+      <Notice message={notice.message} error={notice.error} />
 
       <section className="metric-grid"><div className="metric-card"><p>Contacts</p><strong>{contacts.length}</strong><span>Company people</span></div><div className="metric-card"><p>Inquiries</p><strong>{inquiries.length}</strong><span>Visible commercial interest</span></div><div className="metric-card"><p>Quotations</p><strong>{quotations.length}</strong><span>Offer history</span></div><div className="metric-card"><p>Orders</p><strong>{orders.length}</strong><span>Delivery commitments</span></div></section>
 

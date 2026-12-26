@@ -1,3 +1,4 @@
+import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
@@ -12,6 +13,8 @@ import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber, isUnassignedLead, LEAD_CHANNELS } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canAssignLeads, canManageLead, canViewSales } from '@/lib/permissions'
+
+export const metadata = { title: 'Quotes and orders' }
 
 export default async function SalesPage({ searchParams }: { searchParams: Promise<{ message?: string; error?: string }> }) {
   const profile = await getCurrentProfile()
@@ -37,8 +40,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
         <Link className="button" href="/leads/import">Import Outlook email</Link>
       </div>
 
-      {notice.message ? <div className="alert alert-success" role="status">{notice.message}</div> : null}
-      {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
+      <Notice message={notice.message} error={notice.error} />
 
       <section className="metric-grid" aria-label="Commercial work summary">
         <MetricCard label="Open inquiries" value={openInquiries.length} detail={`${unassignedLeads.length} unassigned`} />

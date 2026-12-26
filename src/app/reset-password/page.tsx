@@ -1,6 +1,8 @@
 import Link from 'next/link'
-import { Button } from '@/components/ui/Button'
+import { SubmitButton } from '@/components/ui/SubmitButton'
 import { requestRecoveryCodeAction, updatePasswordWithCodeAction } from './actions'
+
+export const metadata = { title: 'Reset password' }
 
 type ResetSearchParams = Promise<{ error?: string; message?: string }>
 
@@ -23,7 +25,7 @@ export default async function ResetPasswordPage({ searchParams }: { searchParams
             <span>Email</span>
             <input name="email" type="email" autoComplete="email" required />
           </label>
-          <Button type="submit" className="button-secondary">Send recovery code</Button>
+          <SubmitButton className="button-secondary" pendingLabel="Sending…">Send recovery code</SubmitButton>
         </form>
 
         <form action={updatePasswordWithCodeAction} className="form-stack auth-section">
@@ -44,7 +46,7 @@ export default async function ResetPasswordPage({ searchParams }: { searchParams
             <span>Confirm new password</span>
             <input name="confirmation" type="password" autoComplete="new-password" minLength={8} required />
           </label>
-          <Button type="submit">Update password</Button>
+          <SubmitButton>Update password</SubmitButton>
         </form>
 
         <p className="auth-footer"><Link href="/login">Back to sign in</Link></p>

@@ -6,6 +6,8 @@ import { getCommercialWorkspace } from '@/features/sales/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canWriteSales } from '@/lib/permissions'
 
+export const metadata = { title: 'Import from Outlook' }
+
 export default async function MailboxImportPage() {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')

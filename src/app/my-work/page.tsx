@@ -19,6 +19,8 @@ import { catalogueMetrics, operationsReadiness } from '@/features/workspaces/der
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canAssignLeads, canManageLead, canConfirmCosts, canConfirmRevenue, canManageMarketing, canViewMyWork, canViewPnl, canWriteSales } from '@/lib/permissions'
 
+export const metadata = { title: 'My Work' }
+
 export default async function MyWorkPage() {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')

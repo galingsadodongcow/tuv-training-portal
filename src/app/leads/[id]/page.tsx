@@ -1,3 +1,4 @@
+import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
@@ -11,6 +12,8 @@ import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber, LEAD_CHANNELS } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageLead } from '@/lib/permissions'
+
+export const metadata = { title: 'Lead' }
 
 export default async function LeadPage({ params, searchParams }: {
   params: Promise<{ id: string }>
@@ -36,8 +39,7 @@ export default async function LeadPage({ params, searchParams }: {
   return <AppShell profile={profile} active="leads">
     <div className="breadcrumb"><Link href="/leads">Leads</Link><span>/</span><span>{displayNumber('INQ', inquiry.inquiry_number)}</span></div>
     <div className="page-heading"><div><p className="eyebrow">{isOrder ? 'Webshop order' : record ? 'Online enquiry' : 'Lead'}</p><h1>{displayNumber('INQ', inquiry.inquiry_number)} · {customer?.name}</h1><p>{inquiry.channel ? LEAD_CHANNELS[inquiry.channel] : 'Channel not recorded'}</p></div><span className={`workflow-status status-${inquiry.status}`}>{inquiry.status}</span></div>
-    {notice.message ? <div className="alert alert-success" role="status">{notice.message}</div> : null}
-    {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
+    <Notice message={notice.message} error={notice.error} />
 
     <div className="detail-layout">
       <section className="workspace-section" aria-labelledby="lead-title">

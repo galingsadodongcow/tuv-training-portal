@@ -1,3 +1,4 @@
+import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
@@ -9,6 +10,8 @@ import { createCustomerAction } from '@/features/sales/actions'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canViewCustomers, canWriteSales } from '@/lib/permissions'
+
+export const metadata = { title: 'Customers' }
 
 export default async function CustomersPage({
   searchParams,
@@ -25,8 +28,7 @@ export default async function CustomersPage({
   return (
     <AppShell profile={profile} active="customers">
       <div className="page-heading"><div><p className="eyebrow">Customers</p><h1>Customer directory</h1><p>One company record supports contacts, inquiries, quotations, orders, and delivery history.</p></div><div className="summary-chip">{workspace.customers.length} companies</div></div>
-      {query.message ? <div className="alert alert-success" role="status">{query.message}</div> : null}
-      {query.error ? <div className="alert alert-error" role="alert">{query.error}</div> : null}
+      <Notice message={query.message} error={query.error} />
 
       <section className="workspace-section" aria-labelledby="directory-title">
         <div className="section-heading"><div><h2 id="directory-title">Search before creating</h2><p>Normalized company name and email domain prevent common duplicates.</p></div></div>
