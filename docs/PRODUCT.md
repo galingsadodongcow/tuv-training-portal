@@ -27,8 +27,8 @@ Coordinator is a Sales responsibility, Sales Manager is Sales with team scope,
 Business Owner and Management map to Manager, and Super Admin maps to
 Administrator. Trainers and participants are records, not portal roles.
 
-The delivered Sales Supervisor scope provides team visibility and approval of
-discounts above 10%. A quotation owner cannot approve their own discount.
+The delivered Sales Supervisor scope provides team visibility and lead assignment.
+A Manager (the Business Owner) approves or rejects discounts above 10%.
 
 ## Version 1 workflows
 

@@ -91,7 +91,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       </section>
 
       <section className="workspace-section" aria-labelledby="quotations">
-        <div className="section-heading"><div><h2 id="quotations">Quotations</h2><p>Discounts above 10% require approval by someone other than the quotation owner.</p></div></div>
+        <div className="section-heading"><div><h2 id="quotations">Quotations</h2><p>Discounts above 10% require the Business Owner&apos;s approval.</p></div></div>
         {workspace.quotations.length === 0 ? <EmptyState>Create a quote from a qualified inquiry.</EmptyState> : <div className="table-wrap"><table><thead><tr><th>Quotation</th><th>Customer</th><th>Owner</th><th>Discount</th><th>Approval</th><th>Status</th></tr></thead><tbody>{workspace.quotations.map((quotation) => <tr key={quotation.id}><td><Link className="code table-link" href={`/sales/quotes/${quotation.id}`}>{displayNumber('Q', quotation.quotation_number)}</Link></td><td>{customerName.get(quotation.customer_id)}</td><td>{profileName.get(quotation.owner_id) ?? '—'}</td><td>{Number(quotation.discount_percent)}%</td><td><span className={`workflow-status status-${quotation.approval_status}`}>{quotation.approval_status.replace('_', ' ')}</span></td><td><span className={`workflow-status status-${quotation.status}`}>{quotation.status}</span></td></tr>)}</tbody></table></div>}
       </section>
 

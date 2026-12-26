@@ -20,7 +20,7 @@ rate, access, audit payload, and unnecessary participant/contact fields.
 | Inquiries | Repair/CRUD | — | Own/team CRUD | Read | Read |
 | Lead assignment | Assign | — | Supervisor assigns; others own what they record | Read | Read |
 | SAP customer number | Edit, audited | Read | Edit, audited | Read | Read |
-| Quotes/lines | Repair/CRUD | — | Own/team CRUD/issue/convert; Supervisor approves >10% discounts | Read | Read |
+| Quotes/lines | Repair/CRUD | — | Own/team CRUD/issue/convert | Read; approves or rejects >10% discounts | Read |
 | Orders/lines before handoff | Repair/CRUD | Read pending | Own/team CRUD/send | Read | Read |
 | Accept/return order | Override, audited | Execute | — | — | — |
 | Orders after acceptance | Repair | Operational update | Own/team commercial read | Read | Read |
@@ -52,8 +52,8 @@ participant, and audit records each viewer contributes to the calculations.
 ## Current slice
 
 The database now enforces the complete catalogue, commercial, delivery, and participant permissions. Individual
-Sales users see only their commercial portfolio; the Sales Supervisor sees the team
-and can decide another owner’s high-discount quotation. Operations sees orders only
+Sales users see only their commercial portfolio; the Sales Supervisor sees the team.
+A Manager decides every quotation discount above 10%. Operations sees orders only
 once sent for handoff, then controls sessions and participants through validated
 functions. Manager and Auditor are read-only and participant contact/employee fields
 are masked at the database listing boundary. Anonymous and inactive users have no

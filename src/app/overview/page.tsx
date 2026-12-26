@@ -16,9 +16,10 @@ import { channelPerformance, feedbackSummary, pnlSummary } from '@/features/repo
 import type { ReportingFilters, ReportingMode } from '@/features/reporting/types'
 import { getSessionPnls } from '@/features/pnl/queries'
 import { getCommercialWorkspace } from '@/features/sales/queries'
+import { displayNumber } from '@/features/sales/rules'
 import { getTrainingCatalogue } from '@/features/training/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canApproveBids, canSignPnl, canViewEvaluations, canViewPnl, canViewReporting } from '@/lib/permissions'
+import { canApproveBids, canApproveDiscount, canSignPnl, canViewEvaluations, canViewPnl, canViewReporting } from '@/lib/permissions'
 
 const dateTime = (value: string) => new Intl.DateTimeFormat('en-PH', {
   dateStyle: 'medium',
@@ -70,6 +71,7 @@ export default async function OverviewPage({
     canViewEvaluations(profile.role) ? getEvaluations() : Promise.resolve(null),
   ])
   const pnlsForSignOff = canSignPnl(profile) ? pnls.filter((item) => item.status === 'pending_approval').length : 0
+  const discountsForApproval = canApproveDiscount(profile) ? commercial.quotations.filter((item) => item.approval_status === 'pending') : []
   const channels = channelPerformance(commercial.inquiries)
   const pnlTotals = pnlSummary(pnls)
   const satisfaction = feedback ? feedbackSummary(feedback.responses) : null
@@ -108,6 +110,13 @@ export default async function OverviewPage({
 
       {pnlsForSignOff ? <div className="alert" role="status"><Link className="table-link" href="/pnl">{pnlsForSignOff} session PnL {pnlsForSignOff === 1 ? 'waits' : 'wait'} for your sign-off</Link></div> : null}
       {bidsForApproval ? <div className="alert" role="status"><Link className="table-link" href="/rfq">{bidsForApproval} RFQ or RFP {bidsForApproval === 1 ? 'response waits' : 'responses wait'} for your approval</Link></div> : null}
+
+      {discountsForApproval.length ? (
+        <section className="workspace-section" aria-labelledby="discount-approval-title">
+          <div className="section-heading"><div><h2 id="discount-approval-title">Discounts waiting for your approval</h2><p>Sales asks for your decision on every discount above 10%.</p></div></div>
+          <div className="table-wrap"><table><thead><tr><th>Quotation</th><th>Customer</th><th>Owner</th><th>Discount</th><th>Action</th></tr></thead><tbody>{discountsForApproval.map((quotation) => <tr key={quotation.id}><td><Link className="code table-link" href={`/sales/quotes/${quotation.id}`}>{displayNumber('Q', quotation.quotation_number)}</Link></td><td>{commercial.customers.find((item) => item.id === quotation.customer_id)?.name ?? '—'}</td><td>{commercial.profiles.find((item) => item.id === quotation.owner_id)?.full_name ?? '—'}</td><td>{Number(quotation.discount_percent)}%</td><td><Link className="table-link" href={`/sales/quotes/${quotation.id}`}>Review decision</Link></td></tr>)}</tbody></table></div>
+        </section>
+      ) : null}
 
       <div className={`report-scope-banner ${mode === 'simulation' ? 'report-scope-simulation' : ''}`}>
         <div>

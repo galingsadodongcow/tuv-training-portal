@@ -120,7 +120,7 @@ export function canWriteSales(profile: Profile): boolean {
 }
 
 export function canApproveDiscount(profile: Profile): boolean {
-  return profile.role === 'administrator' || (profile.role === 'sales' && profile.is_sales_supervisor)
+  return profile.role === 'manager'
 }
 
 export function canAssignLeads(profile: Profile): boolean {
@@ -180,7 +180,7 @@ export function capabilitiesForProfile(profile: Profile): RoleCapability[] {
     { area: 'Training catalogue', access: canManageTraining(profile.role) ? 'manage' : 'view', detail: canManageTraining(profile.role) ? 'Create and maintain courses, prices, trainers, and venues.' : 'Use active catalogue facts in permitted workflows.' },
     { area: 'Sales pipeline', access: canWriteSales(profile) ? 'manage' : canViewSales(profile.role) ? 'view' : 'none', detail: canWriteSales(profile) ? 'Own inquiries, quotes, orders, and operations handoff.' : 'No commercial write authority.' },
     { area: 'Lead assignment', access: canAssignLeads(profile) ? 'manage' : 'none', detail: canAssignLeads(profile) ? 'Assign new and qualified leads to the Sales team.' : 'Cannot assign leads to others.' },
-    { area: 'Discount exception', access: canApproveDiscount(profile) ? 'approve' : 'none', detail: canApproveDiscount(profile) ? 'Approve controlled discount exceptions.' : 'Cannot approve pricing exceptions.' },
+    { area: 'Discount exception', access: canApproveDiscount(profile) ? 'approve' : 'none', detail: canApproveDiscount(profile) ? 'Approve or reject discounts above 10%.' : 'Cannot approve pricing exceptions.' },
     { area: 'Training delivery', access: canManageDelivery(profile.role) ? 'manage' : canViewDelivery(profile.role) ? 'view' : 'none', detail: canManageDelivery(profile.role) ? 'Schedule, register, record outcomes, and issue certificates.' : 'Read-only, database-scoped delivery evidence.' },
     { area: 'Customers', access: canViewCustomers(profile.role) ? 'view' : 'none', detail: canViewCustomers(profile.role) ? 'See customer records permitted by database scope.' : 'No customer access.' },
     { area: 'Session PnL', access: canSignPnl(profile) ? 'approve' : canConfirmRevenue(profile) || canConfirmCosts(profile) ? 'manage' : canViewPnl(profile) ? 'view' : 'none', detail: canSignPnl(profile) ? 'Sign or return session PnL.' : canConfirmCosts(profile) && canConfirmRevenue(profile) ? 'Confirm session revenue and costs.' : canConfirmCosts(profile) ? 'Confirm session costs.' : canConfirmRevenue(profile) ? 'Confirm session revenue.' : canViewPnl(profile) ? 'Read session PnL.' : 'No access to costs or margin.' },
