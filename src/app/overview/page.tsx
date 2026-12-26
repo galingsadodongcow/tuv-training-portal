@@ -78,7 +78,7 @@ export default async function OverviewPage({
     const ready = delivery.participants.filter((participant) => participant.session_id === item.session_id && participant.certificate_status === 'eligible').length
     return session && ready ? [{ session, ready, requestedAt: item.requested_at }] : []
   }) : []
-  const missedTimeCutoff = Date.now() - 60 * 86_400_000
+  const missedTimeCutoff = new Date().getTime() - 60 * 86_400_000
   // The same test as on the session page: completed, partial attendance, assessment in order, no certificate yet.
   const missedTimeForDecision = canSignCertificates(profile) && delivery.decisionRule ? delivery.sessions.flatMap((session) => {
     if (session.status !== 'in_progress' && session.status !== 'completed') return []
