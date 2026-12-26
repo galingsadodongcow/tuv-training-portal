@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { loginAction } from './actions'
-import { Button } from '@/components/ui/Button'
+import { SubmitButton } from '@/components/ui/SubmitButton'
+
+export const metadata = { title: 'Sign in' }
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; message?: string }> }) {
   const { error, message } = await searchParams
@@ -22,7 +24,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <span>Password</span>
             <input name="password" type="password" autoComplete="current-password" required />
           </label>
-          <Button type="submit">Sign in</Button>
+          <SubmitButton pendingLabel="Signing in…">Sign in</SubmitButton>
         </form>
         <p className="auth-footer"><Link href="/reset-password">Forgot your password?</Link></p>
       </section>

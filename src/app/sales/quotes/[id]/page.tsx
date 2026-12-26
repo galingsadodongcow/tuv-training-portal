@@ -1,3 +1,4 @@
+import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
@@ -18,6 +19,8 @@ import { getMailboxImport } from '@/features/mailbox/queries'
 import { LEARNING_TYPES, LEARNING_TYPE_LABELS } from '@/features/training/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canApproveDiscount, canViewSales, canWriteSales } from '@/lib/permissions'
+
+export const metadata = { title: 'Quotation' }
 
 const money = (amount: number, currency = 'PHP') => new Intl.NumberFormat('en-PH', { style: 'currency', currency }).format(amount)
 
@@ -57,8 +60,7 @@ export default async function QuotationPage({
     <AppShell profile={profile} active={canEdit ? 'sales' : 'overview'}>
       <div className="breadcrumb">{canEdit ? <Link href="/sales">Sales</Link> : <Link href="/overview">Management reports</Link>}<span>/</span><span>{displayNumber('Q', quotation.quotation_number)}</span></div>
       <div className="page-heading"><div><p className="eyebrow">Quotation</p><h1>{displayNumber('Q', quotation.quotation_number)} · {customer?.name}</h1><p>Owned by {owner?.full_name ?? 'Sales'}{contact ? ` · Contact: ${contact.full_name}` : ''}</p></div><div className="status-cluster"><span className={`workflow-status status-${quotation.approval_status}`}>{quotation.approval_status.replace('_', ' ')}</span><span className={`workflow-status status-${quotation.status}`}>{quotation.status}</span></div></div>
-      {notice.message ? <div className="alert alert-success" role="status">{notice.message}</div> : null}
-      {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
+      <Notice message={notice.message} error={notice.error} />
 
       {webshopOrder && webshopOrder.netTotal !== null && Math.abs(webshopOrder.netTotal - totals.subtotal) >= 0.01 ? <div className="alert alert-error" role="alert">The webshop order total is {money(webshopOrder.netTotal)} excluding VAT. This quotation adds up to {money(totals.subtotal)}. Compare the lines with the webshop order below. A course missing from the catalogue is not added automatically.</div> : null}
 

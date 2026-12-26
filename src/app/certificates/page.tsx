@@ -8,6 +8,8 @@ import { displaySessionNumber } from '@/features/delivery/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canViewDelivery } from '@/lib/permissions'
 
+export const metadata = { title: 'Certificates' }
+
 export default async function CertificatesPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')

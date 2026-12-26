@@ -6,6 +6,8 @@ import { getAuditWorkspace } from '@/features/audit/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canViewAudit } from '@/lib/permissions'
 
+export const metadata = { title: 'Audit trail' }
+
 export default async function AuditPage({
   searchParams,
 }: {

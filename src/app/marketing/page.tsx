@@ -1,3 +1,4 @@
+import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
@@ -14,6 +15,8 @@ import { displayRequestNumber, isOpenRequest, MARKETING_KINDS, MARKETING_STATUS_
 import type { MarketingRequest } from '@/features/marketing/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageMarketing, canRequestMarketing } from '@/lib/permissions'
+
+export const metadata = { title: 'Marketing' }
 
 export default async function MarketingPage({ searchParams }: { searchParams: Promise<{ message?: string; error?: string; month?: string }> }) {
   const profile = await getCurrentProfile()
@@ -54,8 +57,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
   return (
     <AppShell profile={profile} active="marketing">
       <div className="page-heading"><div><p className="eyebrow">Marketing</p><h1>Webshop readiness and requests</h1><p>See which public sessions sell online, and ask Marketing for support.</p></div><div className="summary-chip">{open.length} open {open.length === 1 ? 'request' : 'requests'}</div></div>
-      {notice.message ? <div className="alert alert-success" role="status">{notice.message}</div> : null}
-      {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
+      <Notice message={notice.message} error={notice.error} />
       <section className="metric-grid" aria-label="Marketing summary">
         <MetricCard label="On the webshop" value={rows.filter((row) => row.sellable && !row.gaps.length).length} detail="Public sessions ready to sell" />
         <MetricCard label="Needs work" value={rows.filter((row) => row.gaps.length).length} detail="Webshop differs from the calendar" />

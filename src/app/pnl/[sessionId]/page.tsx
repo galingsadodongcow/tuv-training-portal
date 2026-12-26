@@ -1,3 +1,4 @@
+import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
@@ -11,6 +12,8 @@ import { marginOf, pnlStatusLabel, suggestedRevenue, totalCost } from '@/feature
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canConfirmCosts, canConfirmRevenue, canSignPnl, canViewPnl } from '@/lib/permissions'
+
+export const metadata = { title: 'Session PnL' }
 
 const money = (amount: number | null | undefined) => amount == null ? 'Not recorded' : new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(Number(amount))
 const COSTS = [['trainer_cost', 'Trainer'], ['venue_cost', 'Venue'], ['materials_cost', 'Materials'], ['other_cost', 'Other']] as const
@@ -48,8 +51,7 @@ export default async function SessionPnlPage({
     <AppShell profile={profile} active="pnl">
       <div className="breadcrumb"><Link href="/pnl">PnL</Link><span>/</span><span>{displaySessionNumber(session.session_number)}</span></div>
       <div className="page-heading"><div><p className="eyebrow">Session PnL</p><h1>{course?.title}</h1><p>{displaySessionNumber(session.session_number)} · {formatSessionDate(session.starts_at)} · {seats.occupied} of {session.capacity} seats filled</p></div><span className={`workflow-status status-${pnl?.status ?? 'draft'}`}>{pnlStatusLabel(pnl)}</span></div>
-      {notice.message ? <div className="alert alert-success" role="status">{notice.message}</div> : null}
-      {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
+      <Notice message={notice.message} error={notice.error} />
       {pnl?.status === 'returned' ? <div className="alert alert-error"><strong>Returned:</strong> {pnl.return_reason}</div> : null}
 
       <div className="detail-layout">

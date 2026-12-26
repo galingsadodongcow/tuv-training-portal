@@ -1,3 +1,4 @@
+import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
@@ -13,6 +14,8 @@ import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageLead, canApproveBids, canViewBids, canWriteSales } from '@/lib/permissions'
+
+export const metadata = { title: 'RFQ and RFP' }
 
 const money = (amount: number) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(amount)
 
@@ -49,8 +52,7 @@ export default async function BidsPage({ searchParams }: { searchParams: Promise
   return (
     <AppShell profile={profile} active="rfq">
       <div className="page-heading"><div><p className="eyebrow">RFQ and RFP</p><h1>Customer requests and responses</h1><p>Sales prepares the response. A manager approves it before it goes to the customer.</p></div><div className="summary-chip">{waiting.length} for approval</div></div>
-      {notice.message ? <div className="alert alert-success" role="status">{notice.message}</div> : null}
-      {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
+      <Notice message={notice.message} error={notice.error} />
       <section className="metric-grid" aria-label="RFQ and RFP summary">
         <MetricCard label="To submit" value={bids.filter(isAwaitingSubmission).length} detail={`${urgent.length} due within 3 days or overdue`} />
         <MetricCard label="For approval" value={waiting.length} detail="Waiting for a manager" />

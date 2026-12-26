@@ -1,3 +1,4 @@
+import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { headers } from 'next/headers'
@@ -15,6 +16,8 @@ import { getEvaluations } from '@/features/evaluations/queries'
 import { averageRating, EVALUATION_LABELS, evaluationState, formatRating, netPromoterScore, RATING_QUESTIONS, surveySeats } from '@/features/evaluations/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageDelivery, canViewEvaluations } from '@/lib/permissions'
+
+export const metadata = { title: 'Session evaluation' }
 
 export default async function SessionEvaluationPage({
   params,
@@ -46,8 +49,7 @@ export default async function SessionEvaluationPage({
     <AppShell profile={profile} active="evaluations">
       <div className="breadcrumb"><Link href="/evaluations">Evaluations</Link><span>/</span><span>{displaySessionNumber(session.session_number)}</span></div>
       <div className="page-heading"><div><p className="eyebrow">Session evaluation</p><h1>{course?.title}</h1><p>{displaySessionNumber(session.session_number)} · {formatSessionDate(session.starts_at)} · {trainer?.name}</p></div><span className={`workflow-status status-${state}`}>{EVALUATION_LABELS[state]}</span></div>
-      {notice.message ? <div className="alert alert-success" role="status">{notice.message}</div> : null}
-      {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
+      <Notice message={notice.message} error={notice.error} />
       <section className="metric-grid" aria-label="Survey results">
         {RATING_QUESTIONS.map(({ field, label }) => <MetricCard key={field} label={label} value={formatRating(averageRating(answers, field))} detail="Average rating" />)}
       </section>

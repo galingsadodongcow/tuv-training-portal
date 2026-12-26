@@ -5,6 +5,8 @@ import { capabilitiesForProfile, navigationForProfile } from '@/lib/permissions'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { ROLES, type Profile, type Role } from '@/types/auth'
 
+export const metadata = { title: 'Role preview' }
+
 export default async function RolePreviewPage({ searchParams }: { searchParams: Promise<{ role?: string; sales_scope?: string }> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')

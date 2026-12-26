@@ -58,6 +58,8 @@ test('marketing marks a public session live once its product and listing exist',
     const off = target.getByRole('button', { name: 'Mark not live' })
     if (await off.count()) {
       await off.click()
+      // The button reads "Saving…" while the save runs, so wait for the saved state itself.
+      await expect(target.getByRole('button', { name: 'Mark live' })).toBeVisible()
       await expect(off).toHaveCount(0)
     }
   }

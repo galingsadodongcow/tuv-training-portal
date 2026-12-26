@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Button } from '@/components/ui/Button'
+import { SubmitButton } from '@/components/ui/SubmitButton'
 import { formatSessionDate } from '@/features/delivery/rules'
 import { submitSurveyAction } from '@/features/evaluations/actions'
 import { getPublicSurvey } from '@/features/evaluations/queries'
@@ -49,7 +49,7 @@ export default async function SurveyPage({
           <Scale name="recommend_score" legend="How likely are you to recommend this training to a colleague?" min={0} max={10} low="Not likely" high="Very likely" />
           <label className="field"><span>What went well? <small>optional</small></span><textarea name="liked" rows={3} maxLength={1000} /></label>
           <label className="field"><span>What should we improve? <small>optional</small></span><textarea name="improve" rows={3} maxLength={1000} /></label>
-          <Button type="submit">Send answers</Button>
+          <SubmitButton pendingLabel="Sending…">Send answers</SubmitButton>
         </form>
       </section>
     </main>

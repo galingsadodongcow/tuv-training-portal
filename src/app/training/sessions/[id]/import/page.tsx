@@ -7,6 +7,8 @@ import { displaySessionNumber } from '@/features/delivery/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageDelivery } from '@/lib/permissions'
 
+export const metadata = { title: 'Import participants' }
+
 export default async function ParticipantImportPage({ params }: { params: Promise<{ id: string }> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')

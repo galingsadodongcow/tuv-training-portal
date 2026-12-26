@@ -9,7 +9,7 @@ const description = 'Sales, training, and fulfilment in one place'
 
 export const metadata: Metadata = {
   metadataBase: siteUrl,
-  title,
+  title: { default: title, template: `%s · ${title}` },
   description,
   openGraph: {
     title,
