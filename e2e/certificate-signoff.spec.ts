@@ -77,6 +77,8 @@ test('missed time waits for the manager, and no certificate is issued before the
     await add.getByRole("button", { name: "Add to roster" }).click()
     await expect(admin.getByRole('row').filter({ hasText: name })).toBeVisible()
     await admin.getByRole('row').filter({ hasText: name }).getByRole('button', { name: 'Confirm seat' }).click()
+    // Wait for the save itself. The button also leaves the page while the save runs, and a move away then cancels it.
+    await saved(admin, /Registration confirmed/)
     await expect(admin.getByRole('row').filter({ hasText: name }).getByRole('button', { name: 'Confirm seat' })).toHaveCount(0)
   }
 

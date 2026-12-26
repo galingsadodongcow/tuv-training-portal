@@ -35,5 +35,11 @@ export default defineConfig({
   projects: wanted.map((name) => ALL_PROJECTS[name]),
   webServer: process.env.PLAYWRIGHT_BASE_URL
     ? undefined
-    : { command: 'pnpm dev --hostname 0.0.0.0', url: 'http://127.0.0.1:3000', reuseExistingServer: !process.env.CI },
+    : {
+        // PLAYWRIGHT_SERVER=next serves the production Next.js build, the one Netlify ships. The default stays the dev server.
+        command: process.env.PLAYWRIGHT_SERVER === 'next' ? 'pnpm build:next && pnpm exec next start --hostname 0.0.0.0 --port 3000' : 'pnpm dev --hostname 0.0.0.0',
+        url: 'http://127.0.0.1:3000',
+        reuseExistingServer: !process.env.CI,
+        timeout: process.env.PLAYWRIGHT_SERVER === 'next' ? 300_000 : 60_000,
+      },
 })
