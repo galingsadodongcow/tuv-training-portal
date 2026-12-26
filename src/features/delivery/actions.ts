@@ -5,6 +5,8 @@ import { redirect } from 'next/navigation'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageDelivery } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
+import { encodeProblems, readOutcomeSheet, sameOutcome, SESSION_TABS, type SessionTab, type SheetProblem } from './outcomeSheet'
+import type { Participant } from './types'
 
 type NoticeKind = 'message' | 'error'
 
@@ -34,6 +36,12 @@ function returnPathFor(formData: FormData, fallback: string, changes: Record<str
   params.delete('stale')
   for (const [key, next] of Object.entries(changes)) params.set(key, next)
   return `/training?${params.toString()}`
+}
+
+/** The session page a save returns to, on the tab the form sat on. */
+function sessionPath(formData: FormData, sessionId: string): string {
+  const tab = value(formData, 'tab')
+  return SESSION_TABS.includes(tab as SessionTab) ? `/training/sessions/${sessionId}?tab=${tab}` : `/training/sessions/${sessionId}`
 }
 
 /** The version of the session that the side panel showed. Absent on the full session page. */
@@ -120,7 +128,7 @@ export async function createCatalogueSessionAction(formData: FormData) {
 
 export async function addScheduleBlockAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = `/training/sessions/${sessionId}`
+  const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
   const startsAt = manilaTimestamp(value(formData, 'starts_at'))
   const endsAt = manilaTimestamp(value(formData, 'ends_at'))
@@ -141,7 +149,7 @@ export async function addScheduleBlockAction(formData: FormData) {
 
 export async function removeScheduleBlockAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = `/training/sessions/${sessionId}`
+  const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
   const supabase = await createClient()
   const { error } = await supabase.rpc('remove_session_schedule_block', {
@@ -156,7 +164,7 @@ export async function removeScheduleBlockAction(formData: FormData) {
 
 export async function assignTrainerAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = returnPathFor(formData, `/training/sessions/${sessionId}`)
+  const returnPath = returnPathFor(formData, sessionPath(formData, sessionId))
   await requireDeliveryManager(returnPath)
   const supabase = await createClient()
   const { error } = await supabase.rpc('assign_session_trainer', {
@@ -171,7 +179,7 @@ export async function assignTrainerAction(formData: FormData) {
 
 export async function publishSessionAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = `/training/sessions/${sessionId}`
+  const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
   const publish = value(formData, 'publish') === 'true'
   const supabase = await createClient()
@@ -183,7 +191,7 @@ export async function publishSessionAction(formData: FormData) {
 
 export async function decideGoNoGoAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = `/training/sessions/${sessionId}`
+  const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
   const decision = value(formData, 'decision')
   const supabase = await createClient()
@@ -199,7 +207,7 @@ export async function decideGoNoGoAction(formData: FormData) {
 
 export async function issueEligibleCertificatesAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = `/training/sessions/${sessionId}`
+  const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
   const supabase = await createClient()
   const { data: participants, error: listError } = await supabase.rpc('list_participants')
@@ -242,7 +250,7 @@ export async function createSessionAction(formData: FormData) {
 
 export async function rescheduleSessionAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = `/training/sessions/${sessionId}`
+  const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
   const startsAt = manilaTimestamp(value(formData, 'starts_at'))
   const endsAt = manilaTimestamp(value(formData, 'ends_at'))
@@ -269,7 +277,7 @@ export async function rescheduleSessionAction(formData: FormData) {
 
 export async function moveSessionAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = returnPathFor(formData, `/training/sessions/${sessionId}`)
+  const returnPath = returnPathFor(formData, sessionPath(formData, sessionId))
   await requireDeliveryManager(returnPath)
   const firstDay = value(formData, 'start_date')
   if (!/^\d{4}-\d{2}-\d{2}$/.test(firstDay)) finish(returnPath, 'error', 'Choose the new first day.')
@@ -283,7 +291,7 @@ export async function moveSessionAction(formData: FormData) {
 
 export async function setVenueSeatsAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = returnPathFor(formData, `/training/sessions/${sessionId}`)
+  const returnPath = returnPathFor(formData, sessionPath(formData, sessionId))
   await requireDeliveryManager(returnPath)
   // One control holds venue and room: "venue" or "venue|room".
   const [venueId, roomId] = value(formData, 'place').split('|')
@@ -308,7 +316,7 @@ export async function setVenueSeatsAction(formData: FormData) {
 
 export async function transitionSessionAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = `/training/sessions/${sessionId}`
+  const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
   const action = value(formData, 'transition')
   const supabase = await createClient()
@@ -330,7 +338,7 @@ export async function transitionSessionAction(formData: FormData) {
 
 export async function registerParticipantAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = `/training/sessions/${sessionId}`
+  const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
   const fullName = value(formData, 'full_name')
   if (fullName.length < 2) finish(returnPath, 'error', 'Enter the participant’s full name.')
@@ -351,7 +359,7 @@ export async function registerParticipantAction(formData: FormData) {
 
 export async function transitionParticipantAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = `/training/sessions/${sessionId}`
+  const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
   const action = value(formData, 'transition')
   const supabase = await createClient()
@@ -367,7 +375,7 @@ export async function transitionParticipantAction(formData: FormData) {
 
 export async function transferParticipantAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = `/training/sessions/${sessionId}`
+  const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
   const supabase = await createClient()
   const { error } = await supabase.rpc('transfer_participant', {
@@ -381,7 +389,7 @@ export async function transferParticipantAction(formData: FormData) {
 
 export async function recordParticipantOutcomeAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = `/training/sessions/${sessionId}`
+  const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
   const minutes = Number(value(formData, 'attended_minutes'))
   const rawScore = optional(formData, 'assessment_score')
@@ -402,9 +410,52 @@ export async function recordParticipantOutcomeAction(formData: FormData) {
   finish(returnPath, 'message', 'Attendance, assessment, and certificate eligibility updated together.')
 }
 
+/**
+ * Saves the attendance sheet of one session. Every changed row goes through the same
+ * database function as a single outcome, so each keeps its checks and its audit entry.
+ * A refused row is reported with its reason and does not hold back the other rows.
+ */
+export async function recordOutcomeSheetAction(formData: FormData) {
+  const sessionId = value(formData, 'session_id')
+  const returnPath = sessionPath(formData, sessionId)
+  await requireDeliveryManager(returnPath)
+  const ids = value(formData, 'participant_ids').split(',').filter(Boolean).slice(0, 500)
+  const { rows, problems } = readOutcomeSheet((field) => value(formData, field), ids)
+  const supabase = await createClient()
+  const { data, error: listError } = await supabase.rpc('list_participants')
+  if (listError) finish(returnPath, 'error', databaseMessage(listError))
+  const current = new Map(((data ?? []) as Participant[]).filter((item) => item.session_id === sessionId).map((item) => [item.id, item]))
+  const refused: SheetProblem[] = [...problems]
+  let saved = 0
+  for (const row of rows) {
+    const participant = current.get(row.participantId)
+    if (!participant) {
+      refused.push({ participantId: row.participantId, reason: 'This participant is not on this session.' })
+      continue
+    }
+    if (sameOutcome(row, participant)) continue
+    const { error } = await supabase.rpc('record_participant_outcome', {
+      p_participant_id: row.participantId,
+      p_attendance_status: row.attendance,
+      p_attended_minutes: row.minutes,
+      p_assessment_status: row.assessment,
+      p_assessment_score: row.score,
+    })
+    if (error) refused.push({ participantId: row.participantId, reason: databaseMessage(error) })
+    else saved += 1
+  }
+  if (saved) refreshSession(sessionId)
+  const people = (count: number) => `${count} participant${count === 1 ? '' : 's'}`
+  if (refused.length) {
+    const separator = returnPath.includes('?') ? '&' : '?'
+    finish(`${returnPath}${separator}rows=${encodeURIComponent(encodeProblems(refused))}`, 'error', `Saved ${people(saved)}. Not saved: ${people(refused.length)}. Each row below shows its reason.`)
+  }
+  finish(returnPath, 'message', saved ? `Attendance saved for ${people(saved)}. Certificate eligibility is updated.` : 'Nothing to save. No row was changed.')
+}
+
 export async function issueCertificateAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = `/training/sessions/${sessionId}`
+  const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('issue_certificate', {
@@ -417,7 +468,7 @@ export async function issueCertificateAction(formData: FormData) {
 
 export async function revokeCertificateAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
-  const returnPath = `/training/sessions/${sessionId}`
+  const returnPath = sessionPath(formData, sessionId)
   const profile = await requireDeliveryManager(returnPath)
   if (profile.role !== 'administrator') finish(returnPath, 'error', 'Administrator access is required to revoke a certificate.')
   const supabase = await createClient()
