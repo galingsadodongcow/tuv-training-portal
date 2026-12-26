@@ -199,7 +199,7 @@ test('the panel warns about a booked trainer, keeps the choice after a refused s
   await expect(page).toHaveURL(/\/training\?/)
 })
 
-test('the panel changes venue and seats and keeps both days of the schedule', async ({ browser }) => {
+test('the panel changes seats and keeps the venue and both days of the schedule', async ({ browser }) => {
   test.setTimeout(120_000)
   const page = await signedIn(browser, 'alan.test@tuv-portal.local')
   const session = await createSession(page, day(21))
@@ -227,9 +227,7 @@ test('the panel changes venue and seats and keeps both days of the schedule', as
   await expect(form.locator('input[name="capacity"]')).toHaveValue('12')
   await expect(form.locator('input[name="minimum_participants"]')).toHaveValue('15')
 
-  // Other online venue, 12 seats, minimum 6, with a double click: one save.
-  const place = form.locator('select[name="place"]')
-  await place.selectOption(await place.locator('option').filter({ hasText: /^Online/ }).first().getAttribute('value'))
+  // 12 seats, minimum 6, with a double click: one save. The seed data holds one online venue, so the venue stays.
   await form.locator('input[name="minimum_participants"]').fill('6')
   await form.getByRole('button', { name: 'Save venue and seats' }).dblclick()
   await expect(page.getByRole('status').filter({ hasText: 'Venue and seats saved.' })).toBeInViewport()
@@ -239,7 +237,7 @@ test('the panel changes venue and seats and keeps both days of the schedule', as
   expect(new URL(page.url()).searchParams.get('date')).toBe(day(21))
   await expect(panel(page)).toContainText('0 of 12 taken · minimum 6')
   await expect(panel(page)).toContainText('2 days')
-  await expect(panel(page).locator('.td-facts')).toContainText('Online')
+  await expect(panel(page).locator('.td-facts')).toContainText('Microsoft Teams Classroom')
   await expect(bars(page, session.id)).toHaveAttribute('data-days', '2')
 
   // The full session page still lists two schedule blocks.
