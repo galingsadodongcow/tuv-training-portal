@@ -29,6 +29,9 @@ test('a data gap is listed with its class and owner, opens the place to correct 
   const admin = await signedInPage(browser, ADMIN)
   await admin.goto('/data-quality')
   await expect(admin.getByRole('heading', { level: 1, name: 'Data quality and readiness' })).toBeVisible()
+  // Every check says whether it ran. With every source loaded, all 34 are evaluated and none is left out of the counts.
+  await expect(admin.getByRole('region', { name: 'Check status' })).toContainText('34 of 34 checks evaluated')
+  await expect(admin.getByRole('region', { name: 'Check status' })).not.toContainText('no answer')
   // Every area has its count, and the count opens that area.
   const areas = admin.getByRole('navigation', { name: 'Findings by area' })
   await expect(areas.getByRole('link')).toHaveCount(5)
