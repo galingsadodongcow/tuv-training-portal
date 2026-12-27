@@ -83,6 +83,7 @@ function fullLabel(view: SessionView): string {
   return [
     view.title,
     dayRange(view),
+    kindLabel(view.kind),
     view.mode,
     view.offering,
     `${view.seats.occupied} of ${view.session.capacity} seats, minimum ${view.session.minimum_participants}`,
@@ -105,9 +106,11 @@ function SessionBar({ view, bar, state, wide }: { view: SessionView; bar: Pick<W
   // the mode and the seats, and a one-day bar names Go/No-Go only once it is decided.
   const undecided = view.session.go_status === 'pending'
   const facts = wide || bar.span >= 3 ? all : [view.mode, seatText(view), ...(bar.span === 1 && undecided ? [] : [view.goLabel])]
-  // What a screen reader hears after the visible text: the dates and whatever the bar had no room for.
+  // What a screen reader hears after the visible text: the dates, the type that only the color shows,
+  // and whatever the bar had no room for.
   const spoken = [
     dayRange(view),
+    kindLabel(view.kind),
     ...all.filter((fact) => !facts.includes(fact)),
     `${view.session.capacity} seats`,
     view.session.status === 'cancelled' ? 'Cancelled' : '',
@@ -211,11 +214,12 @@ function Agenda({ views, state, days }: { views: SessionView[]; state: CalendarS
     <div className="td-agenda">
       {dayKeys.map((day) => (
         <section key={day} aria-label={formatCalendarDay(day, { weekday: 'long', day: 'numeric', month: 'long' })}>
-          <h3>{formatCalendarDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}</h3>
+          <h2>{formatCalendarDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}</h2>
           {groups.get(day)!.map((view) => (
-            <Link className={`td-agenda-item td-bar-${view.kind} td-bar-${view.session.learning_type} td-bar-${view.session.offering_type}${state.session === view.session.id ? ' td-bar-selected' : ''}`} href={calendarHref(state, { session: view.session.id })} scroll={false} key={view.session.id} data-session={view.session.id}>
+            <Link className={`td-agenda-item td-bar-${view.kind} td-bar-${view.session.learning_type} td-bar-${view.session.offering_type}${view.session.status === 'cancelled' ? ' td-bar-cancelled' : ''}${state.session === view.session.id ? ' td-bar-selected' : ''}`} href={calendarHref(state, { session: view.session.id })} scroll={false} key={view.session.id} data-session={view.session.id}>
               <b>{view.title}</b>
-              <Facts items={[...(view.days.length > 1 ? [`Day ${view.days.indexOf(day) + 1} of ${view.days.length}`] : []), view.mode, view.offering, seatText(view), view.goLabel, ...venueFact(view), view.trainerName ?? 'No trainer yet']} />
+              <Facts items={[...(view.session.status === 'cancelled' ? ['Cancelled'] : []), ...(view.days.length > 1 ? [`Day ${view.days.indexOf(day) + 1} of ${view.days.length}`] : []), view.mode, view.offering, seatText(view), view.goLabel, ...venueFact(view), view.trainerName ?? 'No trainer yet']} />
+              <span className="sr-only">, {kindLabel(view.kind)}</span>
             </Link>
           ))}
         </section>
@@ -346,7 +350,7 @@ export function DeliveryCalendar({ workspace, state, today, canManage, message, 
           <form className="td-filters" method="get" action="/training" role="search" aria-label="Find sessions">
             <input type="hidden" name="view" value={state.view} />
             <input type="hidden" name="date" value={state.date} />
-            <label className="td-search"><span className="sr-only">Search by course, customer or session number</span><input type="search" name="q" defaultValue={state.q} placeholder="Search course, customer, session number" /></label>
+            <label className="td-search"><span className="sr-only">Search by course, customer or session number</span><input type="search" name="q" defaultValue={state.q} placeholder="Course, customer or number" /></label>
             <button className="button button-secondary" type="submit">Search</button>
             <label><span className="sr-only">Trainer</span><select name="trainer" defaultValue={state.trainer} data-auto-submit><option value="">All trainers</option><option value={UNASSIGNED_TRAINER}>No trainer yet</option>{workspace.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
             <label><span className="sr-only">Venue</span><select name="venue" defaultValue={state.venue} data-auto-submit><option value="">All venues</option>{workspace.venues.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>

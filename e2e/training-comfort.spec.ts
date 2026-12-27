@@ -63,6 +63,16 @@ test('the month and the week show whole course names and facts', async ({ browse
     await expect(bar).toContainText('Go/No-Go pending')
     expect(await fitsAcross(page)).toBe(true)
   }
+  // A week without weekend sessions has a narrow weekend. Its dates still show in full on a tablet.
+  for (const width of [1024, 768]) {
+    await page.setViewportSize({ width, height: 900 })
+    const room = await page.locator('.td-weekview .td-day-number').evaluateAll((dates) => dates.map((date) => {
+      const text = document.createRange()
+      text.selectNodeContents(date)
+      return date.getBoundingClientRect().right - text.getBoundingClientRect().right
+    }))
+    expect(Math.min(...room), `room beside the dates at ${width} px`).toBeGreaterThan(0)
+  }
   await page.context().close()
 })
 
@@ -84,6 +94,12 @@ test('the list fits the page on a laptop and turns into cards on a phone', async
   const card = page.locator('.td-table tbody tr').filter({ has: page.locator(`[data-session="${id}"]`) })
   await card.getByText('Scheduled').scrollIntoViewIfNeeded()
   for (const part of ['No trainer yet', 'Microsoft Teams Classroom', '0 of 20', 'Pending', 'Scheduled']) await expect(card.getByText(part).first()).toBeInViewport({ ratio: 1 })
+  // The whole card opens the session, not only its name.
+  const size = (await card.boundingBox())!
+  await card.click({ position: { x: size.width - 24, y: size.height - 12 } })
+  await expect(page).toHaveURL(new RegExp(`session=${id}`))
+  await page.getByRole('link', { name: 'Close session panel' }).click()
+  await expect(page.locator('.td-panel')).toHaveCount(0)
   // The columns still sort from a phone.
   await page.locator('.td-table thead').getByRole('link', { name: 'Course' }).click()
   await expect(page).toHaveURL(/sort=course/)
@@ -91,9 +107,12 @@ test('the list fits the page on a laptop and turns into cards on a phone', async
 })
 
 test('the filter menu stays on the page and closes once a filter applies', async ({ browser }) => {
-  for (const width of [1440, 1024, 768]) {
+  test.setTimeout(150_000)
+  // At 904 px the button wraps to a second line. On a phone the filters are folded first.
+  for (const width of [1440, 1024, 904, 768, 390]) {
     const page = await signedIn(browser, { width, height: 900 })
     await open(page, `view=month&date=${day(1)}`)
+    if (width === 390) await page.getByRole('button', { name: 'Filters', exact: true }).click()
     await page.getByText('More filters').click()
     const box = (await page.locator('.td-more-filters > div').boundingBox())!
     expect(box.x, `menu at ${width} px`).toBeGreaterThanOrEqual(0)
@@ -101,7 +120,37 @@ test('the filter menu stays on the page and closes once a filter applies', async
     await page.locator('.td-more-filters select[name="mode"]').selectOption('virtual')
     await expect(page.getByRole('link', { name: 'Remove filter Online' })).toBeVisible()
     await expect(page.locator('.td-more-filters > div')).toBeHidden()
-    await expect(page.getByText('More filters (1)')).toBeVisible()
+    if (width > 390) await expect(page.getByText('More filters (1)')).toBeVisible()
     await page.context().close()
   }
+})
+
+test('the panel takes the focus the moment it shows, and gives it back to the day that was opened', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const page = await signedIn(browser, { width: 390, height: 844 })
+  const id = await createSession(page, day(15))
+  await page.getByText('Add schedule block').click()
+  const block = page.locator('details', { hasText: 'Add schedule block' }).locator('form')
+  await block.locator('input[name="starts_at"]').fill(`${day(16)}T08:30`)
+  await block.locator('input[name="ends_at"]').fill(`${day(16)}T16:30`)
+  await block.getByRole('button', { name: 'Validate and add' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Schedule block added' })).toBeVisible()
+  await open(page, `view=week&date=${day(15)}`)
+  const cards = page.locator(`.td-agenda-item[data-session="${id}"]`)
+  await expect(cards).toHaveCount(2)
+  // A focus that arrives later takes the first typed value away from a field.
+  await page.evaluate(() => {
+    const watch = new MutationObserver(() => {
+      if (!document.querySelector('.td-panel')) return
+      document.body.dataset.focusAtOpen = document.activeElement?.id ?? ''
+      watch.disconnect()
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+  })
+  await cards.nth(1).click()
+  await expect(page.locator('#td-panel-title')).toBeFocused()
+  await expect(page.locator('body')).toHaveAttribute('data-focus-at-open', 'td-panel-title')
+  await page.getByRole('link', { name: 'Close session panel' }).click()
+  await expect(cards.nth(1)).toBeFocused()
+  await page.context().close()
 })
