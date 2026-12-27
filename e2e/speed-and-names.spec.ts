@@ -36,13 +36,16 @@ test('the calendar opens in the last chosen view without a second navigation', a
   const page = await signIn(browser, 'alan.test@tuv-portal.local')
   await page.goto('/training?view=list')
   await expect(page.locator('.td[data-ready]')).toBeVisible()
-  let moves = 0
-  page.on('framenavigated', () => { moves += 1 })
+  // Page loads and in-page navigations of the calendar. Links that only prefetch it do not count.
+  const loads: string[] = []
+  page.on('request', (item) => {
+    if (new URL(item.url()).pathname === '/training' && !item.headers()['next-router-prefetch']) loads.push(item.url())
+  })
   await page.goto('/training')
   await expect(page.locator('.td[data-ready]')).toBeVisible()
   await expect(page.locator('.td-views [data-view="list"]')).toHaveAttribute('aria-current', /.+/)
   await page.waitForLoadState('networkidle')
-  expect(moves).toBe(1)
+  expect(loads).toHaveLength(1)
   await expect(page).toHaveURL(/\/training$/)
   await page.context().close()
 })
