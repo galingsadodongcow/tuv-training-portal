@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { averageRating, evaluationState, integerInRange, isSurveyToken, netPromoterScore, surveySeats } from './rules'
+import { averageRating, evaluationState, hiddenResultsReason, integerInRange, isSurveyToken, netPromoterScore, surveyEligible } from './rules'
 import type { SessionEvaluation, SurveyResponse } from './types'
 
 const response = (course_rating: number, recommend_score: number): SurveyResponse => ({
   id: 'r', session_id: 's', course_rating, trainer_rating: 5, materials_rating: 4, logistics_rating: 3, recommend_score, liked: null, improve: null,
 })
 const evaluation: SessionEvaluation = {
-  session_id: 's', survey_token: 't', survey_status: 'open', closes_on: '2026-12-31', summary: null, follow_up: null, completed_by: null, completed_at: null,
+  session_id: 's', survey_status: 'open', closes_on: '2026-12-31', summary: null, follow_up: null, completed_by: null, completed_at: null,
 }
 
 describe('evaluation rules', () => {
@@ -20,11 +20,17 @@ describe('evaluation rules', () => {
     expect(netPromoterScore([response(5, 10), response(5, 9), response(5, 8), response(5, 6)])).toBe(25)
   })
 
-  it('counts only people who hold a seat', () => {
-    expect(surveySeats([
-      { session_id: 's', status: 'completed' }, { session_id: 's', status: 'no_show' },
-      { session_id: 's', status: 'waitlisted' }, { session_id: 'other', status: 'completed' },
-    ], 's')).toBe(1)
+  it('gives a survey link to people who held a seat and were not absent', () => {
+    expect(surveyEligible({ status: 'completed', attendance_status: 'present' })).toBe(true)
+    expect(surveyEligible({ status: 'confirmed', attendance_status: 'pending' })).toBe(true)
+    expect(surveyEligible({ status: 'completed', attendance_status: 'absent' })).toBe(false)
+    expect(surveyEligible({ status: 'waitlisted', attendance_status: 'pending' })).toBe(false)
+  })
+
+  it('says why results are hidden', () => {
+    expect(hiddenResultsReason({ answered: 5, results_open: false }, 'collecting')).toContain('after the survey closes')
+    expect(hiddenResultsReason({ answered: 2, results_open: false }, 'to_evaluate')).toContain('Fewer than 3')
+    expect(hiddenResultsReason({ answered: 3, results_open: true }, 'to_evaluate')).toBeNull()
   })
 
   it('moves from collecting to evaluating after the closing date', () => {

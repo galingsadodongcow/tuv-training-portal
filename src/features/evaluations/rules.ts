@@ -1,5 +1,5 @@
 import type { Participant } from '@/features/delivery/types'
-import type { SessionEvaluation, SurveyResponse } from './types'
+import type { SessionEvaluation, SurveyProgress, SurveyResponse } from './types'
 
 export const RATING_QUESTIONS = [
   { field: 'course_rating', label: 'Course content', question: 'How do you rate the course content?' },
@@ -23,9 +23,19 @@ export function netPromoterScore(responses: Pick<SurveyResponse, 'recommend_scor
   return Math.round(((promoters - detractors) / responses.length) * 100)
 }
 
-export function surveySeats(participants: Pick<Participant, 'session_id' | 'status'>[], sessionId: string): number {
-  return participants.filter((item) => item.session_id === sessionId
-    && !['waitlisted', 'cancelled', 'transferred', 'no_show'].includes(item.status)).length
+/** Results need this many answers. Fewer would point at a person. The database holds the same limit. */
+export const MINIMUM_ANSWERS = 3
+
+/** Same rule as survey_eligible in the database: a seat was held and the person was not absent. */
+export function surveyEligible(participant: Pick<Participant, 'status' | 'attendance_status'>): boolean {
+  return !['waitlisted', 'cancelled', 'transferred', 'no_show'].includes(participant.status) && participant.attendance_status !== 'absent'
+}
+
+/** Says why results are hidden, or null when they show. */
+export function hiddenResultsReason(progress: Pick<SurveyProgress, 'answered' | 'results_open'> | undefined, state: EvaluationState): string | null {
+  if (!progress || progress.results_open) return null
+  if (state === 'collecting') return `Results show after the survey closes, with at least ${MINIMUM_ANSWERS} answers. This protects the people who answer.`
+  return progress.answered ? `Fewer than ${MINIMUM_ANSWERS} people answered, so the results stay hidden. This protects the people who answered.` : null
 }
 
 export type EvaluationState = 'not_started' | 'collecting' | 'to_evaluate' | 'completed'

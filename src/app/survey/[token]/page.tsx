@@ -26,12 +26,14 @@ export default async function SurveyPage({
   const [{ token }, notice] = await Promise.all([params, searchParams])
   const survey = isSurveyToken(token) ? await getPublicSurvey(token) : null
 
-  if (!survey || notice.sent || !survey.is_open) {
+  if (!survey || notice.sent || survey.state !== 'open') {
     const [title, detail] = !survey
       ? ['This survey link does not work', 'Check the link, or ask your training coordinator for a new one.']
       : notice.sent
         ? ['Thank you for your feedback', `We received your answers for ${survey.course_title}. Close this page when you are ready.`]
-        : ['This survey is closed', 'Contact your training coordinator to share feedback.']
+        : survey.state === 'used'
+          ? ['You answered this survey already', 'Each link works once. Contact your training coordinator to add something.']
+          : ['This survey is closed', 'Contact your training coordinator to share feedback.']
     return <main className="center-page"><section className="message-card"><h1>{title}</h1><p className="muted">{detail}</p></section></main>
   }
 
@@ -40,8 +42,8 @@ export default async function SurveyPage({
       <section className="auth-card survey-card" aria-labelledby="survey-title">
         <p className="eyebrow">Training survey</p>
         <h1 id="survey-title">{survey.course_title}</h1>
-        <p className="muted">{formatSessionDate(survey.starts_at)} · Trainer: {survey.trainer_name}</p>
-        <p className="muted">This takes about 2 minutes. We do not record your name with your answers. The training team and its managers read them.</p>
+        <p className="muted">{formatSessionDate(survey.starts_at)}{survey.trainer_name ? ` · Trainer: ${survey.trainer_name}` : ''}</p>
+        <p className="muted">This takes about 2 minutes. Your link works once. The portal notes that the link was used and stores your answers apart from it, without your name. The training team and its managers read the results after the survey closes and at least 3 people answered. Leave out names and personal details in your comments.</p>
         {notice.error ? <div className="alert alert-error" role="alert">{notice.error}</div> : null}
         <form action={submitSurveyAction} className="form-stack">
           <input type="hidden" name="token" value={token} />

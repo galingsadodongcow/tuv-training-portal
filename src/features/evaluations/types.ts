@@ -1,6 +1,5 @@
 export interface SessionEvaluation {
   session_id: string
-  survey_token: string
   survey_status: 'open' | 'closed'
   closes_on: string | null
   summary: string | null
@@ -23,7 +22,16 @@ export interface SurveyResponse {
 
 export interface PublicSurvey {
   course_title: string
-  trainer_name: string
+  trainer_name: string | null
   starts_at: string
-  is_open: boolean
+  state: 'open' | 'used' | 'closed'
+}
+
+/** Counts of one survey. They never say who answered. */
+export interface SurveyProgress {
+  session_id: string
+  eligible: number
+  links: number
+  answered: number
+  results_open: boolean
 }
