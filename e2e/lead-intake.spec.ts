@@ -97,6 +97,9 @@ test('a second inquiry for the same requirement shows the open lead first and ke
   await expect(similar.getByRole('link', { name: /^INQ-/ })).toHaveAttribute('href', /^\/leads\/[0-9a-f-]{36}$/)
   await expect(melis.locator('textarea[name="requirement_summary"]')).toHaveValue(`Auditor course by phone ${stamp}`)
   await expect(melis.locator('select[name="channel"]')).toHaveValue('webshop')
+  // The company is still chosen behind the field, not only shown in it.
+  await expect(melis.locator('input[name="customer_id"]')).not.toHaveValue('')
+  await expect(melis.locator('select[name="contact_id"]')).toBeEnabled()
 
   await melis.getByLabel('This is a new requirement, not a repeat').check()
   await melis.getByRole('button', { name: 'Record inquiry' }).click()
