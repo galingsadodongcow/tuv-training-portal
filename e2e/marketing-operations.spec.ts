@@ -214,6 +214,9 @@ test('a listing is verified only with evidence, and a discrepancy stays open unt
 })
 
 test('an export file is read, reviewed, recorded and rolled back, and the reconciliation groups the gaps', async ({ browser, browserName }) => {
+  // Three uploads, three reviews and three rollbacks in one scenario. On a loaded runner the steps pass and their sum
+  // goes over the usual 30 seconds (seen once on WebKit, 27 Dec 2026), so this test gets the longer budget.
+  test.slow()
   const marketing = await signedInPage(browser, ADMIN)
   await marketing.goto('/marketing/reconciliation')
   const classes = marketing.getByRole('navigation', { name: 'Sessions by class' })
