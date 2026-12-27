@@ -1,6 +1,6 @@
 import type { Profile, Role } from '@/types/auth'
 
-export type WorkArea = 'administration' | 'my-work' | 'leads' | 'sales' | 'customers' | 'training' | 'participants' | 'overview' | 'audit' | 'pnl' | 'rfq' | 'evaluations' | 'marketing' | 'data-quality'
+export type WorkArea = 'administration' | 'my-work' | 'leads' | 'sales' | 'customers' | 'training' | 'participants' | 'overview' | 'audit' | 'pnl' | 'rfq' | 'evaluations' | 'marketing' | 'data-quality' | 'order-queue'
 
 export interface NavigationItem {
   href: `/${string}`
@@ -18,6 +18,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
   administrator: [
     { href: '/administration', label: 'Setup', area: 'administration' },
     { href: '/my-work', label: 'My Work', area: 'my-work' },
+    { href: '/order-queue', label: 'Order queue', area: 'order-queue' },
     { href: '/leads', label: 'Leads', area: 'leads' },
     { href: '/training', label: 'Training calendar', area: 'training' },
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
@@ -33,6 +34,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
   ],
   operations: [
     { href: '/my-work', label: 'My Work', area: 'my-work' },
+    { href: '/order-queue', label: 'Order queue', area: 'order-queue' },
     { href: '/leads', label: 'Leads', area: 'leads' },
     { href: '/training', label: 'Training calendar', area: 'training' },
     { href: '/participants', label: 'Participants & certificates', area: 'participants' },
@@ -125,6 +127,7 @@ const GROUP_ORDER = ['My Work', 'Sales', 'Training', 'Finance and reports', 'Set
 
 const AREA_GROUP: Record<WorkArea, (typeof GROUP_ORDER)[number]> = {
   'my-work': 'My Work',
+  'order-queue': 'My Work',
   leads: 'Sales',
   sales: 'Sales',
   rfq: 'Sales',
@@ -160,6 +163,11 @@ export function navigationGroupsForProfile(profile: Profile): NavigationGroup[] 
 
 export function homePath(role: Role): NavigationItem['href'] {
   return NAVIGATION[role][0].href
+}
+
+/** The shared Operations queue. Operations and the Administrator act. Manager and Auditor read. */
+export function canViewOrderQueue(role: Role): boolean {
+  return role === 'operations' || role === 'administrator' || role === 'manager' || role === 'auditor'
 }
 
 export function canViewMyWork(role: Role): boolean {
