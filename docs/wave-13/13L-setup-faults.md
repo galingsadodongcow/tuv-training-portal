@@ -35,7 +35,7 @@ H7 concerns the mail template of the local copy only. The live template carries 
 
 The app works before the update. Until then the audit trail shows ids of participants and imports, category changes leave no entry, and a cover reads the earlier text.
 
-Rollback: drop the trigger and the two `audit_references` functions, then run the three function bodies from `20261227220000_notifications.sql`, `20261227210000_delegations.sql` and `20261227060000_setup_imports.sql` again.
+Rollback: drop the trigger and the two `audit_references` functions, then run the three function bodies from `20261227220000_notifications.sql`, `20261227210000_delegations.sql` and `20261227190000_regression_corrections.sql` again.
 
 ## Tests
 

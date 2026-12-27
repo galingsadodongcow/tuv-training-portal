@@ -1,7 +1,7 @@
 -- Wave 13L: Setup, audit trail and notification faults found while the user manuals were written.
 -- Additive: one trigger, one new read function, three replaced function bodies. No row is changed or deleted.
 -- Rollback: drop trigger categories_audit, drop function academy_v2.audit_references and its private twin, and run the
--- earlier bodies of notify and create_delegation (20261227220000, 20261227210000) and apply_setup_import (20261227060000) again.
+-- earlier bodies of notify and create_delegation (20261227220000, 20261227210000) and apply_setup_import (20261227190000) again.
 
 -- 1. S15: categories leave an entry in the audit trail, as every other Setup record does.
 create trigger categories_audit after insert or update on academy_v2.categories
