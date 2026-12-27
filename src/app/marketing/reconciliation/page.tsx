@@ -226,7 +226,7 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
   }
 
   return (
-    <MarketingFrame profile={profile} active="reconciliation" ops={ops} title="Webshop reconciliation" lead="The training calendar against what is on record for Docebo and PIMCore, and the export files that fill the gaps." message={query.message} error={query.error}>
+    <MarketingFrame profile={profile} active={view === 'imports' ? 'imports' : 'reconciliation'} ops={ops} title="Webshop reconciliation" lead="The training calendar against what is on record for Docebo and PIMCore, and the export files that fill the gaps." message={query.message} error={query.error}>
       {content}
     </MarketingFrame>
   )

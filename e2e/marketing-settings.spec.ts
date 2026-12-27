@@ -19,7 +19,10 @@ async function signedInPage(browser: Browser, email: string): Promise<Page> {
 test('a setting changes with a reason, shows in the history, and is put back', async ({ browser }) => {
   const admin = await signedInPage(browser, ADMIN)
   await admin.goto('/marketing')
-  await admin.getByRole('navigation', { name: 'Marketing sections' }).getByRole('link', { name: 'Settings' }).click()
+  const sections = admin.getByRole('navigation', { name: 'Marketing sections' })
+  await sections.getByRole('link', { name: 'Requests and settings' }).click()
+  await expect(admin.getByRole('heading', { level: 1, name: 'Action queue' })).toBeVisible()
+  await sections.getByRole('link', { name: 'Settings', exact: true }).click()
   await expect(admin.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
   const levels = admin.getByRole('region', { name: 'Service levels' })
   await expect(levels).toContainText('same business day')

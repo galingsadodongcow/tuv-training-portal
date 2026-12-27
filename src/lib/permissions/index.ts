@@ -165,6 +165,15 @@ export function homePath(role: Role): NavigationItem['href'] {
   return NAVIGATION[role][0].href
 }
 
+/**
+ * Where a person lands. A chosen start page counts while it is in the person's menu. Without a choice, a person
+ * with the Marketing capability lands on Marketing, and everybody else on the first page of the role.
+ */
+export function startPath(profile: Profile, chosen?: string | null): NavigationItem['href'] {
+  const pages = navigationForProfile(profile).map((item) => item.href)
+  return pages.find((href) => href === chosen) ?? (profile.is_marketing && profile.role !== 'auditor' ? '/marketing' : homePath(profile.role))
+}
+
 /** The shared Operations queue. Operations and the Administrator act. Manager and Auditor read. */
 export function canViewOrderQueue(role: Role): boolean {
   return role === 'operations' || role === 'administrator' || role === 'manager' || role === 'auditor'

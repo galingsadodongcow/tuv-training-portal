@@ -13,6 +13,7 @@ import {
   canViewReporting,
   canViewAudit,
   homePath,
+  startPath,
   navigationForProfile,
   navigationGroupsForProfile,
   navigationForRole,
@@ -46,6 +47,17 @@ describe('permissions', () => {
     expect(homePath('sales')).toBe('/my-work')
     expect(homePath('manager')).toBe('/overview')
     expect(homePath('auditor')).toBe('/overview')
+  })
+
+  it('opens the chosen start page while the menu holds it, and Marketing for the Marketing capability', () => {
+    const profile = (role: Profile['role'], marketing = false) => ({ id: '1', full_name: 'User', role, is_active: true, is_sales_supervisor: false, is_marketing: marketing }) as Profile
+    expect(startPath(profile('administrator'))).toBe('/administration')
+    expect(startPath(profile('administrator', true))).toBe('/marketing')
+    expect(startPath(profile('administrator', true), '/administration')).toBe('/administration')
+    expect(startPath(profile('operations'), '/training')).toBe('/training')
+    // A page that left the menu, or never was in it, falls back to the page of the role.
+    expect(startPath(profile('sales'), '/audit')).toBe('/my-work')
+    expect(startPath(profile('sales'), 'https://elsewhere.example')).toBe('/my-work')
   })
 
   it('keeps role navigation small and authority-aligned', () => {

@@ -7,7 +7,7 @@ import { CheckAll } from '@/components/ui/CheckAll'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager } from '@/components/ui/ListParts'
 import { SubmitButton } from '@/components/ui/SubmitButton'
-import { currentManilaDate, formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
+import { currentManilaDate, formatCalendarDay } from '@/features/delivery/calendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { displaySessionNumber } from '@/features/delivery/rules'
 import { MarketingFrame, manilaTime } from '@/features/marketing/MarketingFrame'
@@ -15,7 +15,7 @@ import { resolveDiscrepancyAction, verifyListingsAction } from '@/features/marke
 import { getListings, getMarketingPeople, hasMarketingOps } from '@/features/marketing/opsQueries'
 import type { VerificationFields } from '@/features/marketing/opsTypes'
 import { getMarketingWorkspace } from '@/features/marketing/queries'
-import { REQUIRED_FIELDS, VERIFICATION_FIELD_LABELS, type VerificationField } from '@/features/marketing/importing'
+import { listingCheck, missingRequired, verifiedOn, VERIFIED_STATES } from '@/features/marketing/listingChecks'
 import { VERIFICATION_CLASS, VERIFICATION_LABELS, VERIFICATION_ORDER, VERIFICATION_RULES, verificationState, type VerificationState } from '@/features/marketing/reconcile'
 import { marketingRows } from '@/features/marketing/workspace'
 import { getCurrentProfile } from '@/lib/auth/profile'
@@ -35,8 +35,6 @@ interface Line {
 
 const day = (key: string) => formatCalendarDay(key, { day: 'numeric', month: 'short', year: 'numeric' })
 
-const REQUIRED = new Set<VerificationField>([...REQUIRED_FIELDS.pimcore_products, ...REQUIRED_FIELDS.docebo_sessions])
-
 export default async function VerificationPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
@@ -50,13 +48,12 @@ export default async function VerificationPage({ searchParams }: { searchParams:
   const sessionFields = new Map(listings.sessions.map((item) => [item.session_id, item]))
   const courseFields = new Map(listings.courses.map((item) => [item.course_id, item]))
   const names = new Map(people.map((person) => [person.id, person.full_name]))
-  const verifiedOn = (fields: VerificationFields | undefined) => fields?.last_verified_at ? manilaDateKey(fields.last_verified_at) : null
 
   let lines: Line[]
   if (kind === 'sessions') {
     lines = rows.map((row) => {
       const fields = sessionFields.get(row.session.id)
-      const result = verificationState({ sellable: row.sellable, externalId: row.doceboId, live: row.listingLive, lastVerifiedOn: verifiedOn(fields), method: fields?.verification_method ?? null, unverified: (fields?.unverified_fields ?? []).filter((field) => REQUIRED.has(field)).map((field) => VERIFICATION_FIELD_LABELS[field]), discrepancyOpen: fields?.discrepancy_status === 'open', datesDiffer: row.gaps.includes('dates'), removal: row.gaps.includes('remove'), days: row.days }, today, settings.soonDays)
+      const result = listingCheck(row, fields, today, settings.soonDays)
       return { id: row.session.id, kind: 'session' as const, label: displaySessionNumber(row.session.session_number), href: `/training/sessions/${row.session.id}`, title: row.title, subtitle: `${day(row.dateKey)}${row.sellable ? ` · in ${row.days} ${row.days === 1 ? 'day' : 'days'}` : ''}`, days: row.days, dateKey: row.dateKey,
         externalId: row.doceboId, live: row.listingLive, recorded: Boolean(row.doceboId || row.listingLive || fields), url: fields?.webshop_url ?? row.webshopUrl, state: result.state, why: result.why, fields: fields ?? null }
     })
@@ -67,7 +64,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
     lines = [...byCourse.values()].map((items) => {
       const first = items[0]
       const fields = courseFields.get(first.session.course_id)
-      const result = verificationState({ sellable: true, externalId: first.pimcoreId, live: first.productLive, lastVerifiedOn: verifiedOn(fields), method: fields?.verification_method ?? null, unverified: (fields?.unverified_fields ?? []).filter((field) => REQUIRED.has(field)).map((field) => VERIFICATION_FIELD_LABELS[field]), discrepancyOpen: fields?.discrepancy_status === 'open', datesDiffer: false, removal: false, days: null }, today, settings.soonDays)
+      const result = verificationState({ sellable: true, externalId: first.pimcoreId, live: first.productLive, lastVerifiedOn: verifiedOn(fields), method: fields?.verification_method ?? null, unverified: missingRequired(fields), discrepancyOpen: fields?.discrepancy_status === 'open', datesDiffer: false, removal: false, days: null }, today, settings.soonDays)
       return { id: first.session.course_id, kind: 'course' as const, label: first.code, href: null, title: first.title, subtitle: `${items.length} ${items.length === 1 ? 'session' : 'sessions'} on sale · next ${day(first.dateKey)}`, days: null, dateKey: first.dateKey,
         externalId: first.pimcoreId, live: first.productLive, recorded: Boolean(first.pimcoreId || first.productLive || fields), url: first.webshopUrl, state: result.state, why: result.why, fields: fields ?? null }
     }).sort((a, b) => a.title.localeCompare(b.title))
@@ -75,11 +72,11 @@ export default async function VerificationPage({ searchParams }: { searchParams:
   lines = lines.filter((line) => line.state !== 'not_applicable')
 
   const within = kind === 'sessions' && WINDOWS.includes(query.within ?? '') ? Number(query.within) : 0
-  const wanted = VERIFICATION_ORDER.includes(query.state as VerificationState) ? query.state as VerificationState : query.state === 'due' ? 'due' : ''
+  const wanted = VERIFICATION_ORDER.includes(query.state as VerificationState) ? query.state as VerificationState : query.state === 'due' || query.state === 'unverified' ? query.state : ''
   const DUE: VerificationState[] = ['removal_required', 'publication_discrepancy', 'verification_overdue', 'recorded_published']
   const needle = (query.q ?? '').trim().toLowerCase()
   const inWindow = lines.filter((line) => !within || (line.days !== null && line.days <= within))
-  const matching = inWindow.filter((line) => (!wanted || (wanted === 'due' ? DUE.includes(line.state) : line.state === wanted)) && (!needle || [line.label, line.title, line.externalId].some((value) => value?.toLowerCase().includes(needle))))
+  const matching = inWindow.filter((line) => (!wanted || (wanted === 'due' ? DUE.includes(line.state) : wanted === 'unverified' ? !VERIFIED_STATES.includes(line.state) : line.state === wanted)) && (!needle || [line.label, line.title, line.externalId].some((value) => value?.toLowerCase().includes(needle))))
   const page = pageRows(matching, Math.max(1, Number(query.page) || 1))
   const place: Query = { kind: kind === 'sessions' ? undefined : kind, q: query.q, state: query.state, within: within ? String(within) : undefined, page: query.page }
   const here = listHref(PATH, place)
@@ -120,7 +117,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
 
         <AutoFilters path={PATH} keep={{ kind: place.kind, check: checking ? '1' : undefined }} label="Find listings">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder={kind === 'sessions' ? 'Session, course, Docebo ID' : 'Course, PIMCore ID'} /></label>
-          <label className="field"><span>Verification</span><select name="state" defaultValue={wanted}><option value="">All</option><option value="due">Needs a check or a correction</option>{VERIFICATION_ORDER.filter((state) => state !== 'not_applicable').map((state) => <option key={state} value={state}>{VERIFICATION_LABELS[state]}</option>)}</select></label>
+          <label className="field"><span>Verification</span><select name="state" defaultValue={wanted}><option value="">All</option><option value="due">Needs a check or a correction</option><option value="unverified">Not verified</option>{VERIFICATION_ORDER.filter((state) => state !== 'not_applicable').map((state) => <option key={state} value={state}>{VERIFICATION_LABELS[state]}</option>)}</select></label>
           {kind === 'sessions' ? <label className="field"><span>Starts within</span><select name="within" defaultValue={within ? String(within) : ''}><option value="">Any time</option>{WINDOWS.map((value) => <option key={value} value={value}>{value} days</option>)}</select></label> : null}
           {needle || wanted || within ? <Link className="button button-secondary" href={listHref(PATH, { kind: place.kind, check: checking ? '1' : undefined })}>Reset</Link> : null}
         </AutoFilters>
