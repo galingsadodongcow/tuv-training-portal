@@ -25,10 +25,14 @@ export async function updateSession(request: NextRequest) {
   const isSurvey = request.nextUrl.pathname.startsWith('/survey/')
 
   if (!data?.claims && !isPublic && !isSurvey) {
+    // A save after the sign-in ended is refused here. A redirect would send it on to the sign-in page,
+    // where the framework sometimes still ran it and then left the page, with the entries on it.
+    if (request.headers.has('next-action')) return new NextResponse('Your sign-in has ended.', { status: 401, headers: { 'content-type': 'text/plain' } })
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     url.search = ''
-    return NextResponse.redirect(url)
+    // 303 turns any other request that sends data into a normal page read.
+    return NextResponse.redirect(url, request.method === 'GET' || request.method === 'HEAD' ? 307 : 303)
   }
 
   if (data?.claims && isPublic) {
