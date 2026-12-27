@@ -17,4 +17,12 @@ export interface SessionPnl {
   signed_at: string | null
   return_reason: string | null
   version: number
+  /** Null until the database update of Wave 13B is applied, or while a figure is not confirmed. */
+  revenue_basis?: 'forecast' | 'actual' | null
+  costs_basis?: 'forecast' | 'actual' | null
+  /** Order value of the session when Sales confirmed revenue. */
+  order_value?: number | null
+  revenue_difference_reason?: string | null
 }
+
+export type PnlStage = 'estimated' | 'forecast' | 'pending_confirmation' | 'pending_manager' | 'returned' | 'approved'
