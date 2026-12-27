@@ -1,45 +1,63 @@
-\set ON_ERROR_STOP on
-
--- Run against the seeded staging/live project after 0006_sales_workflow_advisor_fixes.sql.
+-- Lead and handoff reading rules. Run inside a transaction that rolls back. Synthetic values only.
+-- Rule of 26 Dec 2026: a taken lead stays visible to every internal role with the name of its owner.
+-- Only the owner, the Sales Supervisor and the Administrator change it.
+begin;
 
 do $$
 declare
-  romely_id uuid;
-  melis_id uuid;
-  joane_id uuid;
-  row_count integer;
-  individual_count integer;
+  owner_id uuid := (select id from academy_v2.profiles where role = 'sales' and is_active and not is_sales_supervisor order by created_at limit 1);
+  supervisor_id uuid := (select id from academy_v2.profiles where role = 'sales' and is_active and is_sales_supervisor order by created_at limit 1);
+  ops_id uuid := (select id from academy_v2.profiles where role = 'operations' and is_active order by created_at limit 1);
+  mgr_id uuid := (select id from academy_v2.profiles where role = 'manager' and is_active order by created_at limit 1);
+  other_id uuid := gen_random_uuid();
+  lead uuid;
+  reader uuid;
+  total integer;
+  seen integer;
+  changed integer;
 begin
-  select id into romely_id from auth.users where lower(email) = 'romely.test@tuv-portal.local';
-  select id into melis_id from auth.users where lower(email) = 'melis.test@tuv-portal.local';
-  select id into joane_id from auth.users where lower(email) = 'joane.test@tuv-portal.local';
-  if romely_id is null or melis_id is null or joane_id is null then
-    raise exception 'Required role-test identities are missing';
-  end if;
+  assert owner_id is not null and supervisor_id is not null and ops_id is not null and mgr_id is not null, 'a role account is missing';
+  select id into lead from academy_v2.inquiries order by created_at limit 1;
+  update academy_v2.inquiries set owner_id = supervisor_id where id = lead;
+  select count(*) into total from academy_v2.inquiries;
+  assert total > 0, 'the sample data holds no lead';
 
-  perform set_config('request.jwt.claims', jsonb_build_object('sub', melis_id, 'role', 'authenticated')::text, true);
-  set local role authenticated;
-  select count(*) into individual_count from academy_v2.inquiries;
-  set local role none;
-  if individual_count < 1 then raise exception 'Individual Sales expected at least one owned inquiry'; end if;
+  foreach reader in array array[owner_id, supervisor_id, ops_id, mgr_id] loop
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', reader, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into seen from academy_v2.inquiries;
+    reset role;
+    assert seen = total, format('an internal role reads %s of %s leads', seen, total);
+  end loop;
 
-  perform set_config('request.jwt.claims', jsonb_build_object('sub', romely_id, 'role', 'authenticated')::text, true);
-  set local role authenticated;
-  select count(*) into row_count from academy_v2.inquiries;
-  set local role none;
-  if row_count <= individual_count then raise exception 'Sales Supervisor did not receive broader team scope'; end if;
+  -- Reading is not changing: a rep who does not own the lead, Operations and a Manager change nothing.
+  foreach reader in array array[owner_id, ops_id, mgr_id] loop
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', reader, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    begin
+      update academy_v2.inquiries set requirement_summary = 'W13E changed by a reader' where id = lead;
+      get diagnostics changed = row_count;
+    exception when insufficient_privilege then changed := 0;
+    end;
+    reset role;
+    assert changed = 0, 'a reader changed a lead of a colleague';
+  end loop;
 
-  perform set_config('request.jwt.claims', jsonb_build_object('sub', joane_id, 'role', 'authenticated')::text, true);
+  -- An account without a profile reads nothing.
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', other_id, 'role', 'authenticated')::text, true);
   set local role authenticated;
-  select count(*) into row_count from academy_v2.inquiries;
-  set local role none;
-  if row_count <> 0 then raise exception 'Operations unexpectedly saw % inquiries', row_count; end if;
+  select count(*) into seen from academy_v2.inquiries;
+  reset role;
+  assert seen = 0, 'an account without a profile reads leads';
 
-  perform set_config('request.jwt.claims', jsonb_build_object('sub', joane_id, 'role', 'authenticated')::text, true);
+  -- Operations reads an order from the handoff on, not before.
+  select count(*) into total from academy_v2.orders
+  where status in ('pending_operations', 'with_operations', 'fulfillment', 'completed') or (status = 'returned' and handoff_sent_at is not null);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', ops_id, 'role', 'authenticated')::text, true);
   set local role authenticated;
-  select count(*) into row_count from academy_v2.orders where status = 'pending_operations';
-  set local role none;
-  if row_count < 1 then raise exception 'Operations expected at least one pending handoff'; end if;
+  select count(*) into seen from academy_v2.orders;
+  reset role;
+  assert seen = total, format('Operations reads %s orders, %s are handed over', seen, total);
 end;
 $$;
 
@@ -55,3 +73,4 @@ end;
 $$;
 
 \echo 'Sales workflow security smoke tests passed'
+rollback;

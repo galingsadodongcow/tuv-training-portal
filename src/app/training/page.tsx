@@ -1,3 +1,4 @@
+import { cookies, headers } from 'next/headers'
 import { RoomFit } from '@/features/delivery/RoomFit'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
@@ -7,7 +8,7 @@ import { AppShell } from '@/components/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Notice } from '@/components/ui/Notice'
 import { createCatalogueSessionAction, createSessionAction } from '@/features/delivery/actions'
-import { UNASSIGNED_TRAINER, currentManilaDate, isDateKey, type CalendarView } from '@/features/delivery/calendar'
+import { CALENDAR_VIEW_COOKIE, UNASSIGNED_TRAINER, currentManilaDate, isDateKey, openingView } from '@/features/delivery/calendar'
 import { DeliveryCalendar, LIST_SORTS, type CalendarState, type ListSort } from '@/features/delivery/DeliveryCalendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { hasIncompleteOutcome } from '@/features/delivery/rules'
@@ -29,13 +30,13 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
   if (!profile?.is_active) redirect('/')
   if (!canViewDelivery(profile.role)) redirect('/?refused=1')
 
-  const [workspace, query] = await Promise.all([getDeliveryWorkspace(), searchParams])
+  const [workspace, query, remembered, visitor] = await Promise.all([getDeliveryWorkspace(), searchParams, cookies(), headers()])
   const canManage = canManageDelivery(profile.role)
   const today = currentManilaDate()
   const has = (list: { id: string }[], id: string | undefined) => (id && list.some((item) => item.id === id) ? id : '')
   // Only known values reach the page. Anything else in the address is dropped.
   const state: CalendarState = {
-    view: oneOf<CalendarView>(query.view, ['month', 'week', 'list']) || 'month',
+    view: openingView(query.view, remembered.get(CALENDAR_VIEW_COOKIE)?.value, visitor.get('user-agent')),
     date: isDateKey(query.date) ? query.date : today,
     q: (query.q ?? '').trim().slice(0, 80),
     trainer: query.trainer === UNASSIGNED_TRAINER ? UNASSIGNED_TRAINER : has(workspace.trainers, query.trainer),

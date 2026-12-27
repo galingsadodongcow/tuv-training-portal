@@ -76,7 +76,7 @@ textarea { resize: vertical; }
 .field-wide { grid-column: 1 / -1; }
 .form-help { margin: -3px 0 0; color: var(--muted); font-size: var(--text-xs); line-height: 1.5; }
 details { border-top: 1px solid var(--line); padding-top: 12px; }
-summary { color: var(--blue); cursor: pointer; font-size: var(--text-sm); font-weight: 700; }
+summary { min-height: 24px; padding-block: 3px; color: var(--blue); cursor: pointer; font-size: var(--text-sm); font-weight: 700; }
 details .field { margin-top: 12px; }
 
 .alert { margin: 18px 0; padding: 12px 14px; border: 1px solid; border-radius: var(--radius); font-size: var(--text-sm); }
@@ -328,7 +328,9 @@ a.timeline-item:hover { border-color: var(--line); background: white; }
   .topbar { padding: 0 16px; }
   .topbar-user > span { display: none; }
   .topbar { gap: 10px; }
-  .brand-product { display: none; }
+  .brand { position: relative; }
+  /* Out of sight, still part of the link name. */
+  .brand-product { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
   .schedule-block { display: grid; }
   .main-content { padding: 24px 14px 48px; }
   .workspace-section { padding: 18px 14px; }

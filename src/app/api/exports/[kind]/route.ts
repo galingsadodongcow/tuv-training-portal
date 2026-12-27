@@ -2,17 +2,63 @@ import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { displayParticipantNumber, displaySessionNumber, sessionSeatSummary } from '@/features/delivery/rules'
 import { toCsv } from '@/features/exports/csv'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canViewDelivery } from '@/lib/permissions'
+import { canViewCustomers, canViewDelivery, canViewSales } from '@/lib/permissions'
+import { exportCustomers, exportLeads, exportOrders, exportQuotations } from '@/features/sales/listQueries'
+import { displayNumber, LEAD_CHANNELS } from '@/features/sales/rules'
+import type { Profile } from '@/types/auth'
 
 function download(csv: string, name: string) {
   return new Response(csv, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'private, no-store' } })
 }
 
+/** Sales lists, with the search, filters and order of the address. Null: the kind is not a Sales list. */
+async function salesExport(kind: string, query: Record<string, string>, profile: Profile): Promise<Response | null> {
+  const refused = () => new Response('Not permitted.', { status: 403 })
+  if (kind === 'leads') {
+    if (!canViewSales(profile.role)) return refused()
+    return download(toCsv(await exportLeads(query, profile), [
+      { header: 'Lead', value: (row) => displayNumber('INQ', row.inquiry_number) }, { header: 'Customer', value: (row) => row.customer_name },
+      { header: 'Contact', value: (row) => row.contact_name }, { header: 'Course', value: (row) => row.course_label },
+      { header: 'Requirement', value: (row) => row.requirement_summary }, { header: 'Participant estimate', value: (row) => row.participant_estimate },
+      { header: 'Channel', value: (row) => row.channel ? LEAD_CHANNELS[row.channel] : null }, { header: 'Sales owner', value: (row) => row.owner_name },
+      { header: 'Status', value: (row) => row.status }, { header: 'Next action', value: (row) => row.next_action }, { header: 'Follow-up', value: (row) => row.follow_up_on },
+      { header: 'Quotation', value: (row) => row.quotation_number === null ? null : displayNumber('Q', row.quotation_number) },
+    ]), 'leads.csv')
+  }
+  if (kind === 'quotations') {
+    if (!canViewSales(profile.role)) return refused()
+    return download(toCsv(await exportQuotations(query), [
+      { header: 'Quotation', value: (row) => displayNumber('Q', row.quotation_number) }, { header: 'Customer', value: (row) => row.customer_name },
+      { header: 'Owner', value: (row) => row.owner_name }, { header: 'Discount percent', value: (row) => Number(row.discount_percent) },
+      { header: 'Approval', value: (row) => row.approval_status }, { header: 'Status', value: (row) => row.status },
+    ]), 'quotations.csv')
+  }
+  if (kind === 'orders') {
+    if (!canViewSales(profile.role)) return refused()
+    return download(toCsv(await exportOrders(query), [
+      { header: 'Order', value: (row) => displayNumber('ORD', row.order_number) }, { header: 'Customer', value: (row) => row.customer_name },
+      { header: 'Sales owner', value: (row) => row.owner_name }, { header: 'Requested start', value: (row) => row.requested_start_date }, { header: 'Status', value: (row) => row.status },
+    ]), 'orders.csv')
+  }
+  if (kind === 'customers') {
+    if (!canViewCustomers(profile.role)) return refused()
+    return download(toCsv(await exportCustomers(query), [
+      { header: 'Customer', value: (row) => row.name }, { header: 'SAP number', value: (row) => row.sap_customer_number }, { header: 'Email domain', value: (row) => row.email_domain },
+      { header: 'Industry', value: (row) => row.industry }, { header: 'Address', value: (row) => row.address }, { header: 'Active contacts', value: (row) => row.active_contacts },
+      { header: 'Open leads', value: (row) => row.open_leads }, { header: 'Orders', value: (row) => row.orders }, { header: 'Stage', value: (row) => row.stage },
+    ]), 'customers.csv')
+  }
+  return null
+}
+
 export async function GET(request: Request, { params }: { params: Promise<{ kind: string }> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) return new Response('Authentication required.', { status: 401 })
+  const { kind } = await params
+  const sales = await salesExport(kind, Object.fromEntries(new URL(request.url).searchParams), profile)
+  if (sales) return sales
   if (!canViewDelivery(profile.role)) return new Response('Not permitted.', { status: 403 })
-  const [{ kind }, workspace] = await Promise.all([params, getDeliveryWorkspace()])
+  const workspace = await getDeliveryWorkspace()
   const requestedSession = new URL(request.url).searchParams.get('session')
   const sessions = new Map(workspace.sessions.map((item) => [item.id, item]))
   const courses = new Map(workspace.courses.map((item) => [item.id, item]))

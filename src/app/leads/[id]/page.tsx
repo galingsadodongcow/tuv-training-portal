@@ -25,7 +25,7 @@ export default async function LeadPage({ params, searchParams }: {
 }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
-  const [{ id }, notice, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace()])
+  const [{ id }, notice, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace('contacts', 'courses', 'customers', 'inquiries', 'orders', 'profiles', 'quotations')])
   const inquiry = workspace.inquiries.find((item) => item.id === id)
   if (!inquiry) notFound()
 

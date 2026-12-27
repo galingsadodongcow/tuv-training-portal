@@ -32,6 +32,14 @@ export function isDateKey(value: string | undefined): value is string {
   return dateKeyFromUtc(utcDate(value)) === value
 }
 
+/** Holds the last calendar view a person chose, on their own device. */
+export const CALENDAR_VIEW_COOKIE = 'academy-training-view'
+
+/** The view in the address, else the last chosen one. A month is a very long page on a phone, so a phone starts on the week. */
+export function openingView(asked: string | undefined, remembered: string | undefined, userAgent: string | null): CalendarView {
+  return CALENDAR_VIEWS.find((view) => view === asked) ?? CALENDAR_VIEWS.find((view) => view === remembered) ?? (/Mobi/i.test(userAgent ?? '') ? 'week' : 'month')
+}
+
 export function currentManilaDate(): string {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Manila',

@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { AutoFilters } from '@/components/ui/AutoFilters'
+import { ExportLink } from '@/components/ui/ExportLink'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
 import { Notice } from '@/components/ui/Notice'
@@ -76,6 +77,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           <label className="field"><span>Status</span><select name="stage" defaultValue={stage}><option value="">Customers and prospects</option><option value="customer">Customers</option><option value="prospect">Prospects</option><option value="archived">Archived</option><option value="all">All, with archived</option></select></label>
           <label className="field"><span>Industry</span><select name="industry" defaultValue={industry}><option value="">All industries</option>{industries.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
           {filtered ? <Link className="button button-secondary" href={listHref(PATH, { sort: query.sort, dir: query.dir })}>Reset</Link> : null}
+          <ExportLink kind="customers" query={query} total={page.total} />
         </AutoFilters>
         {page.total === 0 ? <EmptyState>{counts.all === 0 ? 'No customers yet.' : 'No customer matches this view.'}{mayWrite && search && !creating ? <> <Link className="table-link" href={listHref(PATH, list, { new: '1', page: undefined })}>Create “{search}”</Link></> : null}</EmptyState> : (
           <div className="table-wrap"><table className="stack-table" aria-label="Customers"><thead><tr>

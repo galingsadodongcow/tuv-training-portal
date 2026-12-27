@@ -39,7 +39,7 @@ export default async function QuotationPage({
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
   if (!canViewSales(profile.role) && !canApproveDiscount(profile)) redirect('/?refused=1')
-  const [{ id }, notice, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace()])
+  const [{ id }, notice, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace('contacts', 'courses', 'customers', 'orders', 'prices', 'profiles', 'quotationLines', 'quotations', 'sessions')])
   const quotation = workspace.quotations.find((item) => item.id === id)
   if (!quotation) return <AppShell profile={profile} active={canWriteSales(profile) ? 'sales' : 'overview'}><RecordUnavailable what="quotation" backHref={canWriteSales(profile) ? '/sales?tab=quotations' : '/overview'} backLabel={canWriteSales(profile) ? 'Back to quotations' : 'Back to reports'} /></AppShell>
 

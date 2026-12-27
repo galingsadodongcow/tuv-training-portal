@@ -26,7 +26,7 @@ export default async function BidPage({
 }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active || !canViewBids(profile.role)) redirect('/?refused=1')
-  const [{ id }, notice, workspace, bids] = await Promise.all([params, searchParams, getCommercialWorkspace(), getBidRequests()])
+  const [{ id }, notice, workspace, bids] = await Promise.all([params, searchParams, getCommercialWorkspace('customers', 'inquiries', 'profiles'), getBidRequests()])
   const bid = bids.find((item) => item.id === id)
   const inquiry = workspace.inquiries.find((item) => item.id === bid?.inquiry_id)
   if (!bid || !inquiry) notFound()

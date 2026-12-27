@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { AutoFilters } from '@/components/ui/AutoFilters'
+import { ExportLink } from '@/components/ui/ExportLink'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
 import { listHref } from '@/lib/listState'
@@ -37,6 +38,7 @@ export function QuotationList({ path, query, keep, data }: { path: string; query
         <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Number, customer, owner" /></label>
         <label className="field"><span>Status</span><select name="status" defaultValue={status}><option value="">Open</option><option value="draft">Draft</option><option value="sent">Sent</option><option value="pending">Awaiting discount approval</option><option value="accepted">Accepted</option><option value="declined">Declined</option><option value="expired">Expired</option><option value="all">All</option></select></label>
         {search || status ? <Link className="button button-secondary" href={listHref(path, { ...keep, sort: query.sort, dir: query.dir })}>Reset</Link> : null}
+        <ExportLink kind="quotations" query={query} total={page.total} />
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{counts.all === 0 ? 'Create a quote from a qualified inquiry.' : 'No quotations match this view.'}</EmptyState> : (
         <div className="table-wrap"><table className="stack-table" aria-label="Quotations"><thead><tr>
@@ -79,6 +81,7 @@ export function OrderList({ path, query, keep, data }: { path: string; query: Qu
         <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Number, customer, owner" /></label>
         <label className="field"><span>Status</span><select name="status" defaultValue={status}><option value="">Active</option><option value="draft">Draft</option><option value="pending_operations">Pending operations</option><option value="returned">Returned</option><option value="with_operations">With operations</option><option value="fulfillment">Fulfillment</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="all">All</option></select></label>
         {search || status ? <Link className="button button-secondary" href={listHref(path, { ...keep, sort: query.sort, dir: query.dir })}>Reset</Link> : null}
+        <ExportLink kind="orders" query={query} total={page.total} />
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{counts.all === 0 ? 'Accept a quotation, then convert it to an order.' : 'No orders match this view.'}</EmptyState> : (
         <div className="table-wrap"><table className="stack-table" aria-label="Orders"><thead><tr>

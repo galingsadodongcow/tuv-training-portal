@@ -39,7 +39,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   if (!canViewMyWork(profile.role)) redirect('/?refused=1')
   const isOperations = profile.role === 'operations' || profile.role === 'administrator'
   const [workspace, catalogue, delivery, pnls, bids, evaluationData, marketing] = await Promise.all([
-    getCommercialWorkspace(),
+    getCommercialWorkspace('customers', 'inquiries', 'quotations', 'orders', 'profiles'),
     isOperations ? getTrainingCatalogue() : Promise.resolve(null),
     isOperations || canViewPnl(profile) ? getDeliveryWorkspace() : Promise.resolve(null),
     canViewPnl(profile) ? getSessionPnls() : Promise.resolve([]),

@@ -28,7 +28,7 @@ type Search = { message?: string; error?: string; new?: string; q?: string; stat
 export default async function BidsPage({ searchParams }: { searchParams: Promise<Search> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active || !canViewBids(profile.role)) redirect('/?refused=1')
-  const [workspace, bids, params] = await Promise.all([getCommercialWorkspace(), getBidRequests(), searchParams])
+  const [workspace, bids, params] = await Promise.all([getCommercialWorkspace('customers', 'inquiries', 'profiles'), getBidRequests(), searchParams])
   const { message, error, new: askedNew, ...query } = params
   const today = currentManilaDate()
   const customerName = new Map(workspace.customers.map((item) => [item.id, item.name]))
