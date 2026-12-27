@@ -70,12 +70,17 @@ for (const [role, { email, pages }] of Object.entries(ROLES)) {
     for (const size of SIZES) {
       await page.setViewportSize({ width: size.width, height: size.height })
       for (const path of pages) {
-        // Firefox aborts a navigation when the previous page is still finishing one of its own. Let the page settle and try once more.
-        await page.goto(path).catch(async (error: Error) => {
-          if (!/NS_BINDING_ABORTED|interrupted by another navigation/.test(error.message)) throw error
-          await page.waitForLoadState('load')
-          await page.goto(path)
-        })
+        // Training and Readiness load a second time to write a default filter into the address (W13-050).
+        // Firefox and WebKit abort a page load that meets this second load. Let the page settle and try again.
+        for (let attempt = 1; ; attempt += 1) {
+          try {
+            await page.goto(path)
+            break
+          } catch (error) {
+            if (attempt === 3 || !/NS_BINDING_ABORTED|interrupted/i.test(String(error))) throw error
+            await page.waitForLoadState('load')
+          }
+        }
         await expect(page.locator('#main-content')).toBeVisible()
         const found = await inspect(page, Boolean(size.phone))
         checked += 1
