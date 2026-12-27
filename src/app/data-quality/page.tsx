@@ -117,6 +117,7 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
       <div className="page-heading">
         <div><h1>Data quality and readiness</h1><p>Read only. Each finding comes from the portal&apos;s own records, as your role reads them. A record leaves its list when the data is corrected. Nothing on this page changes a record.</p></div>
         <div className="button-row">
+          <Link className="button button-secondary" href={`${PATH}/workspace`}>Data to complete</Link>
           {tracking ? <Link className="button button-secondary" href={`${PATH}/remediation`}>Remediation register{register && !register.failed ? ` (${register.items.filter((item) => areas.includes(item.area)).length})` : ''}</Link> : null}
           <a className="button button-secondary" href={`${PATH}/register${listHref('', place)}`}>Download findings (CSV)</a>
         </div>

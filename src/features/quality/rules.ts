@@ -116,7 +116,7 @@ export interface QualityData {
   prices: { course_id: string; is_active: boolean }[]
   trainers: { id: string; name: string; is_active: boolean }[]
   qualifications: { trainer_id: string; course_id: string; qualified_until: string | null; is_active: boolean }[]
-  sessions: { id: string; session_number: string; course_id: string; trainer_id: string | null; status: string; offering_type: string; publication_status: string; starts_on: string }[]
+  sessions: { id: string; session_number: string; course_id: string; trainer_id: string | null; status: string; offering_type: string; publication_status: string; starts_on: string; /** The Philippine date of the last hour. */ ends_on?: string }[]
   /** `starts_on`: the Philippine date of the block, when the caller knows the date. */
   blocks: { session_id: string; trainer_id: string | null; starts_at: string; ends_at: string; starts_on?: string }[]
   customers: { id: string; name: string; status: string; sap_customer_number: string | null }[]
