@@ -30,6 +30,8 @@ export async function deliveredSession(admin: Page, day: string, names: string[]
   await create.locator('input[name="ends_at"]').fill(`${day}T16:30`)
   await create.getByRole('button', { name: 'Create draft session' }).click()
   await expect(admin.getByText('Session created as draft inventory.')).toBeVisible()
+  // The answer can show a moment before the address changes.
+  await expect(admin).toHaveURL(/\/training\/sessions\/[0-9a-f-]{36}/)
   const id = new URL(admin.url()).pathname.split('/').pop()!
   const path = `/training/sessions/${id}`
 

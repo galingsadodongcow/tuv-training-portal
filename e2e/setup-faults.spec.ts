@@ -45,6 +45,7 @@ test('Operations corrects a course and gives a qualification an end date', async
   await add.locator('select[name="course_id"]').selectOption((await add.locator('select[name="course_id"] option').filter({ hasText: code }).getAttribute('value'))!)
   await add.locator('input[name="qualified_until"]').fill('2020-01-31')
   await add.getByRole('button', { name: 'Add qualification' }).click()
+  await expect(page.getByText('Trainer qualification added.')).toBeVisible()
   await page.goto(`/administration?tab=trainers&view=qualifications&q=${code}`)
   await expect(row(page, code)).toContainText('Ended')
   await row(page, code).getByRole('link', { name: /^Change end date/ }).click()
