@@ -1,0 +1,188 @@
+import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { AppShell } from '@/components/AppShell'
+import { ActionForm } from '@/components/ui/ActionForm'
+import { AutoFilters } from '@/components/ui/AutoFilters'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Pager } from '@/components/ui/ListParts'
+import { Notice } from '@/components/ui/Notice'
+import { SubmitButton } from '@/components/ui/SubmitButton'
+import { formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
+import { displayItemNumber, filterItems, listItems, QUEUE_LABELS, queueCounts, QUEUES, REMEDIATION_STATUS_LABELS, sortItems, SOURCE_CHECK_LABELS, statusChoices, type Queue, type RemediationStatus } from '@/features/quality/remediation'
+import { updateRemediationAction, validateRemediationAction } from '@/features/quality/remediationActions'
+import { getPeople, getQualityNow, getRemediationEvents, getRemediationItems, hasRemediation } from '@/features/quality/remediationQueries'
+import { AREA_LABELS, SEVERITY_LABELS, type QualityArea, type Severity } from '@/features/quality/rules'
+import { getCurrentProfile } from '@/lib/auth/profile'
+import { listHref, pageRows } from '@/lib/listState'
+import { canManageRemediation, canViewDataQuality } from '@/lib/permissions'
+
+export const metadata = { title: 'Remediation register' }
+
+const PATH = '/data-quality/remediation'
+type Query = Partial<Record<'queue' | 'department' | 'area' | 'owner' | 'severity' | 'q' | 'page' | 'item' | 'message' | 'error' | 'stale', string>>
+
+const STATUS_CLASS: Record<RemediationStatus, string> = {
+  open: 'status-draft', assigned: 'status-draft', in_progress: 'status-draft', awaiting_information: 'status-draft', pending_validation: 'status-draft',
+  resolved: 'status-active', approved_exception: 'status-inactive', reopened: 'status-returned',
+}
+const SEVERITY_CLASS: Record<Severity, string> = { high: 'status-returned', medium: 'status-draft', low: 'status-inactive' }
+const day = (dateKey: string) => formatCalendarDay(dateKey, { day: 'numeric', month: 'short', year: 'numeric' })
+const moment = (value: string) => `${day(manilaDateKey(value))}, ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' }).format(new Date(value))}`
+const UUID = /^[0-9a-f-]{36}$/i
+
+export default async function RemediationPage({ searchParams }: { searchParams: Promise<Query> }) {
+  const profile = await getCurrentProfile()
+  if (!profile?.is_active || !canViewDataQuality(profile)) redirect('/')
+  const query = await searchParams
+  const heading = (
+    <div className="page-heading">
+      <div><h1>Remediation register</h1><p>Who corrects which finding, by when, and what was decided. The findings stay read only. This register never changes a business record.</p></div>
+      <Link className="button button-secondary" href="/data-quality">Findings</Link>
+    </div>
+  )
+  if (!(await hasRemediation())) {
+    return <AppShell profile={profile} active="data-quality">{heading}<EmptyState>The register needs a database update that is waiting. The findings are on the Data quality page.</EmptyState></AppShell>
+  }
+  const [now, register, people] = await Promise.all([getQualityNow(profile), getRemediationItems(), getPeople()])
+  const mayManage = canManageRemediation(profile)
+  const names = new Map(people.map((person) => [person.id, person.full_name]))
+  const rows = listItems(register.items.filter((item) => now.areas.includes(item.area)), now.current, now.today)
+  const counts = queueCounts(rows, profile.id)
+  const queue: Queue = QUEUES.includes(query.queue as Queue) ? query.queue as Queue : 'work'
+  const departments = [...new Set(rows.map((row) => row.item.department))].sort()
+  const owners = [...new Set(rows.map((row) => row.item.owner_id).filter((id): id is string => Boolean(id)))].map((id) => ({ id, name: names.get(id) ?? 'Unknown person' })).sort((a, b) => a.name.localeCompare(b.name))
+  const place: Query = {
+    queue: queue === 'work' ? undefined : queue,
+    department: departments.includes(query.department ?? '') ? query.department : undefined,
+    area: now.areas.includes(query.area as QualityArea) ? query.area : undefined,
+    owner: query.owner === 'none' || owners.some((owner) => owner.id === query.owner) ? query.owner : undefined,
+    severity: query.severity && query.severity in SEVERITY_LABELS ? query.severity : undefined,
+    q: query.q?.trim() || undefined,
+  }
+  const listed = sortItems(filterItems(rows, { queue, department: place.department, area: place.area, owner: place.owner, severity: place.severity, search: place.q }, profile.id))
+  const page = pageRows(listed, Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1))
+  const drift = rows.filter((row) => row.standing.drift).length
+  const unknown = rows.filter((row) => row.standing.check === 'unknown' && row.standing.status !== 'approved_exception').length
+  const here = listHref(PATH, { ...place, page: query.page })
+
+  const chosen = query.item && UUID.test(query.item) ? rows.find((row) => row.item.id === query.item) : undefined
+  const events = chosen ? await getRemediationEvents(chosen.item.id) : []
+  const itemHref = (id: string) => listHref(PATH, { ...place, page: query.page, item: id })
+
+  let detail = null
+  if (chosen) {
+    const { item, standing: state } = chosen
+    const back = itemHref(item.id)
+    const active = people.filter((person) => person.is_active || person.id === item.owner_id)
+    detail = (
+      <section className="workspace-section" aria-labelledby="item-title">
+        <div className="section-heading"><div><h2 id="item-title">{displayItemNumber(item.item_number)}: {item.record_ref}</h2><p>{item.rule_title}</p></div><Link className="button button-secondary" href={here} scroll={false}>Close</Link></div>
+        <dl className="detail-grid">
+          <div><dt>Source record</dt><dd>{item.record_href ? <Link href={item.record_href}>{item.record_ref}</Link> : item.record_ref}{item.record_label ? ` · ${item.record_label}` : ''}</dd></div>
+          <div><dt>Record state now</dt><dd>{SOURCE_CHECK_LABELS[state.check]}{item.last_validated_at ? ` · last validation ${moment(item.last_validated_at)}` : ' · never validated'}</dd></div>
+          <div><dt>Status</dt><dd><span className={`status ${STATUS_CLASS[state.status]}`}>{REMEDIATION_STATUS_LABELS[state.status]}</span>{item.reopen_count ? ` · reopened ${item.reopen_count} ${item.reopen_count === 1 ? 'time' : 'times'}` : ''}</dd></div>
+          <div><dt>Priority and department</dt><dd>{SEVERITY_LABELS[item.severity]} · {item.department} · {AREA_LABELS[item.area]}</dd></div>
+          <div><dt>Business impact</dt><dd>{item.impact ?? '—'}</dd></div>
+          <div><dt>Corrective action</dt><dd>{item.action ?? '—'}</dd></div>
+          {item.status === 'resolved' && item.resolved_at ? <div><dt>Resolved</dt><dd>{moment(item.resolved_at)} by {item.resolved_by ? names.get(item.resolved_by) ?? 'Unknown person' : 'Unknown person'}</dd></div> : null}
+          {item.status === 'approved_exception' ? <div className="detail-wide"><dt>Exception</dt><dd>{item.exception_reason} · approved by {item.exception_approved_by ? names.get(item.exception_approved_by) ?? 'Unknown person' : 'Unknown person'}</dd></div> : null}
+        </dl>
+        {state.note ? <p role="status"><strong className={state.status === 'reopened' || (state.check === 'present' && state.drift) ? 'cell-urgent' : undefined}>{state.note}</strong></p> : null}
+        {mayManage ? (
+          <>
+            <ActionForm name="remediation-item" action={updateRemediationAction} className="workflow-form" aria-label="Item details">
+              <input type="hidden" name="return_to" value={back} /><input type="hidden" name="id" value={item.id} /><input type="hidden" name="version" value={item.version} />
+              <div className="field-grid field-grid-three">
+                <label className="field"><span>Status</span><select name="status" defaultValue={item.status}>{statusChoices(profile.role, item.status).map((status) => <option key={status} value={status}>{REMEDIATION_STATUS_LABELS[status]}</option>)}</select></label>
+                <label className="field"><span>Owner</span><select name="owner_id" defaultValue={item.owner_id ?? ''}><option value="">Unassigned</option>{active.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</select></label>
+                <label className="field"><span>Target date <small>optional</small></span><input name="target_date" type="date" defaultValue={item.target_date ?? ''} /></label>
+                <label className="field field-wide"><span>Remarks <small>optional</small></span><textarea name="remarks" rows={3} maxLength={2000} defaultValue={item.remarks ?? ''} /></label>
+                <label className="field field-wide"><span>Evidence <small>optional. A reference or a link, no customer data.</small></span><textarea name="evidence" rows={2} maxLength={2000} defaultValue={item.evidence ?? ''} /></label>
+                <label className="field field-wide"><span>Reason for an exception <small>needed for Approved exception</small></span><textarea name="exception_reason" rows={2} maxLength={1000} defaultValue={item.exception_reason ?? ''} /></label>
+              </div>
+              <SubmitButton>Save item</SubmitButton>
+            </ActionForm>
+            {item.status !== 'approved_exception' ? (
+              <ActionForm name="remediation-validate-one" action={validateRemediationAction} className="button-row" aria-label="Validate this item">
+                <input type="hidden" name="return_to" value={back} /><input type="hidden" name="id" value={item.id} />
+                <SubmitButton className="button-secondary" pendingLabel="Validating…">Validate against the record now</SubmitButton>
+              </ActionForm>
+            ) : null}
+          </>
+        ) : (
+          <dl className="detail-grid">
+            <div><dt>Owner</dt><dd>{item.owner_id ? names.get(item.owner_id) ?? 'Unknown person' : 'Unassigned'}</dd></div>
+            <div><dt>Target date</dt><dd>{item.target_date ? day(item.target_date) : '—'}</dd></div>
+            <div className="detail-wide"><dt>Remarks</dt><dd>{item.remarks ?? '—'}</dd></div>
+            <div className="detail-wide"><dt>Evidence</dt><dd>{item.evidence ?? '—'}</dd></div>
+          </dl>
+        )}
+        <h3 style={{ marginTop: 22 }}>History</h3>
+        <div className="table-wrap"><table className="stack-table">
+          <caption className="sr-only">History of this item, newest first.</caption>
+          <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th></tr></thead>
+          <tbody>{events.map((event) => (
+            <tr key={event.id}>
+              <td data-label="When">{moment(event.occurred_at)}</td>
+              <td data-label="Who">{event.actor_id ? names.get(event.actor_id) ?? 'Unknown person' : 'System'}</td>
+              <td data-label="What">{event.to_status ? `${event.from_status ? `${REMEDIATION_STATUS_LABELS[event.from_status as RemediationStatus] ?? event.from_status} to ` : ''}${REMEDIATION_STATUS_LABELS[event.to_status as RemediationStatus] ?? event.to_status}. ` : ''}{event.note ?? ''}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      </section>
+    )
+  }
+
+  return (
+    <AppShell profile={profile} active="data-quality">
+      <Notice message={query.message} error={query.error} />
+      {heading}
+      {register.failed ? <p role="alert"><strong className="cell-urgent">The register did not load. This is not an empty register. Load the page again.</strong></p> : null}
+      <nav className="summary-line" aria-label="Queues">
+        {QUEUES.map((key) => <Link key={key} href={listHref(PATH, { ...place, queue: key === 'work' ? undefined : key })} scroll={false} aria-current={queue === key ? 'true' : undefined}
+          className={`summary-item${queue === key ? ' summary-item-active' : ''}${counts[key] === 0 ? ' summary-item-empty' : key === 'overdue' || key === 'reopened' ? ' summary-item-urgent' : ''}`}><strong>{counts[key]}</strong> {QUEUE_LABELS[key]}</Link>)}
+      </nav>
+      <section className="workspace-section" aria-labelledby="validation-title">
+        <div className="section-heading"><div><h2 id="validation-title">Validation</h2>
+          <p>{drift === 0 ? 'Every item agrees with the records as they are now.' : `${drift} ${drift === 1 ? 'item differs' : 'items differ'} from the records as they are now. A validation resolves corrected items and reopens items whose defect is back.`}{unknown ? ` ${unknown} ${unknown === 1 ? 'item has' : 'items have'} no answer, because their check did not run or your role does not read the records. These stay as they are.` : ''}</p></div>
+          <div className="button-row">
+            {mayManage && rows.length ? <ActionForm name="remediation-validate" action={validateRemediationAction} aria-label="Validate the register"><input type="hidden" name="return_to" value={here} /><SubmitButton className="button-secondary" pendingLabel="Validating…">Validate all now</SubmitButton></ActionForm> : null}
+            <a className="button button-secondary" href={`${PATH}/export${listHref('', place)}`}>Download (CSV)</a>
+          </div>
+        </div>
+      </section>
+      {detail}
+      <section className="workspace-section" aria-labelledby="items-title">
+        <div className="section-heading"><div><h2 id="items-title">{QUEUE_LABELS[queue]}</h2><p>Overdue first, then priority and target date. An item enters the register from a finding on the Data quality page.</p></div></div>
+        <AutoFilters path={PATH} keep={{ queue: place.queue }} label="Filter items">
+          <label className="field"><span>Search</span><input name="q" type="search" defaultValue={place.q ?? ''} placeholder="Number, reference or remark" /></label>
+          <label className="field"><span>Department</span><select name="department" defaultValue={place.department ?? ''}><option value="">All departments</option>{departments.map((key) => <option key={key} value={key}>{key}</option>)}</select></label>
+          <label className="field"><span>Area</span><select name="area" defaultValue={place.area ?? ''}><option value="">All areas</option>{now.areas.map((key) => <option key={key} value={key}>{AREA_LABELS[key]}</option>)}</select></label>
+          <label className="field"><span>Owner</span><select name="owner" defaultValue={place.owner ?? ''}><option value="">All owners</option><option value="none">Unassigned</option>{owners.map((owner) => <option key={owner.id} value={owner.id}>{owner.name}</option>)}</select></label>
+          <label className="field"><span>Priority</span><select name="severity" defaultValue={place.severity ?? ''}><option value="">All priorities</option>{Object.entries(SEVERITY_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+          {place.q || place.department || place.area || place.owner || place.severity ? <Link className="button button-secondary" href={listHref(PATH, { queue: place.queue })}>Reset</Link> : null}
+        </AutoFilters>
+        {page.total === 0 ? <EmptyState>{rows.length === 0 ? 'No item is on the register yet. Open a finding on the Data quality page and put its records on the register.' : 'No item matches this queue and these filters.'}</EmptyState> : (
+          <div className="table-wrap"><table className="stack-table">
+            <caption className="sr-only">Remediation items. The number opens the item.</caption>
+            <thead><tr><th scope="col">Item</th><th scope="col">Source record</th><th scope="col">Finding</th><th scope="col">Department</th><th scope="col">Owner</th><th scope="col">Priority</th><th scope="col">Target date</th><th scope="col">Status</th><th scope="col">Record now</th></tr></thead>
+            <tbody>{page.rows.map(({ item, standing: state, overdue }) => (
+              <tr key={item.id} aria-current={chosen?.item.id === item.id ? 'true' : undefined}>
+                <td data-label="Item"><Link className="cell-title" href={itemHref(item.id)} scroll={false}>{displayItemNumber(item.item_number)}</Link></td>
+                <td data-label="Source record">{item.record_href ? <Link href={item.record_href}>{item.record_ref}</Link> : item.record_ref}{item.record_label ? <span className="cell-subtitle">{item.record_label}</span> : null}</td>
+                <td data-label="Finding">{item.rule_title}</td>
+                <td data-label="Department">{item.department}</td>
+                <td data-label="Owner">{item.owner_id ? names.get(item.owner_id) ?? 'Unknown person' : 'Unassigned'}</td>
+                <td data-label="Priority"><span className={`status ${SEVERITY_CLASS[item.severity]}`}>{SEVERITY_LABELS[item.severity]}</span></td>
+                <td data-label="Target date">{item.target_date ? <span className={overdue ? 'cell-urgent' : undefined}>{day(item.target_date)}{overdue ? ' · overdue' : ''}</span> : '—'}</td>
+                <td data-label="Status"><span className={`status ${STATUS_CLASS[state.status]}`}>{REMEDIATION_STATUS_LABELS[state.status]}</span></td>
+                <td data-label="Record now">{SOURCE_CHECK_LABELS[state.check]}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )}
+        <Pager path={PATH} query={place} page={page} noun="items" />
+      </section>
+    </AppShell>
+  )
+}

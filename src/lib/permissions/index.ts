@@ -243,6 +243,11 @@ export function canViewDataQuality(profile: { role: Role; is_marketing?: boolean
   return profile.role !== 'sales' || canManageMarketingAs(profile)
 }
 
+/** The remediation register is changed by the roles that own the corrections. The auditor reads it. */
+export function canManageRemediation(profile: { role: Role; is_marketing?: boolean; is_active?: boolean }): boolean {
+  return canViewDataQuality(profile) && profile.role !== 'auditor'
+}
+
 export function canRequestMarketing(role: Role): boolean {
   return role === 'administrator' || role === 'operations' || role === 'sales'
 }
