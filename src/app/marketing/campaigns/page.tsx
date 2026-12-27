@@ -10,6 +10,7 @@ import { MarketingFrame } from '@/features/marketing/MarketingFrame'
 import { PendingDatabase } from '@/features/marketing/MarketingNav'
 import { getAttributionData, getCampaigns, getMarketingPeople, getTouches, hasMarketingOps } from '@/features/marketing/opsQueries'
 import { TrackingBuilder } from '@/features/marketing/TrackingBuilder'
+import { KPIS } from '@/features/reporting/kpis'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { listHref, pageRows, readListState, sortRows } from '@/lib/listState'
 import { canManageMarketingAs, canViewCampaigns } from '@/lib/permissions'
@@ -157,6 +158,9 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
             <td data-label="Booking value">{values(report.unattributed.bookingValue) ?? <span className="muted">None</span>}</td><td colSpan={4}><span className="muted">No spend belongs to these leads.</span></td></tr> : null}
         </tbody></table></div>}
         <Pager path={PATH} query={place} page={page} noun="campaigns" />
+        <details className="report-definitions"><summary>How conversion and orders per lead are computed</summary><div>
+          {KPIS.filter((item) => item.key === 'campaign_conversion' || item.key === 'campaign_orders_per_lead').map((item) => <div key={item.key} className="kpi-definition"><h3>{item.name}</h3><p>{item.definition}</p><dl><div><dt>Formula</dt><dd>{item.formula}</dd></div><div><dt>Counts</dt><dd>{item.includes}</dd></div><div><dt>Leaves out</dt><dd>{item.excludes}</dd></div></dl></div>)}</div>
+        </details>
       </section> : null}
     </MarketingFrame>
   )
