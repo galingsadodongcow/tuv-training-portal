@@ -1,7 +1,6 @@
 import { redirect } from 'next/navigation'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { homePath } from '@/lib/permissions'
-import { logoutAction } from './login/actions'
 import { Button } from '@/components/ui/Button'
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ refused?: string }> }) {
@@ -15,7 +14,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <p className="eyebrow">Access pending</p>
           <h1>Your account is not active yet</h1>
           <p className="muted">Ask a portal administrator to review your role and activate access.</p>
-          <form action={logoutAction}><Button type="submit">Sign out</Button></form>
+          <form action="/api/sign-out" method="post"><Button type="submit">Sign out</Button></form>
         </section>
       </main>
     )

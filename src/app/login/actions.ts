@@ -22,9 +22,3 @@ export async function loginAction(formData: FormData) {
   redirect(profile?.is_active && role && ROLES.includes(role) ? homePath(role) : '/')
 }
 
-export async function logoutAction() {
-  const supabase = await createClient()
-  await supabase.auth.signOut()
-  redirect('/login')
-}
-

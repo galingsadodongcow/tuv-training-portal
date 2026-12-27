@@ -1,7 +1,6 @@
 import { Suspense } from 'react'
 import Link from 'next/link'
 import type { Profile } from '@/types/auth'
-import { logoutAction } from '@/app/login/actions'
 import { navigationGroupsForProfile, type NavigationGroup, type WorkArea } from '@/lib/permissions'
 import { Button } from './ui/Button'
 import { NavIcon } from './NavIcon'
@@ -71,7 +70,7 @@ export function AppShell({
         <div className="topbar-user">
           <span>{profile.full_name}</span>
           <span className="role-label">{authorityLabel}</span>
-          <form action={logoutAction}>
+          <form action="/api/sign-out" method="post">
             <Button className="button-quiet" type="submit">Sign out</Button>
           </form>
         </div>
