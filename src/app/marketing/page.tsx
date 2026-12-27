@@ -312,7 +312,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
           <td data-label="PIMCore product">{row.productLive ? <span className="workflow-status status-active">Live</span> : <span className="workflow-status status-pending">Not live</span>}{row.pimcoreId ? <span className="cell-subtitle">{row.pimcoreId}</span> : null}</td>
           <td data-label="Docebo listing">{row.listingLive ? <span className="workflow-status status-active">Live</span> : <span className="workflow-status status-pending">Not live</span>}{row.doceboId ? <span className="cell-subtitle">{row.doceboId}</span> : null}</td>
           <td data-label="Needs">{row.gaps.length + row.missing.length === 0 ? <span className="muted">Nothing</span> : <>{row.gaps.map((key) => <span className="cell-subtitle" key={key}><strong>{WEBSHOP_GAP_LABELS[key]}</strong></span>)}{row.missing.map((key) => <span className="cell-subtitle" key={key}>{MISSING_FACT_LABELS[key]}</span>)}</>}</td>
-          {mayManage ? <td data-label="Record"><Link className="table-link" href={listHref(PATH, place, { edit: row.session.id })} aria-label={`Record Docebo listing for ${displaySessionNumber(row.session.session_number)}`} scroll={false}>{row.gaps.includes('remove') ? 'Mark removed' : row.gaps.includes('dates') ? 'Dates updated' : row.listingLive ? 'Change' : 'Mark live'}</Link></td> : null}
+          {mayManage ? <td data-label="Record"><Link className="table-link" href={listHref(PATH, place, { edit: row.session.id })} aria-label={`${row.gaps.includes('remove') ? 'Mark removed' : row.gaps.includes('dates') ? 'Dates updated' : row.listingLive ? 'Change' : 'Mark live'}: Docebo listing for ${displaySessionNumber(row.session.session_number)}`} scroll={false}>{row.gaps.includes('remove') ? 'Mark removed' : row.gaps.includes('dates') ? 'Dates updated' : row.listingLive ? 'Change' : 'Mark live'}</Link></td> : null}
         </tr>)}</tbody></table></div>
       )}
       <Pager path={PATH} query={place} page={page} noun="sessions" />
@@ -355,7 +355,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
           <td data-label="Webshop page">{item.url ? <a className="table-link" href={item.url} target="_blank" rel="noreferrer">Open<span className="sr-only"> the webshop page of {item.title} in a new tab</span></a> : <span className="muted">Not on record</span>}</td>
           <td data-label="PIMCore ID">{item.product?.pimcore_id ? <span className="code">{item.product.pimcore_id}</span> : <span className="muted">Not recorded</span>}</td>
           <td data-label="Status"><span className={`workflow-status status-${item.product?.is_live ? 'active' : 'pending'}`}>{item.product?.is_live ? 'Live' : 'Not live'}</span></td>
-          {mayManage ? <td data-label="Record"><Link className="table-link" href={listHref(PATH, place, { edit: item.id })} aria-label={`Record PIMCore product for ${item.code}`} scroll={false}>{item.product?.is_live ? 'Change' : 'Mark live'}</Link></td> : null}
+          {mayManage ? <td data-label="Record"><Link className="table-link" href={listHref(PATH, place, { edit: item.id })} aria-label={`${item.product?.is_live ? 'Change' : 'Mark live'}: PIMCore product for ${item.code}`} scroll={false}>{item.product?.is_live ? 'Change' : 'Mark live'}</Link></td> : null}
         </tr>)}</tbody></table></div>
       )}
       <Pager path={PATH} query={place} page={page} noun="courses" />

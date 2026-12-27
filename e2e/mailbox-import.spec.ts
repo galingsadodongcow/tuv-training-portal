@@ -67,12 +67,12 @@ test('a webshop order is imported, taken by a rep, quoted, and reassigned', asyn
 
   // Melis takes it. Other people keep seeing it, with her name and without her actions.
   await melis.goto(leadPath)
-  await melis.getByRole('button', { name: /^Take INQ-/ }).click()
+  await melis.getByRole('button', { name: /^Take this lead, INQ-/ }).click()
   await expect(melis.getByText('The lead is yours.')).toBeVisible()
   for (const page of [joane, pinky]) {
     await page.goto(leadPath)
     await expect(page.getByRole('complementary', { name: 'Lead actions' })).toContainText('Melis — Sales')
-    await expect(page.getByRole('button', { name: /^Take INQ-|Create quote|Save owner/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Take this lead|Create quote|Save owner/ })).toHaveCount(0)
     await expect(page.getByRole('region', { name: 'Webshop order' })).toContainText(booking)
   }
   // Participant contact details stay with the owner, supervisors, Administrators and Operations.
@@ -100,7 +100,7 @@ test('a webshop order is imported, taken by a rep, quoted, and reassigned', asyn
   await expect(melis.getByRole('complementary', { name: 'Lead actions' })).toContainText('Romely')
   await expect(melis.getByRole('region', { name: 'Webshop order' })).toContainText(booking)
   await expect(melis.getByRole('region', { name: 'Webshop order' }).getByRole('table')).not.toContainText('alex@example.com')
-  await expect(melis.getByRole('button', { name: /^Take INQ-|Create quote|Save owner/ })).toHaveCount(0)
+  await expect(melis.getByRole('button', { name: /^Take this lead|Create quote|Save owner/ })).toHaveCount(0)
   await expect(melis.getByRole('link', { name: /^Open Q-/ })).toHaveCount(0)
 })
 

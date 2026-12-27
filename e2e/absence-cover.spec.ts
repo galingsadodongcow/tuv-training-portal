@@ -22,7 +22,7 @@ test('a sales member names a cover, sees it on My Work, and ends it', async ({ b
   await rep.getByRole('link', { name: 'Plan an absence' }).click()
   await expect(rep.getByRole('heading', { level: 1, name: 'Absence and cover' })).toBeVisible()
   // A run that stopped halfway leaves a cover behind.
-  const mine = rep.getByRole('table', { name: 'Covers' }).getByRole('row').filter({ hasText: 'Sales work' }).getByRole('button', { name: /^End the cover/ })
+  const mine = rep.getByRole('table', { name: 'Covers' }).getByRole('row').filter({ hasText: 'Sales work' }).getByRole('button', { name: /^End now/ })
   if (await mine.count()) { await mine.first().click(); await expect(rep.getByText('Cover ended.')).toBeVisible() }
 
   const plan = rep.getByRole('form', { name: 'Plan a cover' })

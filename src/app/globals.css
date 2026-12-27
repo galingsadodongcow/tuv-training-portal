@@ -95,6 +95,7 @@ details .field { margin-top: 12px; }
 .bell:hover { background: var(--line); }
 .bell-count { position: absolute; top: 1px; right: 0; min-width: 18px; padding: 0 4px; border-radius: 9px; background: var(--danger); color: white; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .stack-table .check-field { margin: 0; }
+.table-wrap + button { margin-top: 14px; }
 .held-mails { margin: 0; padding: 0; list-style: none; }
 .held-mails li + li { border-top: 1px solid var(--line); }
 .held-mails summary { padding: 10px 0; }
@@ -315,6 +316,8 @@ a.timeline-item:hover { border-color: var(--line); background: white; }
   /* The narrow menu shows the search sign. Pointing at the menu or tabbing into it opens the field. */
   .sidebar:not(:hover):not(:focus-within) .find-form input { padding: 0; border-color: transparent; background: transparent; color: transparent; }
   .sidebar:not(:hover):not(:focus-within) .find-form input::placeholder { color: transparent; }
+  /* A press on the sign goes to the field below it, because an empty search has nothing to send. */
+  .sidebar:not(:hover):not(:focus-within) .find-button { pointer-events: none; }
   .sidebar-inner .nav-text { visibility: hidden; }
   .sidebar:hover .sidebar-inner, .sidebar:focus-within .sidebar-inner { width: 240px; box-shadow: 4px 0 16px rgba(17, 24, 39, 0.14); }
   .sidebar:hover .nav-group-label, .sidebar:focus-within .nav-group-label, .sidebar:hover .nav-text, .sidebar:focus-within .nav-text { visibility: visible; }
@@ -376,6 +379,8 @@ a.timeline-item:hover { border-color: var(--line); background: white; }
   .report-follow-up > div:last-child { justify-items: start; }
   .participant-summary { display: grid; }
   .outcome-form { grid-template-columns: 1fr; min-width: 0; }
+  /* WCAG 2.2, 2.5.8: a link in a table is at least 24 by 24 pixels under a finger. */
+  td a:not(.button), th a:not(.button) { display: inline-block; min-width: 24px; min-height: 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

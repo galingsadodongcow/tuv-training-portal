@@ -99,6 +99,15 @@ begin
   assert seen = 0, 'two answers are shown';
   reset role;
   perform academy_v2.set_session_survey(session, 'open', (now() at time zone 'Asia/Manila')::date + 7);
+  -- The closing date itself still takes answers. The day after refuses them, with nobody closing the survey by hand.
+  update academy_v2.session_evaluations set closes_on = (now() at time zone 'Asia/Manila')::date where session_id = session;
+  assert (select state from academy_v2.get_survey_access(tokens[3])) = 'open', 'the survey ends before its closing date is over';
+  update academy_v2.session_evaluations set closes_on = (now() at time zone 'Asia/Manila')::date - 1 where session_id = session;
+  assert (select state from academy_v2.get_survey_access(tokens[3])) = 'closed', 'an expired survey still opens';
+  refused := false;
+  begin perform academy_v2.submit_survey_response(tokens[3], 3, 3, 3, 3, 5, null, null); exception when check_violation then refused := true; end;
+  assert refused, 'an expired survey took an answer';
+  update academy_v2.session_evaluations set closes_on = (now() at time zone 'Asia/Manila')::date + 7 where session_id = session;
   perform academy_v2.submit_survey_response(tokens[3], 3, 3, 3, 3, 5, null, null);
   perform academy_v2.set_session_survey(session, 'close', null);
   set local role authenticated;

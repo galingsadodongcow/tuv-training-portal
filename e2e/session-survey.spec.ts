@@ -71,6 +71,15 @@ test('each participant answers once with a personal link, and results open after
   await answer(links[0], comment)
   await participant.goto(links[0])
   await expect(participant.getByRole('heading', { name: 'You answered this survey already' })).toBeVisible()
+  // On a phone: nothing sideways, and an answer without a rating stays on the page with the entries.
+  await participant.setViewportSize({ width: 390, height: 844 })
+  await participant.goto(links[1])
+  expect(await participant.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+  await participant.locator('input[name="course_rating"][value="5"]').check()
+  await participant.getByRole('button', { name: 'Send answers' }).click()
+  await expect(participant.getByRole('heading', { name: 'Thank you for your feedback' })).toHaveCount(0)
+  expect(await participant.locator('input[name="trainer_rating"]').first().evaluate((field: HTMLInputElement) => field.validity.valueMissing)).toBe(true)
+  await expect(participant.locator('input[name="course_rating"][value="5"]')).toBeChecked()
   await answer(links[1], 'Second answer')
 
   // The link opens the survey and nothing else.

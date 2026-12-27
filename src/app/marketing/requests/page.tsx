@@ -158,7 +158,7 @@ export default async function MarketingRequestsPage({ searchParams }: { searchPa
               <td data-label="Last update">{day(request.updated_at.slice(0, 10))}</td>
               <td data-label="Next action"><div className="row-actions">
                 {mayManage && OPS_OPEN.includes(request.status) ? <Link className="button button-secondary button-small" href={listHref(PATH, { ...place, plan: request.id })} scroll={false} aria-label={`${request.assigned_to ? 'Plan' : 'Assign'} ${displayRequestNumber(request.request_number)}`}>{request.assigned_to ? 'Plan' : 'Assign'}</Link> : null}
-                {mayManage && (request.status === 'new' || request.status === 'awaiting_info') && request.assigned_to ? <SubmitButton className="button-small" name="step" value={`start|${request.id}|${request.version}`} aria-label={`Start ${displayRequestNumber(request.request_number)}`}>{request.status === 'new' ? 'Start' : 'Resume'}</SubmitButton> : null}
+                {mayManage && (request.status === 'new' || request.status === 'awaiting_info') && request.assigned_to ? <SubmitButton className="button-small" name="step" value={`start|${request.id}|${request.version}`} aria-label={`${request.status === 'new' ? 'Start' : 'Resume'} ${displayRequestNumber(request.request_number)}`}>{request.status === 'new' ? 'Start' : 'Resume'}</SubmitButton> : null}
                 <Link className="button button-quiet button-small" href={`${PATH}/${request.id}`} aria-label={`Open ${displayRequestNumber(request.request_number)}`}>Open</Link>
               </div></td>
             </tr>)}</tbody></table></div>
