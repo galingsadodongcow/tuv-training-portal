@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import type { Profile } from '@/types/auth'
 import { navigationGroupsForProfile, type NavigationGroup, type WorkArea } from '@/lib/permissions'
-import { Bell, NotificationLink } from '@/features/notifications/NotificationLink'
+import { NotificationLink } from '@/features/notifications/NotificationLink'
 import { Button } from './ui/Button'
 import { NavIcon } from './NavIcon'
 import { ScrollRegions } from './ScrollRegions'
@@ -90,7 +90,7 @@ export function AppShell({
         <div className="topbar-user">
           <Link href="/preferences" className="topbar-name" title="Your preferences"><span>{profile.full_name}</span></Link>
           <span className="role-label">{authorityLabel}</span>
-          <Suspense fallback={<Bell count={0} />}><NotificationLink /></Suspense>
+          <NotificationLink />
           <form action="/api/sign-out" method="post">
             <Button className="button-quiet" type="submit">Sign out</Button>
           </form>
