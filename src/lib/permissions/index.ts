@@ -103,9 +103,17 @@ export function navigationForProfile(profile: Profile): NavigationItem[] {
   const navigation = navigationForRole(profile.role)
   if (profile.role === 'sales' && profile.is_sales_supervisor) {
     const salesIndex = navigation.findIndex((item) => item.area === 'sales')
-    return [...navigation.slice(0, salesIndex + 1), { href: '/overview', label: 'Team reports', area: 'overview' }, { href: '/pnl', label: 'PnL', area: 'pnl' }, ...navigation.slice(salesIndex + 1)]
+    return withMarketingPages(profile, [...navigation.slice(0, salesIndex + 1), { href: '/overview', label: 'Team reports', area: 'overview' }, { href: '/pnl', label: 'PnL', area: 'pnl' }, ...navigation.slice(salesIndex + 1)])
   }
-  return navigation
+  return withMarketingPages(profile, navigation)
+}
+
+// The Marketing capability opens the Data quality page for its Marketing findings. The menu shows what the page allows.
+function withMarketingPages(profile: Profile, navigation: NavigationItem[]): NavigationItem[] {
+  if (!canViewDataQuality(profile) || navigation.some((item) => item.area === 'data-quality')) return navigation
+  const marketingIndex = navigation.findIndex((item) => item.area === 'marketing')
+  const entry: NavigationItem = { href: '/data-quality', label: 'Data quality', area: 'data-quality' }
+  return marketingIndex < 0 ? [...navigation, entry] : [...navigation.slice(0, marketingIndex), entry, ...navigation.slice(marketingIndex)]
 }
 
 export interface NavigationGroup {

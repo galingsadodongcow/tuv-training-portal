@@ -1,3 +1,5 @@
+import { activeLists } from '@/features/marketing/settings'
+import { getListValues } from '@/features/marketing/settingsQueries'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ActionForm } from '@/components/ui/ActionForm'
@@ -67,7 +69,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
       back={<p className="back-link"><Link href="/marketing/campaigns">Back to the campaign directory</Link></p>}
       actions={mayManage && query.edit !== '1' ? <Link className="button" href={`${path}?edit=1`}>Edit campaign</Link> : null}>
       {mayManage && query.edit === '1' ? <section className="workspace-section" aria-labelledby="edit-campaign"><div className="section-heading"><h2 id="edit-campaign">Edit campaign</h2><Link className="button button-quiet button-small" href={path}>Cancel</Link></div>
-        <CampaignForm campaign={campaign} people={people} returnTo={`${path}?edit=1`} me={profile.id} /></section> : null}
+        <CampaignForm campaign={campaign} people={people} returnTo={`${path}?edit=1`} me={profile.id} lists={activeLists(await getListValues())} /></section> : null}
 
       <section className="workspace-section" aria-labelledby="campaign-facts">
         <div className="section-heading"><div><h2 id="campaign-facts">Campaign</h2><p>Created {manilaTime(campaign.created_at)}. Last change {manilaTime(campaign.updated_at)}{campaign.updated_by && names.has(campaign.updated_by) ? ` by ${names.get(campaign.updated_by)}` : ''}.</p></div></div>

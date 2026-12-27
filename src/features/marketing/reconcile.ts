@@ -49,12 +49,12 @@ export interface VerificationInput {
 
 const dayNumber = (dateKey: string) => Math.round(Date.parse(`${dateKey}T00:00:00Z`) / 86_400_000)
 
-export function verificationEvery(days: number | null): number {
+export function verificationEvery(days: number | null, soonDays: number = VERIFICATION_RULES.soonDays): number {
   if (days === null) return VERIFICATION_RULES.productEvery
-  return days <= VERIFICATION_RULES.soonDays ? VERIFICATION_RULES.soonEvery : VERIFICATION_RULES.sessionEvery
+  return days <= soonDays ? VERIFICATION_RULES.soonEvery : VERIFICATION_RULES.sessionEvery
 }
 
-export function verificationState(input: VerificationInput, today: string): { state: VerificationState; why: string } {
+export function verificationState(input: VerificationInput, today: string, soonDays: number = VERIFICATION_RULES.soonDays): { state: VerificationState; why: string } {
   if (input.removal) return { state: 'removal_required', why: 'The portal record says live, and the session is no longer on sale.' }
   if (!input.sellable) return { state: 'not_applicable', why: 'Not on sale, so there is nothing to verify.' }
   if (input.discrepancyOpen) return { state: 'publication_discrepancy', why: 'A discrepancy was recorded and is not resolved.' }
@@ -62,7 +62,7 @@ export function verificationState(input: VerificationInput, today: string): { st
   if (!input.externalId) return { state: 'missing_reference', why: 'No external ID is on record.' }
   if (!input.live) return { state: 'pending_publication', why: 'An external ID is on record. The record does not say live.' }
   if (!input.lastVerifiedOn || !input.method) return { state: 'recorded_published', why: 'Recorded as live by Marketing. No check with evidence is on record.' }
-  const every = verificationEvery(input.days)
+  const every = verificationEvery(input.days, soonDays)
   const age = dayNumber(today) - dayNumber(input.lastVerifiedOn)
   if (age >= every) return { state: 'verification_overdue', why: `Last check ${age} ${age === 1 ? 'day' : 'days'} ago. This record is checked every ${every} ${every === 1 ? 'day' : 'days'}.` }
   if (input.method === 'manual') return { state: 'manually_verified', why: 'Checked by a person, with evidence on record.' }

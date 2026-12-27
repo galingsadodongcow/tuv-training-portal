@@ -174,6 +174,20 @@ describe('Marketing capability', () => {
     expect(access.canManageMarketingAs(person({ is_marketing: true, is_active: false }))).toBe(false)
   })
 
+  it('shows Data quality in the menu of a sales account with the capability, and nothing else new', () => {
+    const plain = access.navigationForProfile(person({})).map((item) => item.href)
+    const marketer = access.navigationForProfile(person({ is_marketing: true })).map((item) => item.href)
+    expect(plain).not.toContain('/data-quality')
+    expect(marketer).toEqual([...plain.slice(0, plain.indexOf('/marketing')), '/data-quality', ...plain.slice(plain.indexOf('/marketing'))])
+    // A supervisor keeps the supervisor pages and gets the one page more.
+    const supervisor = access.navigationForProfile(person({ is_marketing: true, is_sales_supervisor: true })).map((item) => item.href)
+    expect(supervisor).toContain('/pnl')
+    expect(supervisor.filter((href) => href === '/data-quality')).toHaveLength(1)
+    // Roles that hold the page already keep one entry.
+    expect(access.navigationForProfile(person({ role: 'operations', is_marketing: true })).filter((item) => item.href === '/data-quality')).toHaveLength(1)
+    expect(access.navigationGroupsForProfile(person({ is_marketing: true })).flatMap((group) => group.items).some((item) => item.href === '/data-quality')).toBe(true)
+  })
+
   it('shows campaigns to Marketing, management and audit', () => {
     expect(access.canViewCampaigns(person({ role: 'manager' }))).toBe(true)
     expect(access.canViewCampaigns(person({ role: 'auditor' }))).toBe(true)

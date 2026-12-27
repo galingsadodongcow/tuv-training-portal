@@ -1,3 +1,4 @@
+import { getMarketingSettings } from '@/features/marketing/settingsQueries'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
@@ -29,7 +30,7 @@ export default async function TrainingReadinessPage({ searchParams }: { searchPa
   if (!profile?.is_active || !canViewDelivery(profile.role)) redirect('/')
   const [delivery, webshop, query] = await Promise.all([getDeliveryWorkspace(), getWebshopFacts(), searchParams])
   const today = currentManilaDate()
-  const all = readinessRows(delivery, webshop.facts, today, undefined, webshop.known)
+  const all = readinessRows(delivery, webshop.facts, today, (await getMarketingSettings()).thresholds, webshop.known)
 
   const custom = isDateKey(query.from) || isDateKey(query.to)
   const within = READINESS_WINDOWS.includes(Number(query.within) as (typeof READINESS_WINDOWS)[number]) ? Number(query.within) : 30
