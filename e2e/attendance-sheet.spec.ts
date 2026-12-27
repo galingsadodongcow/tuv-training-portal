@@ -71,6 +71,53 @@ test('one save records attendance for the roster, and a refused row keeps its re
   await save.click()
   await expect(operations.getByRole('status').filter({ hasText: 'Nothing to save. No row was changed.' })).toBeVisible()
 
+  // A colleague saves while this sheet stays open. The page reads the record again without a
+  // reload, and every field follows it, the dropdowns too.
+  const second = rows.nth(1)
+  const full = await field(second, 'minutes').getAttribute('max') ?? ''
+  const colleague = await signedInPage(browser, 'joane.test@tuv-portal.local')
+  await colleague.goto(`${path}?tab=attendance`)
+  const theirs = colleague.locator(`tr[data-participant="${await second.getAttribute('data-participant')}"]`)
+  await field(theirs, 'attendance').selectOption('partial')
+  await field(theirs, 'minutes').fill('75')
+  await colleague.getByRole('button', { name: 'Save attendance' }).click()
+  await expect(colleague.getByRole('status').filter({ hasText: 'Attendance saved for 1 participant.' })).toBeVisible()
+  // This person still sees the old row and changes only the first one. The colleague's row stays.
+  await expect(field(second, 'attendance')).toHaveValue('present')
+  await field(refused, 'score').fill((40 + Math.floor(Math.random() * 900) / 100).toFixed(2))
+  await save.click()
+  await expect(operations.getByRole('status').filter({ hasText: 'Attendance saved for 1 participant.' })).toBeVisible()
+  await expect(field(second, 'minutes')).toHaveValue('75')
+  await expect(field(second, 'attendance')).toHaveValue('partial')
+
+  // The colleague changes it once more, and now this person changes the same row: refused with the reason.
+  await field(theirs, 'minutes').fill('90')
+  await colleague.getByRole('button', { name: 'Save attendance' }).click()
+  await expect(field(theirs, 'minutes')).toHaveJSProperty('defaultValue', '90')
+  await field(second, 'minutes').fill('60')
+  await save.click()
+  await expect(second.locator('.row-problem')).toContainText('A colleague recorded partial, 90 minutes, after you opened this sheet.')
+  await expect(field(second, 'minutes')).toHaveValue('60')
+
+  // Saving again replaces it, now that the person knows.
+  await save.click()
+  await expect(operations.getByRole('status').filter({ hasText: 'Attendance saved for 1 participant.' })).toBeVisible()
+  await expect(field(second, 'minutes')).toHaveValue('60')
+
+  // An open sheet without entries of its own follows the record when the tab is opened again.
+  await colleague.goto(`${path}?tab=attendance`)
+  await expect(field(theirs, 'attendance')).toHaveValue('partial')
+  await field(second, 'attendance').selectOption('present')
+  await field(second, 'minutes').fill(full)
+  await save.click()
+  await expect(field(second, 'minutes')).toHaveJSProperty('defaultValue', full)
+  await colleague.getByRole('navigation', { name: 'Session sections' }).locator('[aria-current="page"]').click()
+  await expect(field(theirs, 'minutes')).toHaveValue(full)
+  await expect(field(theirs, 'attendance')).toHaveValue('present')
+  // The form resets its fields after a save. The dropdown keeps the stored value then too.
+  await field(theirs, 'attendance').evaluate((control: HTMLSelectElement) => control.form?.reset())
+  await expect(field(theirs, 'attendance')).toHaveValue('present')
+
   // The other tabs keep their place in the address.
   await operations.getByRole('link', { name: /^Participants \(\d+\)$/ }).click()
   await expect(operations).toHaveURL(/tab=participants/)
@@ -82,7 +129,7 @@ test('one save records attendance for the roster, and a refused row keeps its re
   const manager = await signedInPage(browser, 'pinky.test@tuv-portal.local')
   await manager.goto(`${path}?tab=attendance`)
   await expect(manager.getByRole('heading', { name: 'Attendance sheet' })).toBeVisible()
-  await expect(manager.getByRole('cell', { name: 'absent' }).first()).toBeVisible()
+  await expect(manager.getByRole('cell', { name: 'Absence' }).first()).toBeVisible()
   await expect(manager.getByRole('button', { name: 'Save attendance' })).toHaveCount(0)
   await expect(manager.locator('tr[data-participant]')).toHaveCount(0)
 })

@@ -1,3 +1,4 @@
+import { RecordSelect } from '@/components/ui/RecordSelect'
 import { serviceText } from '@/features/marketing/settings'
 import { getMarketingSettings } from '@/features/marketing/settingsQueries'
 import Link from 'next/link'
@@ -127,8 +128,8 @@ export default async function MarketingRequestsPage({ searchParams }: { searchPa
           <ActionForm name="marketing-ops-plan" action={planRequestAction} className="workflow-form" aria-label="Plan request">{hidden({ plan: planning.id })}
             <input type="hidden" name="request_id" value={planning.id} /><input type="hidden" name="version" value={planning.version} />
             <div className="field-grid field-grid-three">
-              <label className="field"><span>Marketing owner</span><select name="assignee" defaultValue={planning.assigned_to ?? ''}><option value="">Unassigned</option>{people.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</select></label>
-              <label className="field"><span>Priority</span><select name="priority" defaultValue={planning.priority}>{PRIORITY_ORDER.map((key) => <option key={key} value={key}>{PRIORITY_LABELS[key]} · {serviceWords[key]}</option>)}</select></label>
+              <label className="field"><span>Marketing owner</span><RecordSelect name="assignee" defaultValue={planning.assigned_to ?? ''}><option value="">Unassigned</option>{people.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</RecordSelect></label>
+              <label className="field"><span>Priority</span><RecordSelect name="priority" defaultValue={planning.priority}>{PRIORITY_ORDER.map((key) => <option key={key} value={key}>{PRIORITY_LABELS[key]} · {serviceWords[key]}</option>)}</RecordSelect></label>
               <label className="field"><span>Due date <small>{planning.due_agreed ? 'agreed' : 'from the service level'}</small></span><input name="needed_by" type="date" defaultValue={planning.needed_by} required /></label>
             </div><SubmitButton>Save plan</SubmitButton></ActionForm></div> : null}
 

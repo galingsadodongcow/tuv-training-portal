@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { controlIsDirty } from './ActionForm'
 
 /**
  * A search and filter form that applies itself: a select at once, typed text after a
@@ -25,12 +26,12 @@ export function AutoFilters({ path, keep = {}, label, children }: { path: string
     if (!element) return
     const params = new URLSearchParams(address)
     if (!mounted.current) {
-      // First run. A value that differs from the address was chosen or typed before this
-      // script was ready. Apply it instead of putting the old value back.
+      // First run. A value that differs from what the page showed was chosen or typed before this
+      // script was ready. Apply it. The address is no measure here: a default choice is not in it.
       mounted.current = true
-      const early = Array.from(element.elements).some((control) => (control instanceof HTMLInputElement || control instanceof HTMLSelectElement)
-        && control.name && control.type !== 'hidden' && control.value.trim() !== (params.get(control.name) ?? ''))
-      if (early) { applyRef.current(); return }
+      const early = Array.from(element.elements).some((control) => !!control.getAttribute('name') && controlIsDirty(control))
+      if (early) applyRef.current()
+      return
     }
     for (const control of Array.from(element.elements)) {
       if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement)) continue

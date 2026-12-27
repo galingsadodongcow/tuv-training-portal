@@ -83,7 +83,7 @@ export default async function TrainingReadinessPage({ searchParams }: { searchPa
         </nav>
         <AutoFilters path={PATH} keep={{ cls: view.cls }} label="Filter sessions">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={view.search ?? ''} placeholder="Session, course, trainer or venue" /></label>
-          <label className="field"><span>Period</span><select name="within" defaultValue={custom ? '' : String(within)}>{custom ? <option value="">Custom dates</option> : null}{READINESS_WINDOWS.map((value) => <option key={value} value={value}>Next {value} days</option>)}</select></label>
+          <label className="field"><span>Period</span><select name="within" defaultValue={custom || within === 30 ? '' : String(within)}>{custom ? <option value="">Custom dates</option> : null}{READINESS_WINDOWS.map((value) => <option key={value} value={value === 30 && !custom ? '' : value}>Next {value} days</option>)}</select></label>
           <label className="field"><span>From <small>optional</small></span><input name="from" type="date" defaultValue={view.from ?? ''} min={today} /></label>
           <label className="field"><span>To <small>optional</small></span><input name="to" type="date" defaultValue={view.to ?? ''} min={today} /></label>
           <label className="field"><span>Reason</span><select name="area" defaultValue={view.area ?? ''}><option value="">All reasons</option>{(Object.keys(AREA_LABELS) as ReadinessArea[]).map((key) => <option key={key} value={key}>{AREA_LABELS[key]}</option>)}</select></label>

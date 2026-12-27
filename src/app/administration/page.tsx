@@ -1,3 +1,4 @@
+import { RecordSelect } from '@/components/ui/RecordSelect'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
@@ -20,6 +21,7 @@ import {
   createTrainerAction,
   createTrainerUnavailabilityAction,
   createVenueAction,
+  setCourseAttendanceRuleAction,
 } from '@/features/training/actions'
 import { getTrainingCatalogue } from '@/features/training/queries'
 import { SETUP_TABS, matchesActive, matchesText, setupPlace } from '@/features/training/setup'
@@ -67,6 +69,8 @@ export default async function AdministrationPage({ searchParams }: { searchParam
   const trainerName = new Map(catalogue.trainers.map((item) => [item.id, item.name]))
   const venueName = new Map(catalogue.venues.map((item) => [item.id, item.name]))
   const hasAssessmentSetting = catalogue.courses.some((item) => item.assessment_required !== undefined)
+  const hasAttendanceRule = catalogue.courses.some((item) => item.attendance_rule !== undefined)
+  const ruleCourse = catalogue.courses.find((item) => item.id === query.course && item.attendance_rule)
   const roots = catalogue.categories.filter((item) => !item.parent_id && item.is_active)
   const activeCategories = catalogue.categories.filter((item) => item.is_active)
   const activeCourses = catalogue.courses.filter((item) => item.is_active)
@@ -144,6 +148,12 @@ export default async function AdministrationPage({ searchParams }: { searchParam
           <label className="field"><span>Default minimum participants</span><input name="default_min_participants" type="number" min="1" step="1" defaultValue="8" required /></label>
         </div><SubmitButton disabled={activeCategories.length === 0}>Create course</SubmitButton></ActionForm>) : null}
 
+        {query.add === 'attendance' && view === 'courses' && ruleCourse?.attendance_rule ? formShell(`Attendance rule of ${ruleCourse.code}`, <ActionForm name="administration-attendance-rule" action={setCourseAttendanceRuleAction} className="workflow-form" aria-label="Set attendance rule">{hidden}<input type="hidden" name="course_id" value={ruleCourse.id} /><div className="field-grid field-grid-three">
+          <label className="field"><span>Required attendance in percent <small>optional</small></span><input name="minimum_percent" type="number" min="1" max="100" step="1" defaultValue={ruleCourse.attendance_rule.minimumPercent ?? ''} /><small>Empty: no approved course rule. A certificate then needs the full time, and less waits for a Manager.</small></label>
+          <label className="field"><span>Below the requirement</span><RecordSelect name="override_allowed" defaultValue={String(ruleCourse.attendance_rule.overrideAllowed)}><option value="true">A Manager decides, with a reason</option><option value="false">No certificate, accreditation or regulatory requirement</option></RecordSelect></label>
+          <label className="field field-wide"><span>Who approved this rule, and where it comes from</span><input name="note" minLength={5} maxLength={500} defaultValue={ruleCourse.attendance_rule.note ?? ''} required /></label>
+        </div><SubmitButton>Save attendance rule</SubmitButton></ActionForm>) : null}
+
         {query.add === 'price' && view === 'prices' ? formShell('Add standard price', <ActionForm name="administration-new-3" action={createPriceAction} className="workflow-form" aria-label="Add standard price">{hidden}<div className="field-grid field-grid-three">
           <label className="field field-wide"><span>Course</span><select name="course_id" required defaultValue={query.course && courseOf.get(query.course)?.is_active ? query.course : ''}><option value="" disabled>Choose course</option>{activeCourses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.title}</option>)}</select></label>
           <label className="field"><span>Learning type</span><select name="learning_type">{LEARNING_TYPES.map((type) => <option key={type} value={type}>{LEARNING_TYPE_LABELS[type]}</option>)}</select></label>
@@ -188,6 +198,7 @@ export default async function AdministrationPage({ searchParams }: { searchParam
             { key: 'prices', label: 'Prices', value: (row) => pricesOfCourse.get(row.id) ?? 0, cell: (row) => pricesOfCourse.get(row.id) ? <Link className="table-link" href={href('catalogue', 'prices', { course: row.id })}>{count(pricesOfCourse.get(row.id)!, 'price', 'prices')}</Link> : <Link className="table-link cell-warning" href={href('catalogue', 'prices', { course: row.id, add: 'price' })}>Add a price</Link> },
             { key: 'trainers', label: 'Trainers', value: (row) => trainersOfCourse.get(row.id) ?? 0, cell: (row) => trainersOfCourse.get(row.id) ? <Link className="table-link" href={href('trainers', 'qualifications', { course: row.id })}>{count(trainersOfCourse.get(row.id)!, 'trainer', 'trainers')}</Link> : <Link className="table-link" href={href('trainers', 'qualifications', { course: row.id, add: 'qualification' })}>None yet</Link> },
             ...(hasAssessmentSetting ? [{ key: 'assessment', label: 'Assessment', value: (row: typeof catalogue.courses[number]) => row.assessment_required ? 'Yes' : 'No' }] : []),
+            ...(hasAttendanceRule ? [{ key: 'attendance', label: 'Attendance rule', value: (row: typeof catalogue.courses[number]) => row.attendance_rule?.minimumPercent ?? 0, cell: (row: typeof catalogue.courses[number]) => <Link className="table-link" aria-label={`Set attendance rule for ${row.title}`} href={addHref('attendance', { course: row.id })}>{row.attendance_rule?.minimumPercent ? `${row.attendance_rule.minimumPercent}%${row.attendance_rule.overrideAllowed ? '' : ', no override'}` : row.attendance_rule?.overrideAllowed === false ? 'Full time, no override' : 'Not set'}</Link> }] : []),
           ]}
           actions={hasAssessmentSetting ? (row) => <SubmitButton name="do" value={`${row.assessment_required ? 'assess-off' : 'assess-on'}:${row.id}`} className="button-quiet button-small" aria-label={`${row.assessment_required ? 'Turn off' : 'Turn on'} assessment for ${row.title}`}>{row.assessment_required ? 'Assessment off' : 'Assessment on'}</SubmitButton> : undefined}
         /> : null}
@@ -267,10 +278,10 @@ export default async function AdministrationPage({ searchParams }: { searchParam
           return <>
             {editing ? formShell(`Change access for ${editing.full_name}`, <ActionForm name="administration-4" action={updateProfileAccessAction} className="workflow-form"><input type="hidden" name="id" value={editing.id} /><div className="field-grid field-grid-three">
               {editing.id === profile.id ? <input type="hidden" name="role" value={editing.role} /> : null}{editing.id === profile.id ? <input type="hidden" name="status" value="active" /> : null}
-              <label className="field"><span>Role{editing.id === profile.id ? <small> your own role is changed by another Administrator</small> : null}</span><select name={editing.id === profile.id ? undefined : 'role'} defaultValue={editing.role} disabled={editing.id === profile.id}>{ROLES.map((role) => <option key={role} value={role}>{role[0].toUpperCase() + role.slice(1)}</option>)}</select></label>
-              <label className="field"><span>Sales scope <small>sales role only</small></span><select name="sales_scope" defaultValue={editing.is_sales_supervisor ? 'supervisor' : 'individual'}><option value="individual">Individual scope</option><option value="supervisor">Sales supervisor</option></select></label>
-              <label className="field"><span>Status{editing.id === profile.id ? <small> your own account stays on</small> : null}</span><select name={editing.id === profile.id ? undefined : 'status'} defaultValue={editing.is_active ? 'active' : 'inactive'} disabled={editing.id === profile.id}><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
-              {editing.is_marketing !== undefined ? <label className="field"><span>Marketing work <small>requests, campaigns, webshop records, imports. No user, finance or approval rights. Not for auditors.</small></span><select name="marketing_scope" defaultValue={editing.is_marketing ? 'yes' : 'no'}><option value="no">No</option><option value="yes">Yes</option></select></label> : null}
+              <label className="field"><span>Role{editing.id === profile.id ? <small> your own role is changed by another Administrator</small> : null}</span><RecordSelect name={editing.id === profile.id ? undefined : 'role'} defaultValue={editing.role} disabled={editing.id === profile.id}>{ROLES.map((role) => <option key={role} value={role}>{role[0].toUpperCase() + role.slice(1)}</option>)}</RecordSelect></label>
+              <label className="field"><span>Sales scope <small>sales role only</small></span><RecordSelect name="sales_scope" defaultValue={editing.is_sales_supervisor ? 'supervisor' : 'individual'}><option value="individual">Individual scope</option><option value="supervisor">Sales supervisor</option></RecordSelect></label>
+              <label className="field"><span>Status{editing.id === profile.id ? <small> your own account stays on</small> : null}</span><RecordSelect name={editing.id === profile.id ? undefined : 'status'} defaultValue={editing.is_active ? 'active' : 'inactive'} disabled={editing.id === profile.id}><option value="active">Active</option><option value="inactive">Inactive</option></RecordSelect></label>
+              {editing.is_marketing !== undefined ? <label className="field"><span>Marketing work <small>requests, campaigns, webshop records, imports. No user, finance or approval rights. Not for auditors.</small></span><RecordSelect name="marketing_scope" defaultValue={editing.is_marketing ? 'yes' : 'no'}><option value="no">No</option><option value="yes">Yes</option></RecordSelect></label> : null}
             </div>{editing.role === 'administrator' && activeAdministrators <= 1 ? <p className="form-help">This is the only active Administrator. The portal keeps one active Administrator at all times, so appoint a second one before any change here. Administrators do not approve discounts, certificates or PnL. Those stay with the Manager role.</p> : null}<SubmitButton>Save access</SubmitButton></ActionForm>) : null}
             <AutoFilters path={PATH} keep={{ ...place, sort: query.sort, dir: query.dir }} label="Find users">
               <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Name or role" /></label>

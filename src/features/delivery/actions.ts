@@ -5,7 +5,8 @@ import { redirect } from 'next/navigation'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageDelivery, canSignCertificates } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
-import { encodeProblems, readOutcomeSheet, sameOutcome, SESSION_TABS, type SessionTab, type SheetProblem } from './outcomeSheet'
+import { getAttendanceDetails } from './queries'
+import { encodeProblems, readOutcomeSheet, outcomeMark, rowDecision, SESSION_TABS, type SessionTab, type SheetProblem } from './outcomeSheet'
 import type { Participant } from './types'
 
 type NoticeKind = 'message' | 'error'
@@ -518,29 +519,43 @@ export async function recordOutcomeSheetAction(formData: FormData) {
   const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
   const ids = value(formData, 'participant_ids').split(',').filter(Boolean).slice(0, 500)
+  // Only for the wording of the result. The database decides on its own reading of the schedule.
+  const fullMinutes = Number(value(formData, 'full_minutes')) || 0
   const { rows, problems } = readOutcomeSheet((field) => value(formData, field), ids)
   const supabase = await createClient()
   const { data, error: listError } = await supabase.rpc('list_participants').eq('session_id', sessionId)
   if (listError) finish(returnPath, 'error', databaseMessage(listError))
   const current = new Map(((data ?? []) as Participant[]).filter((item) => item.session_id === sessionId).map((item) => [item.id, item]))
+  const details = await getAttendanceDetails(sessionId)
   const refused: SheetProblem[] = [...problems]
   let saved = 0
+  let toPartial = 0
   for (const row of rows) {
     const participant = current.get(row.participantId)
     if (!participant) {
       refused.push({ participantId: row.participantId, reason: 'This participant is not on this session.' })
       continue
     }
-    if (sameOutcome(row, participant)) continue
+    const decision = rowDecision(row, value(formData, `seen_${row.participantId}`), outcomeMark(participant, details?.get(row.participantId) ?? null))
+    if (decision === 'skip') continue
+    if (decision === 'refuse') {
+      refused.push({ participantId: row.participantId, reason: `A colleague recorded ${participant.attendance_status}, ${participant.attended_minutes ?? 0} minutes, after you opened this sheet. Check with them, or save again to replace it.` })
+      continue
+    }
     const { error } = await supabase.rpc('record_participant_outcome', {
       p_participant_id: row.participantId,
       p_attendance_status: row.attendance,
       p_attended_minutes: row.minutes,
       p_assessment_status: row.assessment,
       p_assessment_score: row.score,
+      // Sent only when chosen, so the call also fits a database without attendance notes.
+      ...(row.detail ? { p_attendance_detail: row.detail } : {}),
     })
     if (error) refused.push({ participantId: row.participantId, reason: databaseMessage(error) })
-    else saved += 1
+    else {
+      saved += 1
+      if (row.attendance === 'present' && row.minutes < fullMinutes) toPartial += 1
+    }
   }
   if (saved) refreshSession(sessionId)
   const people = (count: number) => `${count} participant${count === 1 ? '' : 's'}`
@@ -548,7 +563,7 @@ export async function recordOutcomeSheetAction(formData: FormData) {
     const separator = returnPath.includes('?') ? '&' : '?'
     finish(`${returnPath}${separator}rows=${encodeURIComponent(encodeProblems(refused))}`, 'error', `Saved ${people(saved)}. Not saved: ${people(refused.length)}. Each row below shows its reason.`)
   }
-  finish(returnPath, 'message', saved ? `Attendance saved for ${people(saved)}. Certificate eligibility is updated.` : 'Nothing to save. No row was changed.')
+  finish(returnPath, 'message', saved ? `Attendance saved for ${people(saved)}. Certificate eligibility is updated.${toPartial ? ` ${people(toPartial)} marked present attended less than the full time and now ${toPartial === 1 ? 'shows' : 'show'} as partial.` : ''}` : 'Nothing to save. No row was changed.')
 }
 
 export async function issueCertificateAction(formData: FormData) {

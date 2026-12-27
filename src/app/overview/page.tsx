@@ -136,7 +136,10 @@ export default async function OverviewPage({
   }) : []
   const missedTimeCutoff = new Date().getTime() - 60 * 86_400_000
   // The same test as on the session page: completed, partial attendance, assessment in order, no certificate yet.
+  const noOverride = new Set(delivery.courses.filter((course) => course.attendance_rule?.overrideAllowed === false).map((course) => course.id))
   const missedTimeForDecision = canSignCertificates(profile) && delivery.decisionRule ? delivery.sessions.flatMap((session) => {
+    // A course under an accreditation requirement takes no management decision.
+    if (noOverride.has(session.course_id)) return []
     if (session.status !== 'in_progress' && session.status !== 'completed') return []
     // A row left without a decision drops off the list 60 days after the training.
     if (new Date(session.ends_at).getTime() < missedTimeCutoff) return []

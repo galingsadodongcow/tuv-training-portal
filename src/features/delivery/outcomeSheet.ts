@@ -1,3 +1,4 @@
+import { ATTENDANCE_DETAILS, type AttendanceDetail } from './certification'
 import type { AssessmentStatus, AttendanceStatus } from './types'
 
 /** One row of the attendance sheet, as the person filled it in. */
@@ -7,6 +8,8 @@ export interface OutcomeRow {
   minutes: number
   assessment: 'not_required' | 'passed' | 'failed'
   score: number | null
+  /** Late arrival, early departure or excused absence. Undefined when the sheet has no such field. */
+  detail?: AttendanceDetail | null
 }
 
 export interface SheetProblem {
@@ -41,6 +44,7 @@ export function readOutcomeSheet(get: (field: string) => string, ids: string[]):
     const rawMinutes = get(`minutes_${participantId}`)
     const assessment = get(`assessment_${participantId}`)
     const rawScore = get(`score_${participantId}`)
+    const rawDetail = get(`detail_${participantId}`)
     if (!attendance && !rawMinutes && !assessment && !rawScore) continue
     if (!ATTENDANCE.includes(attendance) || !ASSESSMENT.includes(assessment) || rawMinutes === '') {
       problems.push({ participantId, reason: 'Choose attendance, minutes and assessment.' })
@@ -56,22 +60,40 @@ export function readOutcomeSheet(get: (field: string) => string, ids: string[]):
       problems.push({ participantId, reason: 'Score must be between 0 and 100.' })
       continue
     }
-    rows.push({ participantId, attendance: attendance as OutcomeRow['attendance'], minutes, assessment: assessment as OutcomeRow['assessment'], score })
+    const detail = ATTENDANCE_DETAILS.find((item) => item === rawDetail) ?? null
+    if (detail && (detail === 'excused_absence') !== (attendance === 'absent')) {
+      problems.push({ participantId, reason: 'An excused absence goes with Absent. Late arrival and early departure go with a participant who attended.' })
+      continue
+    }
+    rows.push({ participantId, attendance: attendance as OutcomeRow['attendance'], minutes, assessment: assessment as OutcomeRow['assessment'], score, ...(detail ? { detail } : {}) })
   }
   return { rows, problems }
 }
 
-/** True when the row repeats what is already recorded, so that a save writes no second audit entry. */
-/** Scores are kept with two decimals, so 54.02 on file equals 54.019999999999996 in the form. */
-function sameScore(a: number, b: number): boolean {
-  return Math.round(a * 100) === Math.round(b * 100)
+type RecordedOutcome = { attendance_status: AttendanceStatus; attended_minutes: number | null; assessment_status: AssessmentStatus; assessment_score: number | null }
+
+/**
+ * What the sheet showed for one row when the page was made. It travels with the form, so that a
+ * save tells a row the person changed from a row a colleague changed in the meantime.
+ */
+export function outcomeMark(current: RecordedOutcome, detail: AttendanceDetail | null = null): string {
+  return [current.attendance_status, current.attended_minutes ?? '', current.assessment_status, current.assessment_score === null ? '' : Math.round(Number(current.assessment_score) * 100), detail ?? ''].join('|')
 }
 
-export function sameOutcome(row: OutcomeRow, current: { attendance_status: AttendanceStatus; attended_minutes: number | null; assessment_status: AssessmentStatus; assessment_score: number | null }): boolean {
-  return current.attendance_status === row.attendance
-    && current.attended_minutes === row.minutes
-    && current.assessment_status === row.assessment
-    && (current.assessment_score === null ? row.score === null : row.score !== null && sameScore(Number(current.assessment_score), row.score))
+/** The same mark for a row as the person sends it. */
+export function rowMark(row: OutcomeRow): string {
+  return outcomeMark({ attendance_status: row.attendance, attended_minutes: row.minutes, assessment_status: row.assessment, assessment_score: row.score }, row.detail ?? null)
+}
+
+/**
+ * What to do with one row: skip it when the person left it alone or it is already on file,
+ * refuse it when a colleague changed it after this sheet was opened, and save it otherwise.
+ * An empty mark comes from a page that was opened before this check existed.
+ */
+export function rowDecision(row: OutcomeRow, seen: string, now: string): 'skip' | 'refuse' | 'save' {
+  const sent = rowMark(row)
+  if (sent === now || sent === seen) return 'skip'
+  return seen && seen !== now ? 'refuse' : 'save'
 }
 
 /** Row problems travel in the address after a save, as id~reason pairs. */
