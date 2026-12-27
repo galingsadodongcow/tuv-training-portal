@@ -99,21 +99,21 @@ test('a rejected discount stops the quotation, and a returned order goes back to
   await expect(rep.getByText('Quotation line added.')).toBeVisible()
   await rep.locator('input[name="discount_percent"]').fill('15')
   await rep.getByRole('button', { name: 'Save discount' }).click()
-  await expect(rep.getByText('the Business Owner approves discounts above 10%')).toBeVisible()
+  await expect(rep.getByText('A Manager decides this price')).toBeVisible()
 
   // The manager rejects, with a reason. The rep sees the rejection and what to do next, and no acceptance is offered.
   const reason = `Margin too thin ${stamp}`
   await manager.goto(quotePath)
-  await manager.locator('form', { hasText: 'Reject discount' }).locator('textarea[name="reason"]').fill(reason)
-  await manager.getByRole('button', { name: 'Reject discount' }).click()
-  await expect(manager.locator('.notice')).toContainText('Discount rejected.')
+  await manager.locator('form', { hasText: 'Reject price' }).locator('textarea[name="reason"]').fill(reason)
+  await manager.getByRole('button', { name: 'Reject price' }).click()
+  await expect(manager.locator('.notice')).toContainText('Price rejected.')
   await rep.goto(quotePath)
   await expect(rep.getByRole('main')).toContainText('Raise the net price to within 10% of the list price, then submit again.')
   // The rep reads the manager's reason, who decided and what was asked.
   const decision = rep.getByRole('note', { name: 'Discount decision' })
   await expect(decision).toContainText(reason)
   await expect(decision).toContainText('Pinky')
-  await expect(decision).toContainText('15% was asked')
+  await expect(decision).toContainText('15% below list was asked')
   await expect(decision).toContainText('submit the quotation again')
   await expect(rep.getByRole('button', { name: 'Record customer acceptance' })).toHaveCount(0)
 

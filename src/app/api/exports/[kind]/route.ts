@@ -30,6 +30,7 @@ async function salesExport(kind: string, query: Record<string, string>, profile:
     return download(toCsv(await exportQuotations(query), [
       { header: 'Quotation', value: (row) => displayNumber('Q', row.quotation_number) }, { header: 'Customer', value: (row) => row.customer_name },
       { header: 'Owner', value: (row) => row.owner_name }, { header: 'Discount percent', value: (row) => Number(row.discount_percent) },
+      { header: 'Percent below list price', value: (row) => Number(row.effective_discount_percent ?? row.discount_percent) },
       { header: 'Approval', value: (row) => row.approval_status }, { header: 'Status', value: (row) => row.status },
     ]), 'quotations.csv')
   }

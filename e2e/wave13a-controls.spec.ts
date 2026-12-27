@@ -68,7 +68,7 @@ test('a unit price below the list price counts as a discount, with no discount p
   const below = await draftQuote(rep, (list) => Math.round((list * 0.9 - 0.01) * 100) / 100)
   await expect(rep.locator('input[name="discount_percent"]')).toHaveValue('0')
   await expect(rep.getByTestId('effective-discount')).toContainText('The Manager decides.')
-  await expect(rep.getByText("waiting for the Business Owner's approval")).toBeVisible()
+  await expect(rep.getByText("This price waits for a Manager")).toBeVisible()
   await expect(rep.getByRole('button', { name: 'Submit quotation' })).toHaveCount(0)
   await expect(rep.getByRole('button', { name: 'Approve and issue' })).toHaveCount(0)
 
@@ -79,7 +79,7 @@ test('a unit price below the list price counts as a discount, with no discount p
   await expect(queue.locator(`a[href="${atLimit.path}"]`)).toHaveCount(0)
   await manager.goto(below.path)
   await manager.getByRole('button', { name: 'Approve and issue' }).click()
-  await expect(manager.getByText('Discount approved and quotation issued.')).toBeVisible()
+  await expect(manager.getByText('Price approved and quotation issued.')).toBeVisible()
 })
 
 test('a zero price needs a stated reason and the Manager, and a negative price is refused', async ({ browser }) => {
@@ -100,7 +100,7 @@ test('a zero price needs a stated reason and the Manager, and a negative price i
   await manager.goto(free.path)
   await expect(manager.getByRole('main')).toContainText('Goodwill seat after a cancelled session')
   await manager.getByRole('button', { name: 'Approve and issue' }).click()
-  await expect(manager.getByText('Discount approved and quotation issued.')).toBeVisible()
+  await expect(manager.getByText('Complimentary training approved and quotation issued.')).toBeVisible()
 
   // A negative price never reaches a quotation, also when the field limit is taken away.
   const draft = await draftQuote(rep, (list) => list)

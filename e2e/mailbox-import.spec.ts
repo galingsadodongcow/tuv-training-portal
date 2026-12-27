@@ -1,5 +1,4 @@
-import { burn } from '@kenjiuno/msgreader/lib/Burner.js'
-import { TypeEnum } from '@kenjiuno/msgreader/lib/Reader.js'
+import { outlookFile } from './support/outlook'
 import { expect, test, type Browser, type Page } from './support/test'
 
 const PASSWORD = process.env.ACADEMY_DEV_PASSWORD ?? 'portaldev123'
@@ -12,20 +11,6 @@ async function signIn(browser: Browser, email: string): Promise<Page> {
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
   return page
-}
-
-// All customer details are made up. This repository is public.
-function outlookFile(subject: string, lines: string[]) {
-  const text = (name: string, value: string) => {
-    const bytes = new Uint8Array(Buffer.from(value, 'utf16le'))
-    return { name, type: TypeEnum.DOCUMENT, binaryProvider: () => bytes, length: bytes.length }
-  }
-  const file = burn([
-    { name: 'Root Entry', type: TypeEnum.ROOT, length: 0, children: [1, 2] },
-    text('__substg1.0_0037001F', subject),
-    text('__substg1.0_1000001F', lines.join('\r\n')),
-  ])
-  return { name: 'email.msg', mimeType: 'application/vnd.ms-outlook', buffer: Buffer.from(file) }
 }
 
 async function readEmail(page: Page, file: ReturnType<typeof outlookFile>) {

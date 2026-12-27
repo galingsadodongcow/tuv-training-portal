@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { listHref } from '@/lib/listState'
-import { canAssignLeads, canManageLead, canTakeLeads } from '@/lib/permissions'
+import { canAssignLeads, canManageLead, canTakeLeads, canViewSales } from '@/lib/permissions'
 import type { Profile } from '@/types/auth'
 import { leadRowAction } from './actions'
 import { defaultOwnerView, type LeadQuery } from './leadList'
@@ -63,7 +63,7 @@ export function LeadList({ path, query, keep = {}, data, profile }: {
         </select></label>
         <label className="field"><span>Status</span><select name="status" defaultValue={status}><option value="">Open</option><option value="new">New</option><option value="qualified">Qualified</option><option value="quoted">Quoted</option><option value="won">Won</option><option value="lost">Lost</option><option value="all">All, with won and lost</option></select></label>
         {filtered ? <Link className="button button-secondary" href={listHref(path, { ...keep, sort: query.sort, dir: query.dir })}>Reset</Link> : null}
-        <ExportLink kind="leads" query={query} total={page.total} />
+        {canViewSales(profile.role) ? <ExportLink kind="leads" query={query} total={page.total} /> : null}
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{counts.all === 0 ? 'No leads yet.' : 'No leads match this view.'}</EmptyState> : (
         <ActionForm name="lead-list" action={leadRowAction}>

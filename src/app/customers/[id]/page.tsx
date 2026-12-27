@@ -17,12 +17,18 @@ import { RecordUnavailable } from '@/features/sales/RecordParts'
 import { displayNumber, isOverdueInquiry, LEAD_CHANNELS } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { pageRows } from '@/lib/listState'
-import { canViewCustomers, canWriteSales } from '@/lib/permissions'
+import { canApproveDiscount, canViewCustomers, canViewSales, canWriteSales } from '@/lib/permissions'
 
 export const metadata = { title: 'Customer' }
 
 const words = (value: string) => value.replaceAll('_', ' ')
 const day = (value: string | null | undefined) => value ? manilaDateKey(value) : '—'
+
+/** A record that this role does not open shows as text, not as a link into a refusal. */
+function ActivityRow({ item }: { item: { code: string; href: string | null; title: string; at: string; detail: string } }) {
+  const content = <><span className="code">{item.code}</span><div><strong>{item.title}</strong><p>{day(item.at)} · {item.detail}</p></div></>
+  return item.href ? <Link className="timeline-item" href={item.href}>{content}</Link> : <div className="timeline-item">{content}</div>
+}
 
 export default async function CustomerPage({
   params,
@@ -39,6 +45,7 @@ export default async function CustomerPage({
   if (!customer) return <AppShell profile={profile} active="customers"><RecordUnavailable what="customer" backHref="/customers" backLabel="Open the customer directory" /></AppShell>
 
   const mayWrite = canWriteSales(profile)
+  const mayOpenQuotes = canViewSales(profile.role) || canApproveDiscount(profile)
   const tab = customerTab(query.tab)
   const here = customerReturnPath(id, tab)
   const tabHref = (key: string) => customerReturnPath(id, key)
@@ -70,7 +77,7 @@ export default async function CustomerPage({
   const counts: Record<string, number | null> = { overview: null, contacts: contacts.length, leads: inquiries.length, quotations: quotations.length, orders: orders.length, training: trainings.length, activity: null }
   const activity = [
     ...inquiries.map((item) => ({ at: item.created_at, code: displayNumber('INQ', item.inquiry_number), href: `/leads/${item.id}`, title: `Lead recorded · ${item.status}`, detail: item.requirement_summary })),
-    ...quotations.map((item) => ({ at: item.created_at, code: displayNumber('Q', item.quotation_number), href: `/sales/quotes/${item.id}`, title: `Quotation created · ${item.status}`, detail: `${Number(item.discount_percent)}% discount · approval ${words(item.approval_status)}` })),
+    ...quotations.map((item) => ({ at: item.created_at, code: displayNumber('Q', item.quotation_number), href: mayOpenQuotes ? `/sales/quotes/${item.id}` : null, title: `Quotation created · ${item.status}`, detail: `${Number(item.effective_discount_percent ?? item.discount_percent)}% below list · approval ${words(item.approval_status)}` })),
     ...orders.map((item) => ({ at: item.created_at, code: displayNumber('ORD', item.order_number), href: `/sales/orders/${item.id}`, title: `Order created · ${words(item.status)}`, detail: `Requested start ${item.requested_start_date ?? 'not set'}` })),
   ].sort((a, b) => b.at.localeCompare(a.at))
   const pageNumber = Number(query.page) > 0 ? Number(query.page) : 1
@@ -112,13 +119,13 @@ export default async function CustomerPage({
             <div><dt>Industry</dt><dd>{customer.industry ?? 'Not recorded'}</dd></div>
             <div><dt>Email domain</dt><dd>{customer.email_domain ?? 'Not recorded'}</dd></div>
             <div><dt>Main contact</dt><dd>{contacts.find((item) => item.is_active) ? <Link className="table-link" href={tabHref('contacts')}>{contacts.find((item) => item.is_active)!.full_name}</Link> : 'No active contact'}</dd></div>
-            <div><dt>Status</dt><dd>{STAGE_LABELS[stage]}{stage === 'prospect' ? ' · no order yet' : stage === 'customer' ? ` · ${orders.length} ${orders.length === 1 ? 'order' : 'orders'}` : ''}</dd></div>
+            <div><dt>Status</dt><dd>{STAGE_LABELS[stage]}{stage === 'prospect' ? profile.role === 'sales' && !profile.is_sales_supervisor ? ' · no order of yours' : ' · no order yet' : stage === 'customer' ? ` · ${orders.length} ${orders.length === 1 ? 'order' : 'orders'}` : ''}</dd></div>
             <div className="detail-wide"><dt>Address</dt><dd>{customer.address ?? 'Not recorded'}</dd></div>
           </dl>
         </section>
         <section className="workspace-section" aria-labelledby="recent-title">
           <div className="section-heading"><div><h2 id="recent-title">Latest activity</h2></div>{activity.length > 5 ? <Link className="table-link" href={tabHref('activity')}>All activity</Link> : null}</div>
-          {activity.length === 0 ? <EmptyState>No leads, quotations or orders are visible to you for this customer.</EmptyState> : <div className="timeline-list">{activity.slice(0, 5).map((item) => <Link key={item.href} className="timeline-item" href={item.href}><span className="code">{item.code}</span><div><strong>{item.title}</strong><p>{day(item.at)} · {item.detail}</p></div></Link>)}</div>}
+          {activity.length === 0 ? <EmptyState>No leads, quotations or orders are visible to you for this customer.</EmptyState> : <div className="timeline-list">{activity.slice(0, 5).map((item) => <ActivityRow key={item.code} item={item} />)}</div>}
         </section>
       </> : null}
 
@@ -140,7 +147,7 @@ export default async function CustomerPage({
 
         {tab === 'quotations' ? (() => {
           const page = pageRows(quotations, pageNumber)
-          return quotations.length === 0 ? <EmptyState>No quotations are visible to you for this customer.</EmptyState> : <><div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Quotation</th><th scope="col">Sales owner</th><th scope="col">Discount</th><th scope="col">Approval</th><th scope="col">Valid until</th><th scope="col">Status</th></tr></thead><tbody>{page.rows.map((item) => <tr key={item.id}><td data-label="Quotation"><Link className="code table-link" href={`/sales/quotes/${item.id}`}>{displayNumber('Q', item.quotation_number)}</Link><span className="cell-subtitle">{day(item.created_at)}</span></td><td data-label="Sales owner">{profileName.get(item.owner_id) ?? 'Former sales member'}</td><td data-label="Discount">{Number(item.discount_percent)}%</td><td data-label="Approval">{words(item.approval_status)}</td><td data-label="Valid until">{item.valid_until ?? '—'}</td><td data-label="Status"><span className={`workflow-status status-${item.status}`}>{item.status}</span></td></tr>)}</tbody></table></div><Pager path={`/customers/${id}`} query={pagerQuery} page={page} noun="quotations" /></>
+          return quotations.length === 0 ? <EmptyState>No quotations are visible to you for this customer.</EmptyState> : <><div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Quotation</th><th scope="col">Sales owner</th><th scope="col">Below list</th><th scope="col">Approval</th><th scope="col">Valid until</th><th scope="col">Status</th></tr></thead><tbody>{page.rows.map((item) => <tr key={item.id}><td data-label="Quotation">{mayOpenQuotes ? <Link className="code table-link" href={`/sales/quotes/${item.id}`}>{displayNumber('Q', item.quotation_number)}</Link> : <span className="code">{displayNumber('Q', item.quotation_number)}</span>}<span className="cell-subtitle">{day(item.created_at)}</span></td><td data-label="Sales owner">{profileName.get(item.owner_id) ?? 'Former sales member'}</td><td data-label="Below list">{Number(item.effective_discount_percent ?? item.discount_percent)}%</td><td data-label="Approval">{words(item.approval_status)}</td><td data-label="Valid until">{item.valid_until ?? '—'}</td><td data-label="Status"><span className={`workflow-status status-${item.status}`}>{item.status}</span></td></tr>)}</tbody></table></div><Pager path={`/customers/${id}`} query={pagerQuery} page={page} noun="quotations" /></>
         })() : null}
 
         {tab === 'orders' ? (() => {
@@ -155,7 +162,7 @@ export default async function CustomerPage({
 
         {tab === 'activity' ? (() => {
           const page = pageRows(activity, pageNumber)
-          return activity.length === 0 ? <EmptyState>No leads, quotations or orders are visible to you for this customer.</EmptyState> : <><div className="timeline-list">{page.rows.map((item) => <Link key={item.href} className="timeline-item" href={item.href}><span className="code">{item.code}</span><div><strong>{item.title}</strong><p>{day(item.at)} · {item.detail}</p></div></Link>)}</div><Pager path={`/customers/${id}`} query={pagerQuery} page={page} noun="records" /></>
+          return activity.length === 0 ? <EmptyState>No leads, quotations or orders are visible to you for this customer.</EmptyState> : <><div className="timeline-list">{page.rows.map((item) => <ActivityRow key={item.code} item={item} />)}</div><Pager path={`/customers/${id}`} query={pagerQuery} page={page} noun="records" /></>
         })() : null}
       </section> : null}
     </AppShell>

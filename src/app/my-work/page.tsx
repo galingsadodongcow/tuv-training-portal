@@ -119,9 +119,23 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     id: `returned-${order.id}`, queue: 'sales', what: displayNumber('ORD', order.order_number), context: customerName.get(order.customer_id) ?? null,
     why: `Returned: ${order.operations_note ?? 'Correct and resend the handoff.'}`, owner: person(order.sales_owner_id), due: null, action: 'Correct the order', href: `/sales/orders/${order.id}`,
   })
+  // Each quotation and order of Sales stands under To do while Sales holds the next step, and under Waiting while a colleague holds it.
+  const sells = profile.role === 'sales' || profile.role === 'administrator'
+  const orderedQuotations = new Set(workspace.orders.map((item) => item.quotation_id))
+  for (const quotation of sells ? workspace.quotations : []) {
+    const label = { queue: 'quotations' as const, what: displayNumber('Q', quotation.quotation_number), context: customerName.get(quotation.customer_id) ?? null, owner: person(quotation.owner_id), due: null, href: `/sales/quotes/${quotation.id}` }
+    if (quotation.status === 'draft' && quotation.approval_status === 'rejected') add({ id: `rejected-${quotation.id}`, ...label, why: 'A Manager rejected the price. Read the reason, correct the quotation and submit it again.', action: 'Correct the quotation' })
+    if (quotation.status === 'accepted' && !orderedQuotations.has(quotation.id)) add({ id: `accepted-${quotation.id}`, ...label, why: 'The customer accepted. Create the order.', action: 'Create the order' })
+  }
+  for (const order of sells ? workspace.orders : []) {
+    const label = { what: displayNumber('ORD', order.order_number), context: customerName.get(order.customer_id) ?? null, href: `/sales/orders/${order.id}`, action: 'Open the order' }
+    if (order.status === 'draft') add({ id: `prepare-${order.id}`, queue: 'quotations', ...label, why: `${order.contact_id ? '' : 'The customer contact is missing. '}Fill in the handoff facts and send the order to Operations.`, owner: person(order.sales_owner_id), due: order.requested_start_date, action: 'Prepare the order' })
+    // An administrator already reads these under the handoffs of Operations.
+    if (order.status === 'pending_operations' && !isOperations) add({ id: `sent-${order.id}`, queue: 'fulfillment', ...label, why: 'Sent to Operations. Not accepted yet.', owner: order.operations_target_id ? person(order.operations_target_id) : 'Operations', due: null, waiting: true })
+  }
   for (const inquiry of overdueFollowUps) add({
     id: `follow-${inquiry.id}`, queue: 'sales', what: displayNumber('INQ', inquiry.inquiry_number), context: customerName.get(inquiry.customer_id) ?? null,
-    why: inquiry.next_action ?? 'Record the next commercial action.', owner: person(inquiry.owner_id), due: inquiry.follow_up_on, action: 'Open the lead', href: `/leads/${inquiry.id}`,
+    why: inquiry.next_action ?? 'The follow-up date has passed. Set the next action and a new date on the lead.', owner: person(inquiry.owner_id), due: inquiry.follow_up_on, action: 'Open the lead', href: `/leads/${inquiry.id}`,
   })
   for (const { bid, nextStep, customerId } of bidActions) add({
     id: `bid-${bid.id}`, queue: 'bids', what: displayBidNumber(bid), context: customerId ? customerName.get(customerId) ?? null : null,
@@ -179,14 +193,16 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   if (unqualified.length) add({ id: 'setup-trainers', queue: 'setup', what: groupedLine(unqualified.length, 'active trainer', 'active trainers'), context: unqualified.slice(0, 3).map((item) => item.item).join(', ') + (unqualified.length > 3 ? ' and more' : ''), why: 'No course qualification on record. These trainers cannot be scheduled.', owner: 'Administrator', due: null, action: 'Open qualifications', href: '/administration?tab=trainers&view=qualifications' })
   for (const item of readiness.filter((entry) => !entry.id.startsWith('course-') && !entry.id.startsWith('trainer-'))) add({ id: `setup-${item.id}`, queue: 'setup', what: item.item, context: null, why: item.reason, owner: 'Administrator', due: null, action: 'Open venues', href: '/administration?tab=venues' })
 
-  // Work that is with someone else. The person follows it and does nothing yet.
+  // Work that is with someone else, and the orders Operations holds.
   for (const quotation of waitingDiscounts) add({
     id: `discount-${quotation.id}`, queue: 'approvals', what: displayNumber('Q', quotation.quotation_number), context: customerName.get(quotation.customer_id) ?? null,
-    why: quotation.approval_basis === 'complimentary' ? 'Complimentary training waits for approval.' : quotation.approval_basis === 'no_list_price' ? 'A price without an approved list price waits for approval.' : `An effective discount of ${Number(quotation.effective_discount_percent ?? quotation.discount_percent)}% waits for approval.`, owner: 'Business Owner', due: quotation.valid_until, action: 'Open the quotation', href: `/sales/quotes/${quotation.id}`, waiting: true,
+    why: quotation.approval_basis === 'complimentary' ? 'Complimentary training waits for approval.' : quotation.approval_basis === 'no_list_price' ? 'A price without an approved list price waits for approval.' : `An effective discount of ${Number(quotation.effective_discount_percent ?? quotation.discount_percent)}% waits for approval.`, owner: 'Manager', due: quotation.valid_until, action: 'Open the quotation', href: `/sales/quotes/${quotation.id}`, waiting: true,
   })
   for (const order of activeDelivery) add({
     id: `active-${order.id}`, queue: 'fulfillment', what: displayNumber('ORD', order.order_number), context: `${customerName.get(order.customer_id) ?? 'Customer'} · requested start ${order.requested_start_date ?? 'not set'}`,
-    why: order.status === 'fulfillment' ? 'Training is being delivered.' : 'Accepted by Operations. Schedule and deliver.', owner: 'Operations', due: null, action: 'Open the order', href: `/sales/orders/${order.id}`, waiting: true,
+    why: order.status === 'fulfillment' ? 'Training is being delivered. Complete the order after the last session.' : 'Accepted by Operations. Schedule the lines and start fulfillment.', owner: order.operations_owner_id ? person(order.operations_owner_id) : 'Operations', due: null, action: 'Open the order', href: `/sales/orders/${order.id}`,
+    // An accepted order needs a schedule from Operations. In delivery it only waits for the training days.
+    waiting: order.status === 'fulfillment',
   })
 
   const view = query.view === 'waiting' ? 'waiting' : 'todo'

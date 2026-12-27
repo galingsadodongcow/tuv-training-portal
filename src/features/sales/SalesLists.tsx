@@ -45,14 +45,14 @@ export function QuotationList({ path, query, keep, data }: { path: string; query
           <SortHeader {...sortProps} column="quotation">Quotation</SortHeader>
           <SortHeader {...sortProps} column="customer">Customer</SortHeader>
           <SortHeader {...sortProps} column="owner">Owner</SortHeader>
-          <SortHeader {...sortProps} column="discount">Discount</SortHeader>
+          <SortHeader {...sortProps} column="discount">Below list</SortHeader>
           <SortHeader {...sortProps} column="approval">Approval</SortHeader>
           <SortHeader {...sortProps} column="status">Status</SortHeader>
         </tr></thead><tbody>{page.rows.map((quotation) => <tr key={quotation.id}>
           <td data-label="Quotation"><Link className="code table-link" href={`/sales/quotes/${quotation.id}`}>{displayNumber('Q', quotation.quotation_number)}</Link></td>
           <td data-label="Customer">{quotation.customer_name}</td>
           <td data-label="Owner">{quotation.owner_name ?? '—'}</td>
-          <td data-label="Discount">{Number(quotation.discount_percent)}%</td>
+          <td data-label="Below list">{Number(quotation.effective_discount_percent ?? quotation.discount_percent)}%</td>
           <td data-label="Approval"><span className={`workflow-status status-${quotation.approval_status}`}>{words(quotation.approval_status)}</span></td>
           <td data-label="Status"><span className={`workflow-status status-${quotation.status}`}>{quotation.status}</span></td>
         </tr>)}</tbody></table></div>

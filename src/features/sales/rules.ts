@@ -24,6 +24,48 @@ export function canReassignInquiry(inquiry: Inquiry): boolean {
   return inquiry.status !== 'lost'
 }
 
+const FIELD_RULES: [string, string][] = [
+  ['quotation_lines_currency', 'Enter a currency code of three letters, for example PHP.'],
+  ['quotation_lines_unit_price', 'Enter the unit price as zero or more.'],
+  ['quotation_lines_participant_count', 'Enter the participants as a whole number above zero.'],
+  ['inquiries_next_action', 'Write the next action in 3 to 300 characters.'],
+  ['inquiries_requirement_summary', 'Describe the training requirement in 5 to 1,000 characters.'],
+  ['inquiries_participant_estimate', 'Enter the participant estimate as a whole number above zero.'],
+  ['contacts_phone', 'Enter the phone number in 7 to 40 characters.'],
+  ['contacts_email', 'Enter a complete email address, for example name@company.com.'],
+  ['contacts_full_name', 'Enter the contact name in 2 to 120 characters.'],
+  ['contacts_job_title', 'Enter the job title in 2 to 100 characters.'],
+  ['customers_email_domain', 'Enter the email domain without a name or an address, for example company.com.'],
+  ['customers_name', 'Enter the company name in 2 to 160 characters.'],
+  ['customers_address', 'Enter the address in 3 to 500 characters.'],
+  ['customers_industry', 'Enter the industry in 2 to 100 characters.'],
+  ['customers_sap_customer_number', 'Enter the SAP customer number as 5 to 10 digits.'],
+  ['orders_delivery_notes', 'Write the delivery notes in 10 to 1,000 characters.'],
+]
+
+/** Names the field and its rule for a value that the database refused. */
+export function constraintMessage(message: string): string {
+  const name = /check constraint "([^"]+)"/.exec(message)?.[1] ?? ''
+  return FIELD_RULES.find(([start]) => name.startsWith(start))?.[1] ?? 'One value is too short, too long or not allowed. Check the fields and save again.'
+}
+
+export const PRICE_CHANGED = 'This quotation changed after you opened the page. Review it again.'
+
+/** True when the quotation moved on since the page showed it, or when the page does not say what it showed. */
+export function isStalePrice(seen: string, now: string | null | undefined): boolean {
+  return !seen || !now || seen !== now
+}
+
+/** One total per currency. Amounts of different currencies are never added together. */
+export function totalsByCurrency(lines: Pick<QuotationLine, 'unit_price' | 'participant_count' | 'currency'>[], discountPercent = 0) {
+  const sums = new Map<string, number>()
+  for (const line of lines) sums.set(line.currency, (sums.get(line.currency) ?? 0) + Number(line.unit_price) * line.participant_count)
+  return [...sums].map(([currency, subtotal]) => {
+    const discount = subtotal * (Number(discountPercent) / 100)
+    return { currency, subtotal, discount, total: subtotal - discount }
+  })
+}
+
 export function quotationTotals(lines: QuotationLine[], discountPercent: number) {
   const subtotal = lines.reduce((sum, line) => sum + Number(line.unit_price) * line.participant_count, 0)
   const discount = subtotal * (Number(discountPercent) / 100)
@@ -87,19 +129,19 @@ export function displayNumber(prefix: 'INQ' | 'Q' | 'ORD' | 'SES', value: number
 }
 
 /** The one next step of a record and who holds it. Shown at the top of the record page. */
-export interface NextStep { text: string; holder: 'Sales' | 'Sales Supervisor' | 'Business Owner' | 'Operations' | 'Customer' | null }
+export interface NextStep { text: string; holder: 'Sales' | 'Sales Supervisor' | 'Manager' | 'Operations' | 'Customer' | null }
 
 export function leadNextStep(inquiry: Pick<Inquiry, 'status' | 'owner_id'>, facts: { isOrder: boolean; hasQuotation: boolean }): NextStep {
   if (inquiry.status === 'won') return { text: 'Won. Follow the order.', holder: null }
   if (inquiry.status === 'lost') return { text: 'Lost. No step is open.', holder: null }
   if (inquiry.owner_id === null) return { text: 'Give this lead a Sales owner.', holder: 'Sales' }
-  if (facts.hasQuotation) return { text: 'Work on the quotation.', holder: 'Sales' }
+  if (facts.hasQuotation || inquiry.status === 'quoted') return { text: 'Work on the quotation.', holder: 'Sales' }
   if (inquiry.status === 'new' && !facts.isOrder) return { text: 'Qualify the lead.', holder: 'Sales' }
   return { text: 'Create the quotation.', holder: 'Sales' }
 }
 
 export function quotationNextStep(quotation: Pick<Quotation, 'status' | 'approval_status'>, facts: { lineCount: number; hasOrder: boolean }): NextStep {
-  if (quotation.approval_status === 'pending') return { text: 'Decide the price below the approved list price.', holder: 'Business Owner' }
+  if (quotation.approval_status === 'pending') return { text: 'Decide the price of this quotation.', holder: 'Manager' }
   if (quotation.status === 'draft') {
     if (facts.lineCount === 0) return { text: 'Add at least one course line.', holder: 'Sales' }
     if (quotation.approval_status === 'rejected') return { text: 'Raise the net price to within 10% of the list price, then submit again.', holder: 'Sales' }

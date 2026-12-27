@@ -46,7 +46,7 @@ export async function getLeadList(query: LeadQuery, profile: Profile): Promise<L
 
 export const QUOTATION_COLUMNS = ['quotation', 'customer', 'owner', 'discount', 'approval', 'status'] as const
 export const ORDER_COLUMNS = ['order', 'customer', 'owner', 'requested', 'status'] as const
-export interface QuotationRow { id: string; quotation_number: number; customer_id: string; owner_id: string; status: string; discount_percent: number; approval_status: string; customer_name: string | null; owner_name: string | null }
+export interface QuotationRow { id: string; quotation_number: number; customer_id: string; owner_id: string; status: string; discount_percent: number; effective_discount_percent?: number | null; approval_status: string; customer_name: string | null; owner_name: string | null }
 export interface QuotationCounts { open: number; pending: number; accepted: number; all: number }
 export interface OrderRow { id: string; order_number: number; customer_id: string; sales_owner_id: string; status: string; requested_start_date: string | null; customer_name: string | null; owner_name: string | null }
 export interface OrderCounts { active: number; draft: number; returned: number; all: number }

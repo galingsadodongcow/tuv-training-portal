@@ -21,6 +21,7 @@ export interface WorkItem {
 export const WORK_QUEUES = {
   leads: 'Leads without an owner',
   sales: 'Returned orders and follow-ups',
+  quotations: 'Quotations and orders to finish',
   bids: 'RFQ and RFP responses',
   handoffs: 'Handoffs to decide',
   delivery: 'Delivery',
@@ -28,8 +29,8 @@ export const WORK_QUEUES = {
   evaluations: 'Evaluations',
   marketing: 'Marketing',
   setup: 'Setup gaps',
-  approvals: 'With the Business Owner',
-  fulfillment: 'Orders in delivery',
+  approvals: 'With a Manager',
+  fulfillment: 'Orders with Operations',
 } as const
 export type WorkQueue = keyof typeof WORK_QUEUES
 

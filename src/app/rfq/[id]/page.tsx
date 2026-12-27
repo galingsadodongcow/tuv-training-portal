@@ -47,7 +47,6 @@ export default async function BidPage({
   </ActionForm>
 
   const salesSteps = maySell ? <>
-    {bid.status === 'drafting' && bid.response_amount !== null ? step('request_approval', 'Request approval') : null}
     {bid.status === 'approved' ? step('submit', 'Mark as submitted') : null}
     {bid.status === 'submitted' ? <>{step('won', 'Record as won')}{step('lost', 'Record as lost', { reason: 'Why we lost', secondary: true })}</> : null}
     {['pending_approval', 'approved'].includes(bid.status) ? step('reopen', 'Reopen to change', { secondary: true }) : null}
@@ -73,12 +72,13 @@ export default async function BidPage({
             <input type="hidden" name="request_id" value={bid.id} /><input type="hidden" name="version" value={bid.version} />
             <div className="field-grid">
               <label className="field field-wide"><span>Scope</span><textarea name="scope" rows={4} minLength={5} maxLength={2000} required defaultValue={bid.scope} /></label>
-              <label className="field"><span>Response amount</span><input name="response_amount" inputMode="decimal" pattern="\d{1,12}(\.\d{1,2})?" title="Numbers only, up to two decimals" defaultValue={bid.response_amount ?? ''} /></label>
+              <label className="field"><span>Response amount</span><input name="response_amount" inputMode="decimal" placeholder="450,000.00" defaultValue={bid.response_amount ?? ''} /></label>
               <label className="field"><span>Due date</span><input name="due_on" type="date" required defaultValue={bid.due_on} /></label>
               <label className="field"><span>Customer reference <small>optional</small></span><input name="customer_reference" minLength={2} maxLength={100} defaultValue={bid.customer_reference ?? ''} /></label>
               <label className="field"><span>Document link <small>optional</small></span><input name="document_url" type="url" maxLength={1000} placeholder="https://" defaultValue={bid.document_url ?? ''} /></label>
             </div>
-            <SubmitButton>Save response</SubmitButton>
+            <div className="row-actions"><SubmitButton name="step" value="save">Save response</SubmitButton>{bid.status === 'drafting' && bid.response_amount !== null ? <SubmitButton name="step" value="request" className="button-secondary" pendingLabel="Sending…">Request approval</SubmitButton> : null}</div>
+            {bid.status === 'drafting' && bid.response_amount !== null ? <p className="form-help">Request approval saves these fields first.</p> : null}
           </ActionForm> : <div className="form-spaced"><dl className="detail-grid">
             <div><dt>Scope</dt><dd>{bid.scope}</dd></div>
             <div><dt>Response amount</dt><dd>{amount}</dd></div>
