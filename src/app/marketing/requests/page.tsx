@@ -1,3 +1,5 @@
+import { serviceText } from '@/features/marketing/settings'
+import { getMarketingSettings } from '@/features/marketing/settingsQueries'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ActionForm } from '@/components/ui/ActionForm'
@@ -12,7 +14,7 @@ import { openRequestAction, planRequestAction, saveNonWorkingDayAction, stepRequ
 import { getCampaignOptions, getMarketingPeople, getNonWorkingDays, getOpenRequests, getRequestPage, hasMarketingOps, type RequestFilter } from '@/features/marketing/opsQueries'
 import { OPS_OPEN, OPS_STATUS_CLASS, OPS_STATUS_LABELS, ORIGIN_LABELS, type OpsRequest } from '@/features/marketing/opsTypes'
 import { displayRequestNumber, MARKETING_KINDS } from '@/features/marketing/rules'
-import { dueGroup, PRIORITY_LABELS, PRIORITY_ORDER, SERVICE_TEXT, type MarketingPriority } from '@/features/marketing/sla'
+import { dueGroup, PRIORITY_LABELS, PRIORITY_ORDER, type MarketingPriority } from '@/features/marketing/sla'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { listHref, PAGE_SIZE, readListState, type Page } from '@/lib/listState'
 import { canManageMarketingAs, canRequestMarketing } from '@/lib/permissions'
@@ -64,6 +66,8 @@ export default async function MarketingRequestsPage({ searchParams }: { searchPa
     </MarketingFrame>
   }
   const mayManage = canManageMarketingAs(profile)
+  const serviceDays = (await getMarketingSettings()).serviceDays
+  const serviceWords = Object.fromEntries(PRIORITY_ORDER.map((key) => [key, serviceText(serviceDays[key])])) as Record<(typeof PRIORITY_ORDER)[number], string>
   const mayRequest = mayManage || canRequestMarketing(profile.role)
   const today = currentManilaDate()
   const view: View = VIEWS.includes(query.view as View) ? query.view as View : 'open'
@@ -94,7 +98,7 @@ export default async function MarketingRequestsPage({ searchParams }: { searchPa
   const dueCell = (request: OpsRequest) => {
     const group = OPS_OPEN.includes(request.status) ? dueGroup(request.needed_by, today) : null
     return <>{day(request.needed_by)}{group === 'overdue' ? <span className="cell-subtitle cell-urgent">Overdue</span> : group === 'today' ? <span className="cell-subtitle cell-urgent">Due today</span> : null}
-      <span className="cell-subtitle">{request.due_agreed ? 'Agreed date' : `Service level: ${SERVICE_TEXT[request.priority]}`}</span></>
+      <span className="cell-subtitle">{request.due_agreed ? 'Agreed date' : `Service level: ${serviceWords[request.priority]}`}</span></>
   }
 
   return (
@@ -113,7 +117,7 @@ export default async function MarketingRequestsPage({ searchParams }: { searchPa
           <ActionForm name="marketing-ops-new" action={openRequestAction} className="workflow-form" aria-label="New request">{hidden({ new: '1' })}<div className="field-grid field-grid-three">
             <label className="field"><span>What do you need?</span><input name="title" minLength={5} maxLength={160} required /></label>
             <label className="field"><span>Type</span><select name="kind" required defaultValue=""><option value="" disabled>Choose type</option>{Object.entries(MARKETING_KINDS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-            <label className="field"><span>Priority</span><select name="priority" defaultValue="normal">{PRIORITY_ORDER.map((key) => <option key={key} value={key}>{PRIORITY_LABELS[key]} · {SERVICE_TEXT[key]}</option>)}</select></label>
+            <label className="field"><span>Priority</span><select name="priority" defaultValue="normal">{PRIORITY_ORDER.map((key) => <option key={key} value={key}>{PRIORITY_LABELS[key]} · {serviceWords[key]}</option>)}</select></label>
             <label className="field"><span>Agreed date <small>optional. Empty uses the service level.</small></span><input name="needed_by" type="date" min={today} /></label>
             {campaigns?.length ? <label className="field"><span>Campaign <small>optional</small></span><select name="campaign_id" defaultValue=""><option value="">None</option>{campaigns.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}</select></label> : null}
             <label className="field field-wide"><span>Details <small>optional</small></span><textarea name="details" rows={3} maxLength={2000} /></label>
@@ -124,7 +128,7 @@ export default async function MarketingRequestsPage({ searchParams }: { searchPa
             <input type="hidden" name="request_id" value={planning.id} /><input type="hidden" name="version" value={planning.version} />
             <div className="field-grid field-grid-three">
               <label className="field"><span>Marketing owner</span><select name="assignee" defaultValue={planning.assigned_to ?? ''}><option value="">Unassigned</option>{people.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</select></label>
-              <label className="field"><span>Priority</span><select name="priority" defaultValue={planning.priority}>{PRIORITY_ORDER.map((key) => <option key={key} value={key}>{PRIORITY_LABELS[key]} · {SERVICE_TEXT[key]}</option>)}</select></label>
+              <label className="field"><span>Priority</span><select name="priority" defaultValue={planning.priority}>{PRIORITY_ORDER.map((key) => <option key={key} value={key}>{PRIORITY_LABELS[key]} · {serviceWords[key]}</option>)}</select></label>
               <label className="field"><span>Due date <small>{planning.due_agreed ? 'agreed' : 'from the service level'}</small></span><input name="needed_by" type="date" defaultValue={planning.needed_by} required /></label>
             </div><SubmitButton>Save plan</SubmitButton></ActionForm></div> : null}
 

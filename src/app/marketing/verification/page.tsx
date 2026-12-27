@@ -1,3 +1,4 @@
+import { getMarketingSettings } from '@/features/marketing/settingsQueries'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ActionForm } from '@/components/ui/ActionForm'
@@ -44,7 +45,8 @@ export default async function VerificationPage({ searchParams }: { searchParams:
   const mayManage = ops && canManageMarketingAs(profile)
   const today = currentManilaDate()
   const kind = query.kind === 'products' ? 'products' : 'sessions'
-  const rows = marketingRows(delivery, marketing, new Date(), today)
+  const settings = await getMarketingSettings()
+  const rows = marketingRows(delivery, marketing, new Date(), today, settings.thresholds)
   const sessionFields = new Map(listings.sessions.map((item) => [item.session_id, item]))
   const courseFields = new Map(listings.courses.map((item) => [item.course_id, item]))
   const names = new Map(people.map((person) => [person.id, person.full_name]))
@@ -54,7 +56,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
   if (kind === 'sessions') {
     lines = rows.map((row) => {
       const fields = sessionFields.get(row.session.id)
-      const result = verificationState({ sellable: row.sellable, externalId: row.doceboId, live: row.listingLive, lastVerifiedOn: verifiedOn(fields), method: fields?.verification_method ?? null, unverified: (fields?.unverified_fields ?? []).filter((field) => REQUIRED.has(field)).map((field) => VERIFICATION_FIELD_LABELS[field]), discrepancyOpen: fields?.discrepancy_status === 'open', datesDiffer: row.gaps.includes('dates'), removal: row.gaps.includes('remove'), days: row.days }, today)
+      const result = verificationState({ sellable: row.sellable, externalId: row.doceboId, live: row.listingLive, lastVerifiedOn: verifiedOn(fields), method: fields?.verification_method ?? null, unverified: (fields?.unverified_fields ?? []).filter((field) => REQUIRED.has(field)).map((field) => VERIFICATION_FIELD_LABELS[field]), discrepancyOpen: fields?.discrepancy_status === 'open', datesDiffer: row.gaps.includes('dates'), removal: row.gaps.includes('remove'), days: row.days }, today, settings.soonDays)
       return { id: row.session.id, kind: 'session' as const, label: displaySessionNumber(row.session.session_number), href: `/training/sessions/${row.session.id}`, title: row.title, subtitle: `${day(row.dateKey)}${row.sellable ? ` · in ${row.days} ${row.days === 1 ? 'day' : 'days'}` : ''}`, days: row.days, dateKey: row.dateKey,
         externalId: row.doceboId, live: row.listingLive, recorded: Boolean(row.doceboId || row.listingLive || fields), url: fields?.webshop_url ?? row.webshopUrl, state: result.state, why: result.why, fields: fields ?? null }
     })
@@ -65,7 +67,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
     lines = [...byCourse.values()].map((items) => {
       const first = items[0]
       const fields = courseFields.get(first.session.course_id)
-      const result = verificationState({ sellable: true, externalId: first.pimcoreId, live: first.productLive, lastVerifiedOn: verifiedOn(fields), method: fields?.verification_method ?? null, unverified: (fields?.unverified_fields ?? []).filter((field) => REQUIRED.has(field)).map((field) => VERIFICATION_FIELD_LABELS[field]), discrepancyOpen: fields?.discrepancy_status === 'open', datesDiffer: false, removal: false, days: null }, today)
+      const result = verificationState({ sellable: true, externalId: first.pimcoreId, live: first.productLive, lastVerifiedOn: verifiedOn(fields), method: fields?.verification_method ?? null, unverified: (fields?.unverified_fields ?? []).filter((field) => REQUIRED.has(field)).map((field) => VERIFICATION_FIELD_LABELS[field]), discrepancyOpen: fields?.discrepancy_status === 'open', datesDiffer: false, removal: false, days: null }, today, settings.soonDays)
       return { id: first.session.course_id, kind: 'course' as const, label: first.code, href: null, title: first.title, subtitle: `${items.length} ${items.length === 1 ? 'session' : 'sessions'} on sale · next ${day(first.dateKey)}`, days: null, dateKey: first.dateKey,
         externalId: first.pimcoreId, live: first.productLive, recorded: Boolean(first.pimcoreId || first.productLive || fields), url: first.webshopUrl, state: result.state, why: result.why, fields: fields ?? null }
     }).sort((a, b) => a.title.localeCompare(b.title))
@@ -84,7 +86,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
   const count = (state: VerificationState) => inWindow.filter((line) => line.state === state).length
   const resolving = mayManage ? lines.find((line) => line.id === query.resolve && line.fields?.discrepancy_status === 'open') : undefined
   const checking = mayManage && query.check === '1'
-  const every = kind === 'sessions' ? `Sessions that start within ${VERIFICATION_RULES.soonDays} days are checked every day, later sessions every ${VERIFICATION_RULES.sessionEvery} days.` : `Products are checked every ${VERIFICATION_RULES.productEvery} days.`
+  const every = kind === 'sessions' ? `Sessions that start within ${settings.soonDays} days are checked every day, later sessions every ${VERIFICATION_RULES.sessionEvery} days.` : `Products are checked every ${VERIFICATION_RULES.productEvery} days.`
   const table = <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
     {checking ? <th scope="col">Tick</th> : null}<th scope="col">{kind === 'sessions' ? 'Session' : 'Course'}</th><th scope="col">{kind === 'sessions' ? 'Docebo ID' : 'PIMCore ID'}</th><th scope="col">Verification</th><th scope="col">Last check</th><th scope="col">Discrepancy</th>{mayManage && !checking ? <th scope="col">Action</th> : null}
   </tr></thead><tbody>{page.rows.map((line) => <tr key={line.id}>

@@ -2,7 +2,7 @@ import { addCalendarDays, sessionDateKey, startOfCalendarWeek } from '../deliver
 import { ACTIVE_SEAT_STATUSES } from '../delivery/rules'
 import { seminarNumber, webshopLink } from '../delivery/sessionView'
 import type { DeliverySession, DeliveryWorkspace } from '../delivery/types'
-import { PROMOTION_QUEUE, promotionIndicators, type CapacityStatus, type PromotionIndicators, type PromotionUrgency } from './priority'
+import { DEFAULT_THRESHOLDS, PROMOTION_QUEUE, promotionIndicators, type CapacityStatus, type PromotionIndicators, type PromotionThresholds, type PromotionUrgency } from './priority'
 import { isOpenRequest, webshopGaps, isSellable, type WebshopGap } from './rules'
 import type { MarketingRequest, MarketingWorkspace } from './types'
 
@@ -117,7 +117,7 @@ export interface MarketingRow {
 }
 
 /** One line per public session that sells, or that the webshop still shows by mistake. Soonest first. */
-export function marketingRows(delivery: DeliveryWorkspace, marketing: MarketingWorkspace, now: Date, today: string): MarketingRow[] {
+export function marketingRows(delivery: DeliveryWorkspace, marketing: MarketingWorkspace, now: Date, today: string, thresholds: PromotionThresholds = DEFAULT_THRESHOLDS): MarketingRow[] {
   const course = new Map(delivery.courses.map((item) => [item.id, item]))
   const venue = new Map(delivery.venues.map((item) => [item.id, item.name]))
   const product = new Map(marketing.courses.map((item) => [item.course_id, item]))
@@ -146,7 +146,7 @@ export function marketingRows(delivery: DeliveryWorkspace, marketing: MarketingW
       sellable, productLive: Boolean(product.get(session.course_id)?.is_live), pimcoreId: product.get(session.course_id)?.pimcore_id ?? null,
       listingLive: Boolean(listing.get(session.id)?.is_live), doceboId: listing.get(session.id)?.docebo_id ?? null,
       gaps, missing, enrollment: enrollment(session, held), changeRequest: change.get(session.id) ?? null,
-      promotion: promotionIndicators({ confirmed: held.occupied, waitlisted: held.waitlisted, minimum: session.minimum_participants, capacity: session.capacity, days: daysBetween(today, dateKey) }),
+      promotion: promotionIndicators({ confirmed: held.occupied, waitlisted: held.waitlisted, minimum: session.minimum_participants, capacity: session.capacity, days: daysBetween(today, dateKey) }, thresholds),
     })
   }
   return rows.sort((a, b) => a.session.starts_at.localeCompare(b.session.starts_at) || a.session.session_number - b.session.session_number)
