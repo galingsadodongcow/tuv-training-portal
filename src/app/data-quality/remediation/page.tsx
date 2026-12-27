@@ -103,7 +103,7 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
               <SubmitButton>Save item</SubmitButton>
             </ActionForm>
             {item.status !== 'approved_exception' ? (
-              <ActionForm name="remediation-validate-one" action={validateRemediationAction} aria-label="Validate this item">
+              <ActionForm name="remediation-validate-one" action={validateRemediationAction} className="button-row" aria-label="Validate this item">
                 <input type="hidden" name="return_to" value={back} /><input type="hidden" name="id" value={item.id} />
                 <SubmitButton className="button-secondary" pendingLabel="Validating…">Validate against the record now</SubmitButton>
               </ActionForm>
@@ -117,7 +117,7 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
             <div className="detail-wide"><dt>Evidence</dt><dd>{item.evidence ?? '—'}</dd></div>
           </dl>
         )}
-        <h3>History</h3>
+        <h3 style={{ marginTop: 22 }}>History</h3>
         <div className="table-wrap"><table className="stack-table">
           <caption className="sr-only">History of this item, newest first.</caption>
           <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th></tr></thead>
