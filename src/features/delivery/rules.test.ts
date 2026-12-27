@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { monthCalendarDays, moveCalendarAnchor, sessionDateKey, weekCalendarDays } from './calendar'
-import { hasIncompleteOutcome, sessionSeatSummary } from './rules'
-import type { DeliverySession, Participant, SessionReservation } from './types'
+import { awaitsScheduling, formatMoment, hasIncompleteOutcome, sessionSeatSummary } from './rules'
+import type { DeliveryOrderLine, DeliverySession, Participant, SessionReservation } from './types'
 
 const session = { id: 's1', capacity: 2 } as DeliverySession
 const participant = (status: Participant['status'], attendance_status: Participant['attendance_status'] = 'pending', assessment_status: Participant['assessment_status'] = 'pending') => ({
@@ -61,5 +61,30 @@ describe('delivery rules', () => {
 
   it('places sessions on their Asia/Manila calendar date', () => {
     expect(sessionDateKey({ starts_at: '2026-09-07T16:30:00.000Z' })).toBe('2026-09-08')
+  })
+})
+
+describe('order lines that wait for a session', () => {
+  const line = (change: Partial<DeliveryOrderLine> = {}) => ({ id: 'l1', learning_type: 'classroom', delivery_intent: 'operations_to_assign', ...change }) as DeliveryOrderLine
+  const accepted = { status: 'with_operations' }
+
+  it('lists an accepted line without a session', () => {
+    expect(awaitsScheduling(line(), accepted, new Set())).toBe(true)
+    expect(awaitsScheduling(line({ delivery_intent: 'private_session' }), { status: 'fulfillment' }, new Set())).toBe(true)
+  })
+
+  it('leaves out every line the database refuses', () => {
+    expect(awaitsScheduling(line({ delivery_intent: 'existing_session', session_id: 's1' }), accepted, new Set())).toBe(false)
+    expect(awaitsScheduling(line(), accepted, new Set(['l1']))).toBe(false)
+    expect(awaitsScheduling(line({ learning_type: 'e_learning' }), accepted, new Set())).toBe(false)
+    expect(awaitsScheduling(line(), { status: 'pending_operations' }, new Set())).toBe(false)
+    expect(awaitsScheduling(line(), undefined, new Set())).toBe(false)
+  })
+})
+
+describe('moments', () => {
+  it('shows Manila time, also across midnight', () => {
+    expect(formatMoment('2026-12-27T06:05:00Z')).toMatch(/Dec 27, 2026.*2:05\s?PM/i)
+    expect(formatMoment('2026-12-31T20:30:00Z')).toMatch(/Jan 1, 2027.*4:30\s?AM/i)
   })
 })

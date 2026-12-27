@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { formatMoment } from '@/features/delivery/rules'
 import { prepareOrderAction, setOrderOperationsOwnerAction, transitionOrderAction } from '@/features/sales/actions'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { NextStepBar, RecordUnavailable } from '@/features/sales/RecordParts'
@@ -72,7 +73,7 @@ export default async function OrderPage({
 
           <section className="workspace-section" aria-labelledby="handoff-facts-title">
             <div className="section-heading"><div><h2 id="handoff-facts-title">Handoff facts</h2><p>Required information is validated before responsibility moves.</p></div></div>
-            <dl className="detail-grid"><div><dt>Customer contact</dt><dd>{contact ? `${contact.full_name}${contact.email ? ` · ${contact.email}` : ''}` : 'Missing'}</dd></div><div><dt>SAP customer number</dt><dd>{customer?.sap_customer_number ?? <>Missing · <Link className="table-link" href={`/customers/${order.customer_id}`}>Open customer</Link></>}</dd></div><div><dt>Requested start</dt><dd>{order.requested_start_date ?? 'Missing'}</dd></div><div><dt>Addressed to</dt><dd>{operationsTarget?.full_name ?? 'Shared Operations queue'}</dd></div><div><dt>Accepted owner</dt><dd>{operationsOwner?.full_name ?? 'Not accepted'}</dd></div><div className="detail-wide"><dt>Delivery notes</dt><dd>{order.delivery_notes ?? 'Missing'}</dd></div><div><dt>Sent to Operations</dt><dd>{order.handoff_sent_at ? new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(order.handoff_sent_at)) : 'Not yet'}</dd></div><div><dt>Reviewed</dt><dd>{order.reviewed_at ? new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(order.reviewed_at)) : 'Not yet'}</dd></div></dl>
+            <dl className="detail-grid"><div><dt>Customer contact</dt><dd>{contact ? `${contact.full_name}${contact.email ? ` · ${contact.email}` : ''}` : 'Missing'}</dd></div><div><dt>SAP customer number</dt><dd>{customer?.sap_customer_number ?? <>Missing · <Link className="table-link" href={`/customers/${order.customer_id}`}>Open customer</Link></>}</dd></div><div><dt>Requested start</dt><dd>{order.requested_start_date ?? 'Missing'}</dd></div><div><dt>Addressed to</dt><dd>{operationsTarget?.full_name ?? 'Shared Operations queue'}</dd></div><div><dt>Accepted owner</dt><dd>{operationsOwner?.full_name ?? 'Not accepted'}</dd></div><div className="detail-wide"><dt>Delivery notes</dt><dd>{order.delivery_notes ?? 'Missing'}</dd></div><div><dt>Sent to Operations</dt><dd>{order.handoff_sent_at ? formatMoment(order.handoff_sent_at) : 'Not yet'}</dd></div><div><dt>Reviewed</dt><dd>{order.reviewed_at ? formatMoment(order.reviewed_at) : 'Not yet'}</dd></div></dl>
           </section>
         </div>
 

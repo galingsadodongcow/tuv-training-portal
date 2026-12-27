@@ -68,11 +68,13 @@ test('missed time waits for the manager, and no certificate is issued before the
   await saved(admin, 'Venue and seats saved.')
 
   // Two named participants with confirmed seats.
+  let customerName = ''
   for (const name of ['Signoff Full Days', 'Signoff Missed Time']) {
     await admin.goto(`${path}?tab=participants`)
     const add = admin.locator('form', { hasText: 'Full name' })
     const customer = add.locator('select[name="customer_id"]')
     await customer.selectOption({ index: 1 })
+    customerName = (await customer.locator('option').nth(1).innerText()).trim()
     await add.locator('input[name="full_name"]').fill(name)
     await add.getByRole("button", { name: "Add to roster" }).click()
     await expect(admin.getByRole('row').filter({ hasText: name })).toBeVisible()
@@ -145,6 +147,15 @@ test('missed time waits for the manager, and no certificate is issued before the
   await admin.getByRole('button', { name: 'Issue all eligible certificates' }).click()
   await saved(admin, /2 eligible certificates issued/)
   await expect(certificates(admin).getByRole('link', { name: /^CERT-\d+$/ })).toHaveCount(2)
+
+  // The certificate of a public session opens, names the customer and the trainer, and downloads.
+  await certificates(admin).getByRole('link', { name: /^CERT-\d+$/ }).first().click()
+  await expect(admin.getByRole('heading', { level: 1, name: /^CERT-\d+$/ })).toBeVisible()
+  await expect(admin.getByRole('region', { name: 'Certificate preview' })).toContainText(`Delivered for ${customerName}`)
+  await expect(admin.getByText(trainer)).toBeVisible()
+  const pdf = await admin.request.get((await admin.getByRole('link', { name: 'Download PDF' }).getAttribute('href'))!)
+  expect(pdf.status()).toBe(200)
+  expect((await pdf.body()).subarray(0, 5).toString()).toBe('%PDF-')
 })
 
 test('the attendance rule of a course is set in Setup with the name of its approver', async ({ browser }) => {

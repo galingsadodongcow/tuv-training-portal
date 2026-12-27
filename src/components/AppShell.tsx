@@ -103,7 +103,7 @@ export function AppShell({
             <NavGroups groups={groups} active={active} idPrefix="nav" />
           </div>
         </nav>
-        <main id="main-content" className="main-content" tabIndex={-1}><Suspense fallback={null}><ShellAssist /></Suspense>{children}</main>
+        <main id="main-content" className="main-content" tabIndex={-1}>{/* No Suspense here: inside one it starts after the links, and a fast click then loses the list address and the question about unsaved entries. */}<ShellAssist />{children}</main>
         <Suspense fallback={null}><ScrollRegions /></Suspense>
       </div>
     </div>
