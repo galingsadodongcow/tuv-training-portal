@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { CoverNote } from '@/features/absence/CoverNote'
 import { APPROVAL_KINDS, approvalCounts, approvalInbox, type ApprovalKind } from '@/features/approvals/inbox'
 import { getBidRequests } from '@/features/bids/queries'
 import { currentManilaDate, formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
@@ -41,6 +42,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
         <h1>Approvals</h1>
         <p>{items.length === 0 ? 'Nothing waits for a decision.' : `${items.length} ${items.length === 1 ? 'decision waits' : 'decisions wait'}. One manager signature clears an item. Open the record to decide.`}</p>
       </div></div>
+      <CoverNote profile={profile} names={personNames} scopes={['approvals']} />
       <nav className="tabs" aria-label="Approval kinds">
         <Link href="/approvals" className={kind ? 'tab' : 'tab tab-active'} aria-current={kind ? undefined : 'page'}>All ({items.length})</Link>
         {(Object.keys(APPROVAL_KINDS) as ApprovalKind[]).map((key) => (

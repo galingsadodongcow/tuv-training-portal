@@ -1,3 +1,4 @@
+import { currentManilaDate } from '@/features/delivery/calendar'
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import type { Profile, Role } from '@/types/auth'
@@ -10,6 +11,13 @@ let checkedAt = 0
 
 function isRole(value: unknown): value is Role {
   return typeof value === 'string' && ROLES.includes(value as Role)
+}
+
+/** The absent Sales colleagues this person covers for today. Empty before the database holds covers. */
+async function coveredToday(supabase: Awaited<ReturnType<typeof createClient>>, userId: string): Promise<string[]> {
+  const today = currentManilaDate()
+  const { data } = await supabase.from('delegations').select('owner_id').eq('delegate_id', userId).eq('scope', 'sales').is('ended_at', null).lte('starts_on', today).gte('ends_on', today)
+  return (data ?? []).map((row) => row.owner_id as string)
 }
 
 export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
@@ -29,5 +37,6 @@ export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
   }
 
   if (error || !data || !isRole(data.role)) return null
-  return data as unknown as Profile
+  const profile = data as unknown as Profile
+  return profile.role === 'sales' && profile.is_active ? { ...profile, covers: await coveredToday(supabase, userId) } : profile
 })

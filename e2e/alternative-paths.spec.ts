@@ -292,6 +292,8 @@ test('more seats move the waitlist up, and a person moved forward gets the next 
   // W13-009: one more seat goes to the first in line. Nobody re-enters a person.
   const id = session.path.split('/').pop()
   await operations.goto(`/training?view=month&date=${day(0)}&session=${id}`)
+  // Firefox drops an entry made in the moment the page becomes interactive, so wait for the ready mark.
+  await expect(operations.locator('.td[data-ready]')).toBeVisible()
   const panel = operations.getByRole('complementary').filter({ hasText: 'Open full session page' })
   await panel.locator('input[name="capacity"]').fill('2')
   await panel.getByRole('button', { name: 'Save venue and seats' }).click()

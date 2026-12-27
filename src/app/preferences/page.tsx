@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { ActionForm } from '@/components/ui/ActionForm'
@@ -30,6 +31,9 @@ export default async function PreferencesPage({ searchParams }: { searchParams: 
           </RecordSelect></label>
           <SubmitButton>Save start page</SubmitButton>
         </ActionForm>
+      </section>
+      <section className="workspace-section" aria-labelledby="absence-title">
+        <div className="section-heading"><div><h2 id="absence-title">Absence and cover</h2><p>Name the colleague who takes over while you are away.</p></div><Link className="button button-secondary" href="/absence">Plan an absence</Link></div>
       </section>
     </AppShell>
   )

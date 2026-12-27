@@ -5,6 +5,7 @@ import { AppShell } from '@/components/AppShell'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager } from '@/components/ui/ListParts'
+import { CoverNote } from '@/features/absence/CoverNote'
 import { getBidRequests } from '@/features/bids/queries'
 import { displayBidNumber, dueLabel, salesNextStep } from '@/features/bids/rules'
 import { getCommercialWorkspace } from '@/features/sales/queries'
@@ -214,6 +215,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     <AppShell profile={profile} active="my-work">
       <Notice message={query.message} error={query.error} />
       <div className="page-heading"><div><p className="eyebrow">My Work</p><h1>{view === 'waiting' ? 'Waiting on others' : 'To do'}</h1><p>{view === 'waiting' ? 'Work that is with someone else. Nothing to do here until it comes back.' : 'What needs you, why, and where to do it. An item leaves the list when the work is done on its record.'}</p></div></div>
+      <CoverNote profile={profile} names={profileName} scopes={['sales', 'operations', 'marketing']} />
       <nav className="tabs" aria-label="My Work views">
         <Link href={PATH} className={`tab${view === 'todo' ? ' tab-active' : ''}`} aria-current={view === 'todo' ? 'page' : undefined}>To do <span className="tab-count">{todo.length}</span></Link>
         <Link href={`${PATH}?view=waiting`} className={`tab${view === 'waiting' ? ' tab-active' : ''}`} aria-current={view === 'waiting' ? 'page' : undefined}>Waiting on others <span className="tab-count">{waitingItems.length}</span></Link>
