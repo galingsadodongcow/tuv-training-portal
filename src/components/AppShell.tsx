@@ -83,10 +83,12 @@ export function AppShell({
           <nav aria-label="Mobile primary navigation">
             <FindForm id="find-menu" value={find} />
             <NavGroups groups={groups} active={active} idPrefix="mobile-nav" />
+            {/* The phone top bar has no room for the name, so the link to the own settings is here. */}
+            <Link className="nav-link" href="/preferences"><span className="nav-text">Your preferences</span></Link>
           </nav>
         </details>
         <div className="topbar-user">
-          <Link href="/preferences" title="Your start page"><span>{profile.full_name}</span></Link>
+          <Link href="/preferences" className="topbar-name" title="Your preferences"><span>{profile.full_name}</span></Link>
           <span className="role-label">{authorityLabel}</span>
           <Suspense fallback={<Bell count={0} />}><NotificationLink /></Suspense>
           <form action="/api/sign-out" method="post">

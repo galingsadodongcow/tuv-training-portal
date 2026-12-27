@@ -342,7 +342,7 @@ a.timeline-item:hover { border-color: var(--line); background: white; }
 
 @media (max-width: 620px) {
   .topbar { padding: 0 16px; }
-  .topbar-user > span { display: none; }
+  .topbar-user > span, .topbar-user > .topbar-name { display: none; }
   .topbar { gap: 10px; }
   .brand { position: relative; }
   /* Out of sight, still part of the link name. */
