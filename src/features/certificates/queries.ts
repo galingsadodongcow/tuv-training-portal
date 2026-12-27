@@ -15,5 +15,7 @@ export async function getCertificate(participantId: string) {
     trainerName = (data?.name as string | undefined) ?? null
   }
   const record = certificateRecord(workspace, participant, trainerName)
-  return record ? { ...record, certificateNumber: participant.certificate_number } : null
+  const decision = workspace.certificateDecisions.find((item) => item.participant_id === participant.id)
+  const granted = decision ? `Granted after missed time by ${workspace.profiles.find((item) => item.id === decision.decided_by)?.full_name ?? 'a Manager'}: ${decision.reason}` : null
+  return record ? { ...record, certificateNumber: participant.certificate_number, granted } : null
 }

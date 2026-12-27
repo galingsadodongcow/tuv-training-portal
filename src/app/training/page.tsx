@@ -11,7 +11,7 @@ import { createCatalogueSessionAction, createSessionAction } from '@/features/de
 import { CALENDAR_VIEW_COOKIE, UNASSIGNED_TRAINER, currentManilaDate, isDateKey, openingView } from '@/features/delivery/calendar'
 import { DeliveryCalendar, LIST_SORTS, type CalendarState, type ListSort } from '@/features/delivery/DeliveryCalendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
-import { awaitsScheduling, hasIncompleteOutcome } from '@/features/delivery/rules'
+import { awaitsScheduling, hasIncompleteOutcome, scheduledLines } from '@/features/delivery/rules'
 import type { SessionStatus } from '@/features/delivery/types'
 import { displayNumber } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
@@ -58,7 +58,7 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
   const inProgress = workspace.sessions.filter((item) => item.status === 'in_progress')
   const waitlisted = workspace.participants.filter((item) => item.status === 'waitlisted').length
   const incomplete = workspace.participants.filter(hasIncompleteOutcome).length
-  const sessionLineIds = new Set(workspace.sessions.map((item) => item.order_line_id))
+  const sessionLineIds = scheduledLines(workspace.sessions)
   const orderById = new Map(workspace.orders.map((item) => [item.id, item]))
   const schedulableLines = workspace.orderLines.filter((line) => awaitsScheduling(line, orderById.get(line.order_id), sessionLineIds))
   const customerName = new Map(workspace.customers.map((item) => [item.id, item.name]))
@@ -97,7 +97,7 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
               <label className="field"><span>Offering</span><select name="offering_type"><option value="public">Public / sellable</option><option value="internal">Internal academy use</option></select></label>
               <label className="field"><span>Course</span><select name="course_id" required defaultValue=""><option value="" disabled>Select course</option>{workspace.courses.map((item) => <option value={item.id} key={item.id}>{item.code} · {item.title}</option>)}</select></label>
               <label className="field"><span>Delivery type</span><select name="learning_type"><option value="classroom">Classroom</option><option value="virtual">Virtual</option><option value="onsite">Onsite</option></select></label>
-              <label className="field"><span>Qualified trainer</span><select name="trainer_id" defaultValue=""><option value="">To be assigned</option>{workspace.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+              <label className="field"><span>Trainer <small>qualified for the course</small></span><select name="trainer_id" defaultValue=""><option value="">To be assigned</option>{workspace.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
               <label className="field"><span>Venue</span><select name="venue_id" required defaultValue=""><option value="" disabled>Select venue</option>{workspace.venues.map((item) => <option value={item.id} key={item.id}>{item.name} · {item.venue_type}</option>)}</select></label>
               <label className="field"><span>Room <small>optional; physical only</small></span><select name="room_id" defaultValue=""><option value="">Venue-wide booking</option>{workspace.rooms.map((item) => <option value={item.id} key={item.id}>{workspace.venues.find((venue) => venue.id === item.venue_id)?.name} · {item.name} · max {item.capacity}</option>)}</select></label>
               <label className="field"><span>Capacity</span><input name="capacity" type="number" min="1" required /></label>
@@ -107,7 +107,7 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
               <label className="field"><span>Ends (Manila time)</span><input name="ends_at" type="datetime-local" required /></label>
               <label className="field field-wide"><span>Delivery notes</span><textarea name="notes" rows={3} maxLength={2000} placeholder="Session purpose, joining instructions, or internal brief" /></label>
             </div>
-            <p className="form-help">The database checks qualification, trainer availability and overlapping schedule blocks before saving. Seats above the room save as a draft with a warning.</p>
+            <p className="form-help">The database checks qualification, trainer availability and overlapping schedule blocks before saving. Seats above the room save as a draft with a warning. An end on a later date makes one training day per date, each from the start time to the end time. Remove a date without class on the session page.</p>
             <SubmitButton>Create draft session</SubmitButton>
           </ActionForm>
         </section>
@@ -122,7 +122,7 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
             <ActionForm name="training-2" action={createSessionAction} className="workflow-form">
               <div className="field-grid field-grid-three">
                 <label className="field field-wide"><span>Accepted order line</span><select name="order_line_id" required defaultValue=""><option value="" disabled>Select an order line</option>{schedulableLines.map((line) => { const order = orderById.get(line.order_id); const course = courseById.get(line.course_id); return <option value={line.id} key={line.id}>{displayNumber('ORD', order?.order_number ?? 0)} · {customerName.get(order?.customer_id ?? '')} · {course?.code} · {line.learning_type} · {line.participant_count} participants</option> })}</select></label>
-                <label className="field"><span>Qualified trainer</span><select name="trainer_id" required defaultValue=""><option value="" disabled>Select trainer</option>{workspace.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+                <label className="field"><span>Trainer <small>qualified for the course</small></span><select name="trainer_id" required defaultValue=""><option value="" disabled>Select trainer</option>{workspace.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
                 <label className="field"><span>Venue</span><select name="venue_id" required defaultValue=""><option value="" disabled>Select venue</option>{workspace.venues.map((item) => <option value={item.id} key={item.id}>{item.name} · {item.venue_type}{item.capacity ? ` · max ${item.capacity}` : ''}</option>)}</select></label>
                 <label className="field"><span>Capacity</span><input name="capacity" type="number" min="1" required /></label>
                 <RoomFit venues={workspace.venues} rooms={workspace.rooms} />
@@ -130,7 +130,7 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
                 <label className="field"><span>Ends (Manila time)</span><input name="ends_at" type="datetime-local" required /></label>
                 <label className="field field-wide"><span>Delivery notes</span><textarea name="notes" rows={3} maxLength={2000} placeholder="Trainer brief, room instructions, or joining details" /></label>
               </div>
-              <p className="form-help">The database verifies trainer qualification, venue type, ordered headcount, and overlapping bookings before saving. Seats above the room save as a draft with a warning.</p>
+              <p className="form-help">The database verifies trainer qualification, venue type, ordered headcount, and overlapping bookings before saving. Seats above the room save as a draft with a warning. An end on a later date makes one training day per date, each from the start time to the end time. The booking takes the whole venue. Choose a room on the session page.</p>
               <SubmitButton>Schedule session</SubmitButton>
             </ActionForm>
           )}

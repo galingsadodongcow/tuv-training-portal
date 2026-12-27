@@ -27,7 +27,9 @@ export default async function CertificatesPage({ searchParams }: { searchParams:
   const status = query.status ?? ''
   const state = readListState(query, COLUMNS, { sort: 'issued', dir: 'desc' })
   const courseOf = (sessionId: string) => courses.get(sessions.get(sessionId)?.course_id ?? '')
-  const all = workspace.participants.filter((item) => ['eligible', 'issued', 'revoked'].includes(item.certificate_status))
+  const all = workspace.participants.filter((item) => ['eligible', 'issued', 'revoked'].includes(item.certificate_status)
+    // Nobody signs or issues certificates of a cancelled session.
+    && !(item.certificate_status === 'eligible' && sessions.get(item.session_id)?.status === 'cancelled'))
   const matching = all.filter((item) => {
     const course = courseOf(item.session_id)
     const haystack = [item.full_name, item.certificate_number, course?.code, course?.title, customers.get(item.customer_id)?.name].filter(Boolean).join(' ').toLowerCase()

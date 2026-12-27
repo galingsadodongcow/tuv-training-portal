@@ -34,7 +34,7 @@ test('before delivery the figures are a forecast and nobody signs', async ({ bro
   // A formatted amount from a spreadsheet keeps its value.
   await sales.locator('input[name="revenue"]').fill('100,000.00')
   await sales.getByRole('button', { name: 'Save revenue forecast' }).click()
-  await expect(sales.getByRole('status')).toContainText('Revenue confirmed.')
+  await expect(sales.getByRole('status')).toContainText('Revenue forecast saved.')
   await expect(sales.getByRole('cell', { name: '₱100,000.00', exact: true }).first()).toBeVisible()
 
   await operations.goto(path)
@@ -42,7 +42,7 @@ test('before delivery the figures are a forecast and nobody signs', async ({ bro
     await operations.locator(`input[name="${name}"]`).fill(amount)
   }
   await operations.getByRole('button', { name: 'Save cost forecast' }).click()
-  await expect(operations.getByRole('status')).toContainText('Costs confirmed.')
+  await expect(operations.getByRole('status')).toContainText('Cost forecast saved.')
   await expect(operations.getByTestId('pnl-basis')).toHaveText('Forecast PnL')
 
   // Both figures are in, the session is not delivered: the Manager sees the margin and has nothing to sign.

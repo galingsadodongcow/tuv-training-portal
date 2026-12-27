@@ -68,6 +68,9 @@ describe('attendance sheet', () => {
     expect(rowDecision({ ...row, minutes: 300 }, seen, byColleague)).toBe('refuse')
     // Both recorded the same result.
     expect(rowDecision({ ...row, attendance: 'partial', minutes: 75 }, seen, byColleague)).toBe('skip')
+    // "Present" below the full time is stored as partial. Sent again, the row is on file already.
+    const partial = outcomeMark({ ...recorded, attendance_status: 'partial', attended_minutes: 300 })
+    expect(rowDecision({ ...row, minutes: 300 }, partial, partial, 480)).toBe('skip')
     // A page opened before the release sends no mark.
     expect(rowDecision({ ...row, minutes: 300 }, '', byColleague)).toBe('save')
   })

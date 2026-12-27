@@ -59,11 +59,13 @@ export async function surveyLinksAction(_state: SurveyLinksState, formData: Form
   if (participantId) {
     const { data, error } = await supabase.rpc('replace_survey_link', { p_participant_id: participantId })
     if (error) return { links: [], message: null, error: databaseMessage(error) }
+    revalidatePath(`/evaluations/${sessionId}`)
     return { links: [{ participantId, token: String(data) }], message: 'New link made. The earlier link stopped working.', error: null }
   }
   const { data, error } = await supabase.rpc('issue_survey_links', { p_session_id: sessionId })
   if (error) return { links: [], message: null, error: databaseMessage(error) }
   const links = ((data ?? []) as { participant_id: string; token: string }[]).map((row) => ({ participantId: row.participant_id, token: row.token }))
+  revalidatePath(`/evaluations/${sessionId}`)
   return { links, message: `${links.length} link${links.length === 1 ? '' : 's'} made. Copy them now: the portal does not show them again.`, error: null }
 }
 

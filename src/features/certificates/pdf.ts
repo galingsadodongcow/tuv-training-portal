@@ -11,16 +11,41 @@ export interface CertificatePdfInput {
   revoked?: boolean
 }
 
-function latin1(value: string): string {
-  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '?')
+/** Letters of the PDF's own encoding (WinAnsi) that sit outside Latin-1. */
+const WIN_ANSI: Record<string, number> = {
+  '€': 0x80, '‚': 0x82, '„': 0x84, '…': 0x85, 'Š': 0x8a, 'Œ': 0x8c, 'Ž': 0x8e, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94,
+  '•': 0x95, '–': 0x96, '—': 0x97, '™': 0x99, 'š': 0x9a, 'œ': 0x9c, 'ž': 0x9e, 'Ÿ': 0x9f,
+}
+/** Letters without an accent to drop. */
+const PLAIN: Record<string, string> = { 'ł': 'l', 'Ł': 'L', 'đ': 'd', 'Đ': 'D', 'ı': 'i' }
+
+function codeOf(letter: string): number | null {
+  const code = letter.codePointAt(0) ?? 0
+  if ((code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff)) return code
+  return WIN_ANSI[letter] ?? null
 }
 
+/** The character codes the PDF prints. A letter the fonts do not hold keeps its base letter, and only then a question mark. */
+function winAnsi(value: string): number[] {
+  return Array.from(value.normalize('NFC')).flatMap((letter) => {
+    const code = codeOf(letter)
+    if (code !== null) return [code]
+    const base = Array.from(letter.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')).map((part) => codeOf(PLAIN[part] ?? part))
+    return base.length && base.every((part) => part !== null) ? base as number[] : [0x3f]
+  })
+}
+
+/** Written with octal codes outside plain ASCII, so the byte counts of the file stay right. */
 function pdfText(value: string): string {
-  return latin1(value).replace(/([\\()])/g, '\\$1')
+  return winAnsi(value).map((code) => {
+    const letter = String.fromCharCode(code)
+    if (code > 0x7e) return `\\${code.toString(8).padStart(3, '0')}`
+    return '\\()'.includes(letter) ? `\\${letter}` : letter
+  }).join('')
 }
 
 function centered(value: string, y: number, size: number, font = 'F1'): string {
-  const width = latin1(value).length * size * 0.52
+  const width = winAnsi(value).length * size * 0.52
   const x = Math.max(54, (842 - width) / 2)
   return `BT /${font} ${size} Tf ${x.toFixed(1)} ${y} Td (${pdfText(value)}) Tj ET`
 }
@@ -69,9 +94,9 @@ export function buildCertificatePdf(input: CertificatePdfInput): Uint8Array {
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R >> >> /Contents 7 0 R >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding /WinAnsiEncoding >>',
     `<< /Length ${new TextEncoder().encode(content).length} >>\nstream\n${content}\nendstream`,
   ]
   let output = '%PDF-1.4\n%AcademyPortal\n'
