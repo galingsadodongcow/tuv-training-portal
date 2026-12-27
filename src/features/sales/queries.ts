@@ -65,6 +65,14 @@ export async function getCustomerDirectoryData(): Promise<CustomerDirectoryData>
   }
 }
 
+/** Every company with the fields the duplicate check reads. Asked for only while a new company is being typed. */
+export async function getCustomerNames(): Promise<Customer[]> {
+  const supabase = await createClient()
+  const { data, error } = await fetchAll((from, to) => supabase.from('customers').select('id, name, email_domain, industry, address, sap_customer_number, status').order('name').order('id').range(from, to))
+  if (error) throw new Error('The companies could not be loaded.')
+  return (data ?? []) as Customer[]
+}
+
 export interface QuotationRejection { reason: string; decidedAt: string; decidedBy: string | null; discountPercent: number | null }
 
 /**

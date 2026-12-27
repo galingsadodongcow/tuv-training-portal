@@ -50,6 +50,14 @@ export function pageRows<Row>(rows: Row[], page: number, size = PAGE_SIZE): Page
   return { rows: slice, page: current, pages, total: rows.length, from: slice.length ? start + 1 : 0, to: start + slice.length }
 }
 
+/** One page that the database cut: the rows of that page and the count of all matching rows. */
+export function serverPage<Row>(rows: Row[], total: number, page: number, size = PAGE_SIZE): Page<Row> {
+  const pages = Math.max(1, Math.ceil(total / size))
+  const current = Math.min(Math.max(1, page), pages)
+  const start = (current - 1) * size
+  return { rows, page: current, pages, total, from: rows.length ? start + 1 : 0, to: start + rows.length }
+}
+
 /** The address of the same list with some values changed. Empty values and page 1 are left out. */
 export function listHref(path: string, query: Query, changes: Query = {}): string {
   const params = new URLSearchParams()
