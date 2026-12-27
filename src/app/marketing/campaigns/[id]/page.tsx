@@ -6,16 +6,17 @@ import { SubmitButton } from '@/components/ui/SubmitButton'
 import { currentManilaDate, formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
 import { displaySessionNumber } from '@/features/delivery/rules'
 import { CampaignForm } from '@/features/marketing/CampaignForm'
-import { attribution, CAMPAIGN_CHANNELS, CAMPAIGN_STATUS_CLASS, CAMPAIGN_STATUS_LABELS, campaignRatios, displayCampaignNumber, type CampaignResult, type Ratio } from '@/features/marketing/campaigns'
+import { CAMPAIGN_CHANNELS, CAMPAIGN_STATUS_CLASS, CAMPAIGN_STATUS_LABELS, campaignRatios, displayCampaignNumber, type CampaignResult, type Ratio } from '@/features/marketing/campaigns'
 import { MarketingFrame, manilaTime } from '@/features/marketing/MarketingFrame'
 import { saveCampaignScopeAction, saveTrackingLinkAction } from '@/features/marketing/opsActions'
-import { getAttributionData, getCampaign, getMarketingPeople, getRequestPage, getTouches, hasMarketingOps } from '@/features/marketing/opsQueries'
+import { getCampaign, getCampaignLeads, getMarketingPeople, getRequestPage, hasMarketingOps } from '@/features/marketing/opsQueries'
 import { OPS_STATUS_CLASS, OPS_STATUS_LABELS } from '@/features/marketing/opsTypes'
 import { displayRequestNumber } from '@/features/marketing/rules'
 import { TrackingBuilder } from '@/features/marketing/TrackingBuilder'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageMarketingAs, canViewCampaigns } from '@/lib/permissions'
 import { fetchAll } from '@/lib/supabase/fetchAll'
+import { readListPage } from '@/lib/supabase/listPage'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata = { title: 'Campaign' }
@@ -35,14 +36,16 @@ export default async function CampaignPage({ params, searchParams }: { params: P
   if (!detail) return <MarketingFrame profile={profile} active="campaigns" ops title="Campaign" lead="" message={query.message} error={query.error}><section className="workspace-section"><p>This campaign is not on record, or the address is wrong.</p><p><Link className="button" href="/marketing/campaigns">Open the campaign directory</Link></p></section></MarketingFrame>
   const { campaign, courseIds, sessionIds, links } = detail
   const supabase = await createClient()
-  const [people, touches, data, courses, sessions, requests] = await Promise.all([
-    getMarketingPeople(), getTouches(), getAttributionData(),
+  const today = currentManilaDate()
+  // The database works out the result of this campaign. The page reads the newest linked leads only.
+  const [people, linked, figures, courses, sessions, requests] = await Promise.all([
+    getMarketingPeople(), getCampaignLeads(campaign.id),
+    readListPage<{ result: CampaignResult }, unknown>('campaign_list', { p_search: '', p_status: '', p_channel: '', p_owner: null, p_when: '', p_today: today, p_sort: 'starts', p_dir: 'desc', p_id: campaign.id }, 1, 1),
     fetchAll((from, to) => supabase.from('courses').select('id, code, title, is_active').order('title').order('id').range(from, to)),
     fetchAll((from, to) => supabase.from('sessions').select('id, session_number, course_id, starts_at, status, offering_type').eq('offering_type', 'public').order('starts_at').order('id').range(from, to)),
     getRequestPage({ campaignId: campaign.id }, { column: 'needed_by', ascending: true }, 1, 50),
   ])
   const mayManage = canManageMarketingAs(profile)
-  const today = currentManilaDate()
   const path = `/marketing/campaigns/${campaign.id}`
   const names = new Map(people.map((person) => [person.id, person.full_name]))
   const courseList = (courses.data ?? []) as { id: string; code: string; title: string; is_active: boolean }[]
@@ -52,11 +55,10 @@ export default async function CampaignPage({ params, searchParams }: { params: P
   const chosenSessions = new Set(sessionIds)
   // Sessions to choose from: still to come and not cancelled, plus the ones already chosen.
   const sessionChoices = sessionList.filter((session) => chosenSessions.has(session.id) || (session.date >= today && session.status !== 'cancelled' && (chosenCourses.size === 0 || chosenCourses.has(session.course_id))))
-  const report = attribution([campaign], touches.filter((touch) => touch.campaign_id === campaign.id), data.leads, data.quotations, data.orders, data.lines)
-  const result = report.byCampaign.get(campaign.id) as CampaignResult
+  const result: CampaignResult = figures.page.rows[0]?.result ?? { campaignId: campaign.id, leads: 0, qualifiedLeads: 0, quotations: 0, orders: 0, convertedLeads: 0, bookingValue: {}, influencedLeads: 0, influencedOrders: 0 }
   const ratios = campaignRatios(campaign, result)
-  const mine = touches.filter((touch) => touch.campaign_id === campaign.id)
-  const leadBy = new Map(data.leads.map((lead) => [lead.id, lead]))
+  const mine = linked.touches
+  const leadBy = new Map(linked.leads.map((lead) => [lead.id, lead]))
   const booking = Object.entries(result.bookingValue).sort().map(([currency, value]) => amount(value, currency)).join(' + ')
   const hidden = (extra = '') => <><input type="hidden" name="return_to" value={`${path}${extra}`} /><input type="hidden" name="campaign_id" value={campaign.id} /></>
 
@@ -90,6 +92,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
             <td data-label="Lead-to-customer conversion">{figure(ratios.conversion, (value) => `${Math.round(value * 100)}%`)}<span className="cell-subtitle">{result.convertedLeads} of {result.leads} leads with a committed order</span></td><td data-label="Orders per lead">{figure(ratios.ordersPerLead, (value) => value.toFixed(2))}</td><td data-label="Cost per lead">{figure(ratios.costPerLead, (value) => amount(value, campaign.currency))}</td>
             <td data-label="Cost per order">{figure(ratios.costPerOrder, (value) => amount(value, campaign.currency))}</td><td data-label="Booking value per spend">{figure(ratios.bookingReturn, (value) => `${value.toFixed(2)} to 1`)}</td></tr></tbody></table></div>
         <h3>Leads of this campaign</h3>
+        {linked.total > mine.length ? <p className="muted">The {mine.length} newest of {linked.total} linked leads.</p> : null}
         {mine.length ? <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Lead</th><th scope="col">Link</th><th scope="col">Lead status</th><th scope="col">Recorded</th><th scope="col">Note</th></tr></thead><tbody>{mine.map((touch) => { const lead = leadBy.get(touch.inquiry_id); return <tr key={touch.inquiry_id}>
           <td data-label="Lead">{lead ? <Link className="code table-link" href={`/leads/${lead.id}`}>INQ-{String(lead.inquiry_number).padStart(5, '0')}</Link> : <span className="muted">Not visible to your role</span>}</td>
           <td data-label="Link">{touch.touch_type === 'primary' ? 'First campaign of the lead' : 'Later contact'}</td><td data-label="Lead status">{lead?.status.replace(/_/g, ' ') ?? ''}</td>

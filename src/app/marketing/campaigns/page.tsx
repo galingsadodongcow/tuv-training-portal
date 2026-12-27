@@ -5,14 +5,15 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
 import { currentManilaDate, formatCalendarDay } from '@/features/delivery/calendar'
 import { CampaignForm } from '@/features/marketing/CampaignForm'
-import { attribution, CAMPAIGN_CHANNELS, CAMPAIGN_STATUSES, CAMPAIGN_STATUS_CLASS, CAMPAIGN_STATUS_LABELS, campaignRatios, displayCampaignNumber, OPEN_CAMPAIGN_STATUSES, type Campaign, type CampaignResult, type CampaignStatus, type Ratio } from '@/features/marketing/campaigns'
+import { CAMPAIGN_CHANNELS, CAMPAIGN_STATUSES, CAMPAIGN_STATUS_CLASS, CAMPAIGN_STATUS_LABELS, campaignRatios, displayCampaignNumber, type Campaign, type CampaignResult, type CampaignStatus, type Ratio } from '@/features/marketing/campaigns'
 import { MarketingFrame } from '@/features/marketing/MarketingFrame'
 import { PendingDatabase } from '@/features/marketing/MarketingNav'
-import { getAttributionData, getCampaigns, getMarketingPeople, getTouches, hasMarketingOps } from '@/features/marketing/opsQueries'
+import { getMarketingPeople, hasMarketingOps } from '@/features/marketing/opsQueries'
 import { TrackingBuilder } from '@/features/marketing/TrackingBuilder'
 import { KPIS } from '@/features/reporting/kpis'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { listHref, pageRows, readListState, sortRows } from '@/lib/listState'
+import { listHref, readListState } from '@/lib/listState'
+import { readListPage } from '@/lib/supabase/listPage'
 import { canManageMarketingAs, canViewCampaigns } from '@/lib/permissions'
 
 export const metadata = { title: 'Campaigns' }
@@ -64,25 +65,23 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   }
 
   const today = currentManilaDate()
-  const [campaigns, people, touches, data] = await Promise.all([getCampaigns(), getMarketingPeople(), getTouches(), getAttributionData()])
-  const report = attribution(campaigns, touches, data.leads, data.quotations, data.orders, data.lines)
-  const result = (campaign: Campaign) => report.byCampaign.get(campaign.id) as CampaignResult
+  const people = await getMarketingPeople()
   const names = new Map(people.map((person) => [person.id, person.full_name]))
   const status = CAMPAIGN_STATUSES.includes(query.status as CampaignStatus) ? query.status as CampaignStatus : query.status === 'open' ? 'open' : ''
   const channel = query.channel && query.channel in CAMPAIGN_CHANNELS ? query.channel : ''
   const owner = people.some((person) => person.id === query.owner) ? query.owner as string : ''
   const timing = query.when && query.when in WHEN ? query.when as keyof typeof WHEN : ''
-  const needle = (query.q ?? '').trim().toLowerCase()
-  const matching = campaigns.filter((campaign) => (!status || (status === 'open' ? OPEN_CAMPAIGN_STATUSES.includes(campaign.status) : campaign.status === status)) && (!channel || campaign.channel === channel)
-    && (!owner || campaign.owner_id === owner) && (!timing || when(campaign, today) === timing)
-    && (!needle || [displayCampaignNumber(campaign.campaign_number), campaign.code, campaign.name, campaign.objective, campaign.eloqua_ref, campaign.salesforce_ref, campaign.external_ref].some((value) => value?.toLowerCase().includes(needle))))
+  const needle = (query.q ?? '').trim()
   const state = readListState(query, COLUMNS, { sort: 'starts', dir: 'desc' })
-  const page = pageRows(sortRows(matching, (campaign) => state.sort === 'campaign' ? campaign.name.toLowerCase() : state.sort === 'channel' ? CAMPAIGN_CHANNELS[campaign.channel] : state.sort === 'status' ? CAMPAIGN_STATUSES.indexOf(campaign.status)
-    : state.sort === 'budget' ? campaign.planned_budget ?? -1 : state.sort === 'leads' ? result(campaign).leads : state.sort === 'orders' ? result(campaign).orders : campaign.starts_on ?? '', state.dir), state.page)
+  // The database filters, sorts, counts and works out the result of each campaign. This page holds one page of campaigns.
+  const list = await readListPage<Campaign & { result: CampaignResult }, Record<'all' | 'active' | 'draft' | 'running' | 'upcoming', number>>('campaign_list',
+    { p_search: needle, p_status: status, p_channel: channel, p_owner: owner || null, p_when: timing, p_today: today, p_sort: state.sort, p_dir: state.dir }, state.page)
+  const { page, counts } = list
+  const report = { unattributed: list.raw.unattributed as CampaignResult, totalOrders: Number(list.raw.total_orders ?? 0) }
+  const result = (campaign: { result: CampaignResult }) => campaign.result
   const place: Query = { view: view === 'directory' ? undefined : view, q: query.q, status: query.status, channel: channel || undefined, owner: owner || undefined, when: timing || undefined, sort: query.sort, dir: query.dir, page: query.page }
   const sortProps = { path: PATH, query: place, state }
   const filtered = Boolean(needle || status || channel || owner || timing)
-  const count = (test: (campaign: Campaign) => boolean) => campaigns.filter(test).length
   const item = (label: string, value: number, changes: Query) => <Link key={label} href={listHref(PATH, { view: view === 'directory' ? undefined : view, ...changes })} className={`summary-item${value === 0 ? ' summary-item-empty' : ''}`} scroll={false}><strong>{value}</strong> {label}</Link>
   const nameCell = (campaign: Campaign) => <><Link className="code table-link" href={`${PATH}/${campaign.id}`}>{displayCampaignNumber(campaign.campaign_number)}</Link><span className="cell-title">{campaign.name}</span><span className="cell-subtitle">{campaign.code} · {CAMPAIGN_CHANNELS[campaign.channel]}</span></>
   const filters = <AutoFilters path={PATH} keep={{ view: view === 'directory' ? undefined : view, sort: query.sort, dir: query.dir }} label="Find campaigns">
@@ -93,7 +92,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     <label className="field"><span>Dates</span><select name="when" defaultValue={timing}><option value="">Any</option>{Object.entries(WHEN).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
     {filtered ? <Link className="button button-secondary" href={listHref(PATH, { view: view === 'directory' ? undefined : view })}>Reset</Link> : null}
   </AutoFilters>
-  const empty = <EmptyState>{campaigns.length === 0 ? 'No campaign is on record yet.' : 'No campaign matches this view.'}</EmptyState>
+  const empty = <EmptyState>{counts.all === 0 ? 'No campaign is on record yet.' : 'No campaign matches this view.'}</EmptyState>
 
   return (
     <MarketingFrame profile={profile} active="campaigns" ops title="Campaigns" lead="One record per campaign, with its owner, dates, budget and tracking values, and the leads and orders linked to it." message={query.message} error={query.error}
@@ -106,11 +105,11 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
       {view === 'directory' ? <section className="workspace-section" aria-labelledby="directory-title">
         <div className="section-heading"><div><h2 id="directory-title">Campaign directory</h2><p>Leads and orders come from the campaign recorded on each lead. A lead without a campaign counts as unattributed.</p></div>{tabs}</div>
         <nav className="summary-line" aria-label="Campaign counts">
-          {item(campaigns.length === 1 ? 'campaign' : 'campaigns', campaigns.length, {})}
-          {item('active', count((campaign) => campaign.status === 'active'), { status: 'active' })}
-          {item('running today', count((campaign) => when(campaign, today) === 'running' && OPEN_CAMPAIGN_STATUSES.includes(campaign.status)), { when: 'running', status: 'open' })}
-          {item('starting later', count((campaign) => when(campaign, today) === 'upcoming' && OPEN_CAMPAIGN_STATUSES.includes(campaign.status)), { when: 'upcoming', status: 'open' })}
-          {item('in draft', count((campaign) => campaign.status === 'draft'), { status: 'draft' })}
+          {item(counts.all === 1 ? 'campaign' : 'campaigns', counts.all, {})}
+          {item('active', counts.active, { status: 'active' })}
+          {item('running today', counts.running, { when: 'running', status: 'open' })}
+          {item('starting later', counts.upcoming, { when: 'upcoming', status: 'open' })}
+          {item('in draft', counts.draft, { status: 'draft' })}
         </nav>
         {filters}
         {page.total === 0 ? empty : <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
