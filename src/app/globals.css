@@ -737,3 +737,8 @@ th[aria-sort] .sort-mark { color: var(--navy); }
 
 .subsection { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .subsection h3 { margin: 0; }
+
+/* Tick boxes in a list: the whole cell is the target. */
+.check-cell { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; cursor: pointer; }
+.check-cell input { width: 18px; height: 18px; margin: 0; }
+.bulk-bar { position: sticky; bottom: 0; align-items: center; padding: 10px 0; background: var(--surface, #fff); border-top: 1px solid var(--line); }

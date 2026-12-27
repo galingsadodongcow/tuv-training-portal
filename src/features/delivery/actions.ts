@@ -8,6 +8,7 @@ import { canManageDelivery, canSignCertificates } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 import { getAttendanceDetails } from './queries'
 import { encodeProblems, readOutcomeSheet, outcomeMark, rowDecision, SESSION_TABS, type SessionTab, type SheetProblem } from './outcomeSheet'
+import { BULK_LIMIT, type BulkAnswer, type BulkOutcome } from './bulkTrainer'
 import type { Participant } from './types'
 
 type NoticeKind = 'message' | 'error'
@@ -609,4 +610,24 @@ export async function revokeCertificateAction(formData: FormData) {
   if (error) finish(returnPath, 'error', databaseMessage(error))
   refreshSession(sessionId)
   finish(returnPath, 'message', 'Certificate revoked with an immutable audit reason.')
+}
+
+/** Checks or saves one trainer for many sessions. The database applies the rules of a single assignment to each. */
+export async function bulkTrainerAction(trainerId: string, sessions: { id: string; updated_at: string }[], commit: boolean): Promise<BulkAnswer> {
+  const profile = await getCurrentProfile()
+  if (!profile?.is_active || !canManageDelivery(profile.role)) return { ok: false, message: 'Operations access is required for this action.' }
+  if (!Array.isArray(sessions) || sessions.length === 0) return { ok: false, message: 'Choose at least one session.' }
+  if (sessions.length > BULK_LIMIT) return { ok: false, message: `Choose at most ${BULK_LIMIT} sessions at once.` }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('assign_trainer_to_sessions', {
+    p_trainer_id: trainerId,
+    p_sessions: sessions.map((item) => ({ id: String(item.id), updated_at: String(item.updated_at) })),
+    p_commit: commit === true,
+  })
+  if (error) return { ok: false, message: databaseMessage(error) }
+  if (commit) {
+    refreshSession()
+    revalidatePath('/training/assign')
+  }
+  return { ok: true, results: ((data ?? []) as { session_id: string; outcome: BulkOutcome; reason: string | null; note: string | null }[]).map((row) => ({ sessionId: row.session_id, outcome: row.outcome, reason: row.reason, note: row.note })) }
 }

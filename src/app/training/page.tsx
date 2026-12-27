@@ -80,6 +80,7 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
           </p>
           <div className="td-heading-actions">
             {canManage ? <Link className="button button-secondary" href="#catalogue-session-title">New session</Link> : null}
+            {canManage ? <Link className="button button-secondary" href="/training/assign">Assign trainers</Link> : null}
             <Link className="button button-secondary" href="/training/readiness">Readiness</Link>
             <Link prefetch={false} className="button button-quiet" href="/api/exports/sessions">Export sessions</Link>
           </div>
