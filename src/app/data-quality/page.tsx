@@ -6,10 +6,10 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager } from '@/components/ui/ListParts'
 import { currentManilaDate, formatCalendarDay } from '@/features/delivery/calendar'
 import { getQualityData } from '@/features/quality/queries'
-import { AREA_LABELS, CLASS_LABELS, deriveFindings, filterFindings, matchesRecord, SEVERITY_LABELS, sortFindings, visibleAreas, type Finding, type FindingClass, type QualityArea, type Severity } from '@/features/quality/rules'
+import { AREA_LABELS, assess, CHECK_STATE_LABELS, CLASS_LABELS, filterFindings, matchesRecord, SEVERITY_LABELS, SOURCE_LABELS, SOURCE_STATE_LABELS, sortFindings, summarizeChecks, visibleAreas, withRoleLimits, type Finding, type SourceKey, type FindingClass, type QualityArea, type Severity } from '@/features/quality/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { listHref, pageRows } from '@/lib/listState'
-import { canViewDataQuality } from '@/lib/permissions'
+import { canViewCampaigns, canViewDataQuality } from '@/lib/permissions'
 
 export const metadata = { title: 'Data quality' }
 
@@ -27,10 +27,16 @@ function Priority({ severity }: { severity: Severity }) {
 export default async function DataQualityPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active || !canViewDataQuality(profile)) redirect('/')
-  const [query, data] = await Promise.all([searchParams, getQualityData()])
+  const [query, read] = await Promise.all([searchParams, getQualityData()])
   const today = currentManilaDate()
   const areas = visibleAreas(profile.role)
-  const all = sortFindings(deriveFindings(data, today).filter((item) => areas.includes(item.area)))
+  const sources = withRoleLimits(read.sources, profile.role, canViewCampaigns(profile))
+  const assessed = assess(read.data, today, sources)
+  const all = sortFindings(assessed.findings.filter((item) => areas.includes(item.area)))
+  const checks = assessed.checks.filter((item) => areas.includes(item.area))
+  const summary = summarizeChecks(checks)
+  const open = checks.filter((item) => item.state !== 'evaluated')
+  const troubled = (Object.keys(sources) as SourceKey[]).filter((key) => sources[key] !== 'loaded' && sources[key] !== 'empty' && open.some((item) => item.reason?.includes(SOURCE_LABELS[key])))
   const area = areas.includes(query.area as QualityArea) ? query.area as QualityArea : undefined
   const severity = query.severity && query.severity in SEVERITY_LABELS ? query.severity as Severity : undefined
   const cls = query.cls && query.cls in CLASS_LABELS ? query.cls as FindingClass : undefined
@@ -54,6 +60,7 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
           <div><dt>Responsible</dt><dd>{chosen.department}</dd></div>
           <div><dt>Correction</dt><dd>{chosen.action}</dd></div>
         </dl>
+        {chosen.partial ? <p role="status"><strong>Partially available. The records are complete. Some names are missing because a linked source did not load.</strong></p> : null}
         <AutoFilters path={PATH} keep={{ ...place, finding: chosen.key }} label="Find records">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Reference or name" /></label>
           {query.q ? <Link className="button button-secondary" href={listHref(PATH, { ...place, finding: chosen.key })}>Reset</Link> : null}
@@ -90,6 +97,27 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
           return <Link key={key} href={listHref(PATH, { area: key })} className={`summary-item${inArea.length === 0 ? ' summary-item-empty' : inArea.some((item) => item.severity === 'high') ? ' summary-item-urgent' : ''}`} aria-current={area === key ? 'true' : undefined}><strong>{records(inArea)}</strong> {AREA_LABELS[key]}: {plural(inArea.length, 'finding', 'findings')}</Link>
         })}
       </nav>
+      <section className="workspace-section" aria-labelledby="checks-title">
+        <div className="section-heading"><div><h2 id="checks-title">Check status</h2>
+          <p>{summary.assessed} of {plural(summary.total, 'check', 'checks')} evaluated: {summary.clear} without a finding, {summary.withFindings} with findings.{summary.unable ? ` ${plural(summary.unable, 'check has', 'checks have')} no answer and ${summary.unable === 1 ? 'is' : 'are'} left out of every count and share.` : ''}{summary.clearShare === null ? '' : ` Share of evaluated checks without a finding: ${Math.round(summary.clearShare * 100)}%.`}</p></div></div>
+        {summary.unable ? <p role="alert"><strong className="cell-urgent">Some records did not load. A check without its records is not evaluated. The portal does not read a failed load as &quot;no records&quot;. Load the page again. If the state stays, tell the administrator.</strong></p> : null}
+        {troubled.length ? <ul className="plain-list">{troubled.map((key) => <li key={key}><strong>{SOURCE_LABELS[key]}</strong>: {SOURCE_STATE_LABELS[sources[key]]}</li>)}</ul> : null}
+        {open.length ? (
+          <div className="table-wrap"><table className="stack-table">
+            <caption className="sr-only">Checks that were not fully evaluated, with the reason.</caption>
+            <thead><tr><th scope="col">Check</th><th scope="col">Area</th><th scope="col">State</th><th scope="col">Reason</th><th scope="col" className="numeric">Records</th></tr></thead>
+            <tbody>{open.map((item) => (
+              <tr key={item.key}>
+                <td data-label="Check">{item.title}</td>
+                <td data-label="Area">{AREA_LABELS[item.area]}</td>
+                <td data-label="State"><span className={`status ${item.state === 'unable' ? 'status-returned' : 'status-draft'}`}>{CHECK_STATE_LABELS[item.state]}</span></td>
+                <td data-label="Reason">{item.reason}</td>
+                <td data-label="Records" className="numeric">{item.records === null ? 'Unknown' : item.records}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        ) : null}
+      </section>
       {detail}
       <section className="workspace-section" aria-labelledby="findings-title">
         <div className="section-heading"><div><h2 id="findings-title">Findings</h2><p>{plural(findings.length, 'finding', 'findings')} with {plural(records(findings), 'record', 'records')}. A missing number or link is business information to complete, not a software fault. Possible duplicates need a person to confirm.</p></div></div>
@@ -99,7 +127,7 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
           <label className="field"><span>Classification</span><select name="cls" defaultValue={cls ?? ''}><option value="">All classifications</option>{Object.entries(CLASS_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
           {area || severity || cls ? <Link className="button button-secondary" href={PATH}>Reset</Link> : null}
         </AutoFilters>
-        {findings.length === 0 ? <EmptyState>{all.length === 0 ? 'No finding. Every check on this page passes for the records your role reads.' : 'No finding matches these filters.'}</EmptyState> : (
+        {findings.length === 0 ? <EmptyState>{all.length > 0 ? 'No finding matches these filters.' : summary.unable ? `No finding among the ${summary.assessed} checks that ran. ${plural(summary.unable, 'check was', 'checks were')} not evaluated.` : 'No finding. Every check on this page passes for the records your role reads.'}</EmptyState> : (
           <div className="table-wrap"><table className="stack-table">
             <caption className="sr-only">Findings, highest priority first. The finding opens its records.</caption>
             <thead><tr><th scope="col">Finding</th><th scope="col">Area</th><th scope="col">Priority</th><th scope="col">Classification</th><th scope="col">Responsible</th><th scope="col" className="numeric">Records</th><th scope="col">Correction</th></tr></thead>

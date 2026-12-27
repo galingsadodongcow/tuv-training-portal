@@ -39,6 +39,75 @@ export interface Finding {
   impact: string
   action: string
   records: QualityRecord[]
+  /** True when a source used only for names was not available. The records are right, some labels are missing. */
+  partial?: boolean
+}
+
+export type SourceKey = keyof QualityData
+/** What a read of one source gave. Only `loaded` and `empty` are answers. The rest means the portal does not know. */
+export type SourceState = 'loaded' | 'empty' | 'failed' | 'unavailable' | 'denied' | 'update_required'
+export type SourceStates = Record<SourceKey, SourceState>
+export const SOURCE_LABELS: Record<SourceKey, string> = {
+  courses: 'Courses', categories: 'Categories', prices: 'Course prices', trainers: 'Trainers', qualifications: 'Trainer qualifications', sessions: 'Sessions',
+  blocks: 'Schedule blocks', customers: 'Customers', contacts: 'Contacts', leads: 'Leads', quotations: 'Quotations', orders: 'Orders',
+  sessionListings: 'Docebo session records', courseListings: 'PIMCore product records', campaigns: 'Campaigns', leadsWithCampaign: 'Campaign links of leads',
+}
+export const SOURCE_STATE_LABELS: Record<SourceState, string> = {
+  loaded: 'Loaded', empty: 'No records', failed: 'Failed', unavailable: 'Temporarily unavailable', denied: 'Insufficient permissions', update_required: 'Database update required',
+}
+const answered = (state: SourceState) => state === 'loaded' || state === 'empty'
+
+/** The sources each check reads. `required`: without them the check has no answer. `optional`: names and labels only. */
+export const CHECK_NEEDS: Record<string, { required: SourceKey[]; optional?: SourceKey[] }> = {
+  'course-no-trainer': { required: ['courses', 'trainers', 'qualifications'] },
+  'course-no-price': { required: ['courses', 'prices'] },
+  'course-category': { required: ['courses', 'categories'] },
+  'course-code-placeholder': { required: ['courses'] },
+  'course-no-webshop': { required: ['courses'] },
+  'course-duration': { required: ['courses'] },
+  'course-minimum': { required: ['courses'] },
+  'course-duplicate': { required: ['courses'] },
+  'trainer-no-qualification': { required: ['trainers', 'qualifications'] },
+  'qualification-expired': { required: ['trainers', 'qualifications'], optional: ['courses'] },
+  'session-inactive-trainer': { required: ['sessions', 'trainers'], optional: ['courses'] },
+  'session-no-trainer': { required: ['sessions'], optional: ['courses'] },
+  'session-trainer-unqualified': { required: ['sessions', 'trainers', 'qualifications'], optional: ['courses', 'blocks'] },
+  'trainer-conflict': { required: ['sessions', 'blocks'], optional: ['trainers', 'courses'] },
+  'course-one-trainer': { required: ['courses', 'trainers', 'qualifications'] },
+  'trainer-duplicate': { required: ['trainers'] },
+  'customer-sap-ordered': { required: ['customers', 'orders'] },
+  'customer-sap-prospect': { required: ['customers', 'orders'] },
+  'customer-duplicate-name': { required: ['customers'] },
+  'customer-duplicate-sap': { required: ['customers'] },
+  'customer-no-contact': { required: ['customers', 'contacts'] },
+  'contact-no-details': { required: ['contacts'], optional: ['customers'] },
+  'lead-no-owner': { required: ['leads'], optional: ['customers'] },
+  'lead-no-source': { required: ['leads'], optional: ['customers'] },
+  'lead-follow-up-overdue': { required: ['leads'], optional: ['customers'] },
+  'quotation-no-lines': { required: ['quotations'] },
+  'order-returned': { required: ['orders'], optional: ['customers'] },
+  'order-handoff-waiting': { required: ['orders'], optional: ['customers'] },
+  'lead-no-campaign': { required: ['leads', 'leadsWithCampaign'], optional: ['customers'] },
+  'session-no-external-id': { required: ['sessions', 'sessionListings'], optional: ['courses'] },
+  'course-no-external-id': { required: ['courses', 'courseListings'] },
+  'listing-discrepancy': { required: ['sessions', 'courses', 'sessionListings', 'courseListings'] },
+  'campaign-no-owner': { required: ['campaigns'] },
+  'campaign-no-tracking': { required: ['campaigns'] },
+}
+
+export type CheckState = 'evaluated' | 'partial' | 'unable'
+export const CHECK_STATE_LABELS: Record<CheckState, string> = { evaluated: 'Evaluated', partial: 'Partially available', unable: 'Unable to evaluate' }
+export interface Check {
+  key: string
+  area: QualityArea
+  title: string
+  severity: Severity
+  department: string
+  state: CheckState
+  /** Why the check has no answer, or which labels are missing. */
+  reason: string | null
+  /** Records found. Null when the check was not evaluated: unknown, never zero. */
+  records: number | null
 }
 
 export interface QualityData {
@@ -48,7 +117,8 @@ export interface QualityData {
   trainers: { id: string; name: string; is_active: boolean }[]
   qualifications: { trainer_id: string; course_id: string; qualified_until: string | null; is_active: boolean }[]
   sessions: { id: string; session_number: string; course_id: string; trainer_id: string | null; status: string; offering_type: string; publication_status: string; starts_on: string }[]
-  blocks: { session_id: string; trainer_id: string | null; starts_at: string; ends_at: string }[]
+  /** `starts_on`: the Philippine date of the block, when the caller knows the date. */
+  blocks: { session_id: string; trainer_id: string | null; starts_at: string; ends_at: string; starts_on?: string }[]
   customers: { id: string; name: string; status: string; sap_customer_number: string | null }[]
   contacts: { id: string; customer_id: string; full_name: string; email: string | null; phone: string | null; is_active: boolean }[]
   leads: { id: string; inquiry_number: string; customer_id: string; owner_id: string | null; status: string; channel: string | null; follow_up_on: string | null }[]
@@ -76,13 +146,10 @@ function duplicates<Row>(rows: Row[], key: (row: Row) => string): Row[][] {
   return [...groups.values()].filter((group) => group.length > 1)
 }
 
-/**
- * Every finding the portal is able to derive from its own records. Nothing here changes a record.
- * A finding with no records is left out. `today` is the Philippine business date.
- */
-export function deriveFindings(data: QualityData, today: string): Finding[] {
+/** Every check with its records, also the checks that found nothing. Campaign checks run on an empty list when the database has no campaign records. */
+function evaluate(data: QualityData, today: string): Finding[] {
   const findings: Finding[] = []
-  const add = (finding: Finding) => { if (finding.records.length) findings.push(finding) }
+  const add = (finding: Finding) => { findings.push(finding) }
 
   const activeCourses = data.courses.filter((course) => course.is_active)
   const course = new Map(data.courses.map((item) => [item.id, item]))
@@ -177,6 +244,28 @@ export function deriveFindings(data: QualityData, today: string): Finding[] {
     impact: 'The session is not ready to run. Trainer hours and utilization stay empty.',
     action: 'Assign a qualified trainer before the first training day.',
     records: upcoming.filter((session) => !session.trainer_id).map((session) => sessionRecord(session)),
+  })
+  // A qualification counts for a session only when it is still valid on the training day, not on today's date.
+  const qualifiedOn = (trainerId: string, courseId: string, dateKey: string) => data.qualifications.some((item) => item.is_active && item.trainer_id === trainerId && item.course_id === courseId && (!item.qualified_until || item.qualified_until >= dateKey))
+  const qualificationNote = (trainerId: string, courseId: string, dateKey: string) => {
+    const ends = data.qualifications.filter((item) => item.is_active && item.trainer_id === trainerId && item.course_id === courseId && item.qualified_until).map((item) => item.qualified_until as string).sort().at(-1)
+    return `${trainerName.get(trainerId) ?? 'Trainer'}: ${ends ? `qualified until ${ends}, training day ${dateKey}` : 'no active qualification for this course'}`
+  }
+  const unqualified = new Map<string, QualityRecord>()
+  for (const session of upcoming) {
+    if (session.trainer_id && activeTrainer.has(session.trainer_id) && !qualifiedOn(session.trainer_id, session.course_id, session.starts_on)) unqualified.set(`${session.id}|${session.trainer_id}`, sessionRecord(session, qualificationNote(session.trainer_id, session.course_id, session.starts_on)))
+  }
+  const upcomingById = new Map(upcoming.map((session) => [session.id, session]))
+  for (const block of data.blocks) {
+    const session = upcomingById.get(block.session_id)
+    if (!session || !block.trainer_id || !block.starts_on || !activeTrainer.has(block.trainer_id)) continue
+    if (!qualifiedOn(block.trainer_id, session.course_id, block.starts_on)) unqualified.set(`${session.id}|${block.trainer_id}`, sessionRecord(session, qualificationNote(block.trainer_id, session.course_id, block.starts_on)))
+  }
+  add({
+    key: 'session-trainer-unqualified', area: 'trainers', title: 'Upcoming sessions whose trainer is not qualified on the training day', severity: 'high', cls: 'defect', department: 'Operations',
+    impact: 'The trainer on the session holds no valid qualification for the course on the day of the training.',
+    action: 'Record the renewed qualification, or assign another qualified trainer.',
+    records: [...unqualified.values()],
   })
   const liveSession = new Map(upcoming.map((session) => [session.id, session]))
   const perTrainer = new Map<string, QualityData['blocks']>()
@@ -302,8 +391,8 @@ export function deriveFindings(data: QualityData, today: string): Finding[] {
     action: 'Review the handoff: accept or return with a reason.',
     records: data.orders.filter((item) => item.status === 'pending_operations').map(orderRecord),
   })
-  if (data.leadsWithCampaign) {
-    const tagged = new Set(data.leadsWithCampaign)
+  {
+    const tagged = new Set(data.leadsWithCampaign ?? [])
     add({
       key: 'lead-no-campaign', area: 'commercial', title: 'Open leads without a campaign', severity: 'low', cls: 'optional', department: 'Marketing',
       impact: 'The lead counts as unattributed in campaign results. No campaign is ever inferred.',
@@ -336,8 +425,8 @@ export function deriveFindings(data: QualityData, today: string): Finding[] {
       ...data.courses.filter((item) => courseListing.get(item.id)?.discrepancy_status === 'open').map((item) => ({ ...courseRecord(item, 'courses'), href: `/marketing/verification?kind=products&state=publication_discrepancy&q=${q(item.code)}` })),
     ],
   })
-  if (data.campaigns) {
-    const running = data.campaigns.filter((item) => !['completed', 'cancelled', 'archived'].includes(item.status))
+  {
+    const running = (data.campaigns ?? []).filter((item) => !['completed', 'cancelled', 'archived'].includes(item.status))
     const campaignRecord = (item: NonNullable<QualityData['campaigns']>[number]): QualityRecord => ({ id: item.id, ref: item.code, label: item.name, href: `/marketing/campaigns/${item.id}` })
     add({
       key: 'campaign-no-owner', area: 'marketing', title: 'Campaigns without an owner', severity: 'medium', cls: 'missing', department: 'Marketing',
@@ -353,6 +442,78 @@ export function deriveFindings(data: QualityData, today: string): Finding[] {
     })
   }
   return findings
+}
+
+/** The source states a data set implies when nothing failed. A null campaign list means the database has no campaign records yet. */
+export function statesOf(data: QualityData): SourceStates {
+  const state = (rows: unknown[] | null): SourceState => (rows === null ? 'update_required' : rows.length ? 'loaded' : 'empty')
+  return Object.fromEntries((Object.keys(SOURCE_LABELS) as SourceKey[]).map((key) => [key, state(data[key])])) as SourceStates
+}
+
+/**
+ * Runs every check against the records and says what each check was able to answer.
+ * A check whose source failed has no answer: the check is "unable to evaluate" and reports no finding and no count.
+ * A failed read is never read as "no records".
+ */
+export function assess(data: QualityData, today: string, sources: SourceStates = statesOf(data)): { findings: Finding[]; checks: Check[] } {
+  const findings: Finding[] = []
+  const checks: Check[] = []
+  const name = (keys: SourceKey[]) => keys.map((key) => `${SOURCE_LABELS[key]}: ${SOURCE_STATE_LABELS[sources[key]].toLowerCase()}`).join('. ')
+  for (const finding of evaluate(data, today)) {
+    const needs = CHECK_NEEDS[finding.key]
+    const missing = needs.required.filter((key) => !answered(sources[key]))
+    const labels = (needs.optional ?? []).filter((key) => !answered(sources[key]))
+    const base = { key: finding.key, area: finding.area, title: finding.title, severity: finding.severity, department: finding.department }
+    if (missing.length) { checks.push({ ...base, state: 'unable', reason: name(missing), records: null }); continue }
+    if (labels.length) {
+      checks.push({ ...base, state: 'partial', reason: `Some names are missing. ${name(labels)}`, records: finding.records.length })
+      if (finding.records.length) findings.push({ ...finding, partial: true })
+      continue
+    }
+    checks.push({ ...base, state: 'evaluated', reason: null, records: finding.records.length })
+    if (finding.records.length) findings.push(finding)
+  }
+  return { findings, checks }
+}
+
+/**
+ * Every finding the portal is able to derive from its own records. Nothing here changes a record.
+ * A finding with no records is left out. `today` is the Philippine business date.
+ */
+export function deriveFindings(data: QualityData, today: string, sources?: SourceStates): Finding[] {
+  return assess(data, today, sources).findings
+}
+
+export interface CheckSummary { total: number; assessed: number; clear: number; withFindings: number; partial: number; unable: number; clearShare: number | null }
+
+/** Counts for the page. The share of clear checks is taken over the checks that ran. A check with no answer is left out of it. */
+export function summarizeChecks(checks: Check[]): CheckSummary {
+  const assessed = checks.filter((item) => item.state !== 'unable')
+  const clear = assessed.filter((item) => item.records === 0).length
+  return { total: checks.length, assessed: assessed.length, clear, withFindings: assessed.length - clear, partial: checks.filter((item) => item.state === 'partial').length,
+    unable: checks.length - assessed.length, clearShare: assessed.length ? clear / assessed.length : null }
+}
+
+/** Reads a database error into a state. An unknown error is a failure, never an empty result. */
+export function sourceStateOf(error: unknown, rows: number): SourceState {
+  if (!error) return rows ? 'loaded' : 'empty'
+  const { code = '', message = '' } = (typeof error === 'object' ? error : {}) as { code?: string; message?: string }
+  if (code === '42501' || code === 'PGRST301' || code === 'PGRST302') return 'denied'
+  if (['42P01', '42703', '42883', 'PGRST200', 'PGRST202', 'PGRST204', 'PGRST205'].includes(code)) return 'update_required'
+  if (/^(08|53|57)/.test(code) || code === 'PGRST000' || code === 'PGRST001' || code === 'PGRST002' || code === 'PGRST003' || /fetch failed|timeout|timed out|network|ECONN|aborted/i.test(String(message || error))) return 'unavailable'
+  return 'failed'
+}
+
+/**
+ * Sources a role is not allowed to read. Row Level Security answers such a read with no rows and no error,
+ * so the page marks them here. Otherwise "not allowed to read" would look like "no records".
+ */
+export function withRoleLimits(sources: SourceStates, role: string, readsCampaigns: boolean): SourceStates {
+  const next = { ...sources }
+  const deny = (key: SourceKey) => { if (next[key] === 'loaded' || next[key] === 'empty') next[key] = 'denied' }
+  if (role === 'operations') deny('quotations')
+  if (!readsCampaigns) { deny('campaigns'); deny('leadsWithCampaign') }
+  return next
 }
 
 const SEVERITY_RANK: Record<Severity, number> = { high: 0, medium: 1, low: 2 }
