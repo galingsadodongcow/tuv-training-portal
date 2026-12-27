@@ -124,7 +124,7 @@ test('the overview counts lead to the filtered lists, and the enrollment view ex
   // No row of forms: the overview holds no save button at all.
   await expect(marketing.locator('main form')).toHaveCount(0)
 
-  await marketing.getByRole('navigation', { name: 'Webshop work' }).getByRole('link', { name: /sessions to list on Docebo/ }).click()
+  await marketing.getByRole('navigation', { name: 'Webshop work' }).getByRole('link', { name: /sessions? to list on Docebo/ }).click()
   await expect(marketing).toHaveURL(/tab=webshop/)
   await expect(marketing).toHaveURL(/gap=listing/)
   await expect(marketing.getByRole('heading', { level: 1, name: 'Webshop' })).toBeVisible()

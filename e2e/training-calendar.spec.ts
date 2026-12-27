@@ -132,6 +132,8 @@ test.describe.serial('training calendar', () => {
   test('filters apply on change, show as chips and come off one at a time', async ({ browser }) => {
     const page = await signedIn(browser, 'alan.test@tuv-portal.local')
     await page.goto(`/training?view=month&date=${day(7)}`)
+    // The filters act once the scripts of the page run.
+    await expect(page.locator('.td[data-ready]')).toBeVisible()
     await page.locator('.td-filters select[name="status"]').selectOption('cancelled')
     await expect(page).toHaveURL(/status=cancelled/)
     await expect(bars(page, sessionId)).toHaveCount(0)
