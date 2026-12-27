@@ -177,7 +177,19 @@ export function readinessRows(delivery: DeliveryWorkspace, marketing: WebshopFac
   return rows.sort((a, b) => a.session.starts_at.localeCompare(b.session.starts_at) || a.session.session_number - b.session.session_number)
 }
 
-export interface ReadinessView { from?: string; to?: string; within?: number; cls?: string; area?: string; owner?: string; offering?: string; search?: string }
+export interface ReadinessView { from?: string; to?: string; within?: number; cls?: string; area?: string; owner?: string; offering?: string; search?: string; only?: string }
+
+/** The counts of the Overview, as filters of the list. Each one opens the sessions it counted. */
+export const READINESS_ONLY = { open: 'Scheduled or open', minimum: 'Below minimum seats', decision: 'No go or no-go decision', trainer: 'No trainer on the session' } as const
+
+function inOnly(row: ReadinessRow, only: string | undefined): boolean {
+  if (!only) return true
+  if (row.session.status !== 'scheduled' && row.session.status !== 'open') return false
+  if (only === 'minimum') return row.confirmed < row.minimum
+  if (only === 'decision') return row.session.go_status === 'pending'
+  if (only === 'trainer') return !row.session.trainer_id
+  return true
+}
 
 export function inWindow(row: ReadinessRow, view: Pick<ReadinessView, 'from' | 'to' | 'within'>): boolean {
   if (view.from || view.to) return (!view.from || row.dateKey >= view.from) && (!view.to || row.dateKey <= view.to)
@@ -186,6 +198,7 @@ export function inWindow(row: ReadinessRow, view: Pick<ReadinessView, 'from' | '
 
 export function matchesReadiness(row: ReadinessRow, view: ReadinessView): boolean {
   if (!inWindow(row, view)) return false
+  if (!inOnly(row, view.only)) return false
   if (view.cls && row.cls !== view.cls) return false
   if (view.area && !row.reasons.some((reason) => reason.area === view.area)) return false
   if (view.owner && !row.reasons.some((reason) => reason.owner === view.owner)) return false

@@ -104,7 +104,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     const mine = rows.filter((row) => row.sales_owner_id === profile.id && row.order_id)
     if (profile.role === 'sales' && mine.length) add({
       id: `cancel-order-${sessionId}`, queue: 'sales', ...label, owner: 'Operations', due: null, waiting: true,
-      why: `The session was cancelled. ${groupedLine(mine.length, 'participant of your order was', 'participants of your order were')} released. Operations rebooks. Tell the customer and review the order.`,
+      why: `The session was ${first.cancellation_reason ? 'cancelled' : 'completed'}. ${groupedLine(mine.length, 'participant of your order was', 'participants of your order were')} released${first.cancellation_reason ? '' : ' from the waitlist'}. Operations rebooks. Tell the customer and review the order.`,
       action: 'Open the order', href: `/sales/orders/${mine[0].order_id}`,
     })
   }

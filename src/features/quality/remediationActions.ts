@@ -7,8 +7,8 @@ import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageRemediation } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 import type { Profile } from '@/types/auth'
-import { REMEDIATION_STATUSES, trackedKey, trackPayload, validationResults, type RemediationStatus } from './remediation'
-import { getQualityNow, getRemediationItems, hasRemediation } from './remediationQueries'
+import { mayOwnItem, REMEDIATION_STATUSES, trackedKey, trackPayload, validationResults, type RemediationStatus } from './remediation'
+import { getPeople, getQualityNow, getRemediationItems, hasRemediation } from './remediationQueries'
 
 const REGISTER = '/data-quality/remediation'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -82,6 +82,13 @@ export async function updateRemediationAction(formData: FormData) {
   if (target && !isDateKey(target)) finish('error', 'Enter the target date as a date.', back)
   const reason = text(formData, 'exception_reason')
   if (status === 'approved_exception' && reason.length < 5) finish('error', 'Give the reason for the exception.', back)
+  if (owner) {
+    const [people, register] = await Promise.all([getPeople(), getRemediationItems()])
+    const item = register.items.find((entry) => entry.id === id)
+    const person = people.find((entry) => entry.id === owner)
+    // An owner on record stays, so that other fields are still saved.
+    if (item && item.owner_id !== owner && !(person && mayOwnItem(person, item.area))) finish('error', 'This person does not open the register for this area. Choose another owner.', back)
+  }
   const supabase = await createClient()
   const { error } = await supabase.rpc('update_remediation', {
     p_id: id, p_version: version, p_status: status, p_owner: owner || null, p_target: target || null,

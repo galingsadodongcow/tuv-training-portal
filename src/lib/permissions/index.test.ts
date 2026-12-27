@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  opensPath,
   canApproveDiscount,
   canManageDelivery,
   canManageMarketing,
@@ -227,5 +228,16 @@ describe('Marketing capability', () => {
       expect(rule(marketer)).toBe(rule(plain))
     }
     expect(access.canViewAudit(marketer.role)).toBe(access.canViewAudit(plain.role))
+  })
+})
+
+describe('links a role is able to open', () => {
+  const who = (role: 'sales' | 'operations' | 'auditor' | 'administrator') => ({ role, is_active: true, is_marketing: false, is_sales_supervisor: false }) as Parameters<typeof opensPath>[0]
+  it('gives no link to a page that refuses the role', () => {
+    expect(opensPath(who('operations'), '/customers/1')).toBe(canViewCustomers('operations'))
+    expect(opensPath(who('auditor'), '/customers/1?x=1')).toBe(canViewCustomers('auditor'))
+    expect(opensPath(who('sales'), '/administration?tab=trainers')).toBe(false)
+    expect(opensPath(who('administrator'), '/administration?tab=trainers')).toBe(true)
+    expect(opensPath(who('operations'), '/sales/orders/1')).toBe(true)
   })
 })

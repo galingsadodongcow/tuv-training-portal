@@ -283,6 +283,16 @@ export function canViewDataQuality(profile: { role: Role; is_marketing?: boolean
   return profile.role !== 'sales' || canManageMarketingAs(profile)
 }
 
+/** True when the page behind an address opens for this person. A link to any other page shows as plain text. */
+export function opensPath(profile: Profile, href: string): boolean {
+  const path = href.split(/[?#]/)[0]
+  if (path.startsWith('/sales/orders/')) return true
+  if (path.startsWith('/sales/quotes/')) return canViewSales(profile.role) || canApproveDiscount(profile)
+  if (path.startsWith('/customers')) return canViewCustomers(profile.role)
+  if (path.startsWith('/certificates')) return canViewDelivery(profile.role)
+  return navigationForProfile(profile).some((item) => path === item.href || path.startsWith(`${item.href}/`))
+}
+
 /** The remediation register is changed by the roles that own the corrections. The auditor reads it. */
 export function canManageRemediation(profile: { role: Role; is_marketing?: boolean; is_active?: boolean }): boolean {
   return canViewDataQuality(profile) && profile.role !== 'auditor'

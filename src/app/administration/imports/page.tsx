@@ -77,7 +77,7 @@ export default async function SetupImportsPage({ searchParams }: { searchParams:
             <input type="hidden" name="kind" value={batch.kind} /><input type="hidden" name="batch" value={batch.id} />
             {table}
             {summary.recordable > 0 ? <>
-              <label className="check-field"><input type="checkbox" name="confirm" value="yes" /> <span>I checked the ticked rows against the source. Record them.</span></label>
+              <label className="check-field"><input type="checkbox" name="confirm" value="yes" required /> <span>I checked the ticked rows against the source. Record them.</span></label>
               <SubmitButton>Record the ticked rows</SubmitButton>
             </> : <p role="status"><strong>No row of this file is recordable.</strong></p>}
           </ActionForm>

@@ -6,6 +6,9 @@ describe('audit wording', () => {
     expect(moduleOf('session.venue_seats_changed')).toBe('training')
     expect(moduleOf('webshop.session_updated')).toBe('marketing')
     expect(moduleOf('profile.access_changed')).toBe('access')
+    expect(moduleOf('category.updated')).toBe('setup')
+    expect(moduleOf('remediation.validated')).toBe('quality')
+    expect(moduleOf('import.applied')).toBe('marketing')
     expect(moduleOf('something.new')).toBeNull()
     expect(actionLabel('session.venue_seats_changed')).toBe('Venue seats changed')
     expect(entityLabel('session_pnl')).toBe('Session PnL')
@@ -33,6 +36,9 @@ describe('describeDetails', () => {
       { field: 'Role', before: 'operations', after: 'sales' }, { field: 'Active', before: 'yes', after: 'yes' },
     ])
   })
+  it('shows the name of a known record in place of its id', () => {
+    expect(describeDetails({ trainer_id_before: 't1', trainer_id_after: 't2' }, { t1: 'Ana', t2: 'Ben' }).changes).toEqual([{ field: 'Trainer id', before: 'Ana', after: 'Ben' }])
+  })
   it('never invents a side that the entry does not hold', () => {
     expect(describeDetails({ status_before: 'scheduled' })).toEqual({ changes: [], facts: [{ field: 'Status before', value: 'scheduled' }] })
     expect(describeDetails({})).toEqual({ changes: [], facts: [] })
@@ -53,6 +59,9 @@ describe('record links and search', () => {
     expect(numberSearch('SES-00012')).toEqual({ table: 'sessions', column: 'session_number', value: 12 })
     expect(numberSearch('ord 7')).toEqual({ table: 'orders', column: 'order_number', value: 7 })
     expect(numberSearch('q-3')).toEqual({ table: 'quotations', column: 'quotation_number', value: 3 })
+    expect(numberSearch('RFQ-00003')).toEqual({ table: 'bid_requests', column: 'request_number', value: 3 })
+    expect(numberSearch('rem 7')).toEqual({ table: 'remediation_items', column: 'item_number', value: 7 })
+    expect(numberSearch('SET-2')).toEqual({ table: 'setup_import_batches', column: 'batch_number', value: 2 })
     expect(numberSearch('travel cost')).toBeNull()
   })
   it('keeps filter syntax out of the search text', () => {

@@ -7,9 +7,10 @@ export const AUDIT_MODULES = {
   participants: { label: 'Participants and certificates', prefixes: ['participant'] },
   evaluations: { label: 'Surveys and evaluations', prefixes: ['survey', 'evaluation'] },
   finance: { label: 'Session PnL', prefixes: ['pnl'] },
-  marketing: { label: 'Marketing', prefixes: ['marketing_request', 'webshop', 'campaign', 'import'] },
+  marketing: { label: 'Marketing', prefixes: ['marketing_request', 'marketing_setting', 'marketing_list', 'marketing_due_dates', 'webshop', 'campaign', 'import'] },
   access: { label: 'Users and access', prefixes: ['profile', 'delegation'] },
-  setup: { label: 'Setup', prefixes: ['venue_rooms', 'trainer_unavailability', 'course', 'course_price', 'trainer', 'trainer_qualification', 'venue'] },
+  setup: { label: 'Setup', prefixes: ['venue_rooms', 'trainer_unavailability', 'course', 'course_price', 'trainer', 'trainer_qualification', 'venue', 'category', 'setup_import'] },
+  quality: { label: 'Data quality register', prefixes: ['remediation'] },
   sample: { label: 'Sample data', prefixes: ['demo'] },
 } as const
 export type AuditModule = keyof typeof AUDIT_MODULES
@@ -35,21 +36,27 @@ export const AUDIT_ACTIONS = [
   'course.created', 'course.updated', 'course.attendance_rule_changed', 'course_price.created', 'course_price.updated', 'trainer.created', 'trainer.updated', 'trainer.bulk_assigned',
   'trainer_qualification.created', 'trainer_qualification.updated', 'venue.created', 'venue.updated',
   'survey.open', 'survey.close', 'survey.links_issued', 'survey.link_replaced', 'trainer_unavailability.insert', 'trainer_unavailability.update', 'venue_rooms.insert', 'venue_rooms.update', 'webshop.product_updated', 'webshop.session_updated',
+  'category.created', 'category.updated', 'setup_import.previewed', 'setup_import.applied', 'setup_import.rolled_back', 'import.previewed', 'import.applied', 'import.reverted', 'import.row_resolved',
+  'campaign.created', 'campaign.updated', 'inquiry.campaign_linked', 'inquiry.campaign_unlinked', 'marketing_request.assigned', 'marketing_request.planned', 'marketing_setting.changed', 'marketing_list.added', 'marketing_due_dates.recalculated',
+  'remediation.tracked', 'remediation.updated', 'remediation.validated',
 ] as const
 
 const ENTITY_LABELS: Record<string, string> = {
   inquiry: 'Lead', quotation: 'Quotation', order: 'Order', bid_request: 'RFQ or RFP', customer: 'Customer', session: 'Session', participant: 'Participant',
   session_evaluation: 'Evaluation', session_pnl: 'Session PnL', marketing_request: 'Marketing request', course: 'Course', profile: 'User', delegation: 'Absence cover', venue_rooms: 'Room',
   trainer_unavailability: 'Trainer time off', demo_seed: 'Sample data', configuration: 'Configuration',
-  contact: 'Contact', course_price: 'Standard price', trainer: 'Trainer', trainer_qualification: 'Trainer qualification', venue: 'Venue', campaign: 'Campaign', import_batch: 'Data import',
+  contact: 'Contact', course_price: 'Standard price', trainer: 'Trainer', trainer_qualification: 'Trainer qualification', venue: 'Venue', campaign: 'Campaign', import_batch: 'Webshop import', category: 'Category', setup_import: 'Setup import', remediation: 'Data correction', marketing_setting: 'Marketing setting', marketing_list_value: 'Marketing list',
 }
 export const AUDIT_ENTITIES = Object.keys(ENTITY_LABELS)
 
 const words = (value: string) => value.replaceAll('_', ' ')
 const sentence = (value: string) => { const text = words(value); return text.charAt(0).toUpperCase() + text.slice(1) }
 
+/** The first word of an action, where it differs from the type of its record. */
+const PREFIX_LABELS: Record<string, string> = { import: 'Webshop import', webshop: 'Webshop record', pnl: 'Session PnL', evaluation: 'Evaluation', survey: 'Survey', marketing_list: 'Marketing list', marketing_due_dates: 'Marketing due dates' }
+
 export function entityLabel(type: string): string {
-  return ENTITY_LABELS[type] ?? sentence(type)
+  return ENTITY_LABELS[type] ?? PREFIX_LABELS[type] ?? sentence(type)
 }
 
 /** "session.venue_seats_changed" reads "Venue seats changed". The record column names the subject. */
@@ -87,6 +94,9 @@ export function recordPath(entityType: string, entityId: string, details: Record
     case 'trainer': return '/administration?tab=trainers'
     case 'trainer_qualification': return '/administration?tab=trainers&view=qualifications'
     case 'venue': return '/administration?tab=venues'
+    case 'category': return '/administration?tab=catalogue&view=categories'
+    case 'setup_import': return typeof details.kind === 'string' ? `/administration/imports?kind=${details.kind}&batch=${entityId}` : '/administration/imports'
+    case 'remediation': return entityId === 'register' ? '/data-quality/remediation' : `/data-quality/remediation?queue=all&item=${entityId}`
     case 'campaign': return `/marketing/campaigns/${entityId}`
     case 'import_batch': return `/marketing?tab=reconcile&batch=${entityId}`
     default: return null
@@ -102,7 +112,7 @@ export function recordArea(path: string): string {
 export interface AuditChange { field: string; before: string; after: string }
 export interface AuditFact { field: string; value: string }
 
-function show(value: unknown): string {
+function plain(value: unknown): string {
   if (value === null || value === undefined || value === '') return 'empty'
   if (typeof value === 'boolean') return value ? 'yes' : 'no'
   if (typeof value === 'object') return JSON.stringify(value)
@@ -114,8 +124,10 @@ function show(value: unknown): string {
  * Only what the entry holds is shown. A pair needs both sides in the record:
  * from/to, from_x/to_x, x_before with x or x_after.
  */
-export function describeDetails(details: Record<string, unknown>): { changes: AuditChange[]; facts: AuditFact[] } {
+export function describeDetails(details: Record<string, unknown>, names: Record<string, string> = {}): { changes: AuditChange[]; facts: AuditFact[] } {
   const changes: AuditChange[] = []
+  // An id of a known record reads as its name or number.
+  const show = (value: unknown) => typeof value === 'string' && names[value] ? names[value] : plain(value)
   const used = new Set<string>()
   const pair = (field: string, beforeKey: string, afterKey: string) => {
     if (!(beforeKey in details) || !(afterKey in details) || used.has(beforeKey) || used.has(afterKey)) return
@@ -136,14 +148,19 @@ export function describeDetails(details: Record<string, unknown>): { changes: Au
 }
 
 /** A record number typed into the search, such as SES-00012 or ord 7. */
-export function numberSearch(text: string): { table: 'sessions' | 'orders' | 'quotations' | 'inquiries'; column: string; value: number } | null {
-  const match = /^(ses|ord|q|inq)[-\s]?0*(\d{1,9})$/i.exec(text.trim())
+export function numberSearch(text: string): { table: 'sessions' | 'orders' | 'quotations' | 'inquiries' | 'bid_requests' | 'marketing_requests' | 'remediation_items' | 'import_batches' | 'setup_import_batches'; column: string; value: number } | null {
+  const match = /^(ses|ord|q|inq|rfq|rfp|mkt|rem|imp|set)[-\s]?0*(\d{1,9})$/i.exec(text.trim())
   if (!match) return null
   const kind = match[1].toLowerCase()
   const value = Number(match[2])
   if (kind === 'ses') return { table: 'sessions', column: 'session_number', value }
   if (kind === 'ord') return { table: 'orders', column: 'order_number', value }
   if (kind === 'q') return { table: 'quotations', column: 'quotation_number', value }
+  if (kind === 'rfq' || kind === 'rfp') return { table: 'bid_requests', column: 'request_number', value }
+  if (kind === 'mkt') return { table: 'marketing_requests', column: 'request_number', value }
+  if (kind === 'rem') return { table: 'remediation_items', column: 'item_number', value }
+  if (kind === 'imp') return { table: 'import_batches', column: 'batch_number', value }
+  if (kind === 'set') return { table: 'setup_import_batches', column: 'batch_number', value }
   return { table: 'inquiries', column: 'inquiry_number', value }
 }
 

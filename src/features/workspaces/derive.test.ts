@@ -13,7 +13,7 @@ const catalogue: TrainingCatalogue = {
     { id: 'trainer-1', name: 'Qualified trainer', is_active: true },
     { id: 'trainer-2', name: 'Unqualified trainer', is_active: true },
   ],
-  trainerCourses: [{ id: 'qualification', trainer_id: 'trainer-1', course_id: 'course-1', is_active: true }],
+  trainerCourses: [{ id: 'qualification', trainer_id: 'trainer-1', course_id: 'course-1', qualified_until: null, is_active: true }],
   venues: [],
   rooms: [],
   trainerUnavailability: [],

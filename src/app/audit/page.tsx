@@ -8,7 +8,8 @@ import { actionLabel, AUDIT_ACTIONS, AUDIT_ENTITIES, AUDIT_MODULES, describeDeta
 import { getAuditPage } from '@/features/audit/queries'
 import type { AuditFilters } from '@/features/audit/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canViewAudit, navigationForRole } from '@/lib/permissions'
+import { listHref } from '@/lib/listState'
+import { canViewAudit, navigationForProfile } from '@/lib/permissions'
 
 export const metadata = { title: 'Audit trail' }
 
@@ -24,7 +25,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const filters: AuditFilters = { q: query.q, from: query.from, to: query.to, actor: query.actor, module: query.module, action: query.action, entity: query.entity }
   const result = await getAuditPage(filters, Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1))
   const people = new Map(result.profiles.map((item) => [item.id, item]))
-  const allowed: string[] = navigationForRole(profile.role).map((item) => item.href)
+  const allowed: string[] = navigationForProfile(profile).map((item) => item.href)
   const filtered = Object.values(filters).some((value) => value)
   const moduleKey = filters.module && filters.module in AUDIT_MODULES ? (filters.module as AuditModule) : null
   const actions = AUDIT_ACTIONS.filter((action) => !moduleKey || moduleOf(action) === moduleKey)
@@ -32,11 +33,11 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
 
   return (
     <AppShell profile={profile} active="audit">
-      <div className="page-heading"><div><h1>Audit trail</h1><p>Read only. Each entry is written by the portal when a record changes, and no one edits or deletes an entry. Times are Philippine time.</p></div></div>
+      <div className="page-heading"><div><h1>Audit trail</h1><p>Read only. Each entry is written by the portal when a record changes, and no one edits or deletes an entry. Times are Philippine time.</p></div>{result.total ? <a className="button button-secondary" href={`${PATH}/export${listHref('', list)}`}>Download {result.total} {result.total === 1 ? 'entry' : 'entries'} (CSV)</a> : null}</div>
       <section className="workspace-section" aria-labelledby="audit-events-title">
         <h2 id="audit-events-title" className="sr-only">Audit entries</h2>
         <AutoFilters path={PATH} label="Find audit entries">
-          <label className="field"><span>Search</span><input name="q" type="search" defaultValue={filters.q ?? ''} placeholder="Reason, action, or a number such as SES-00012" /></label>
+          <label className="field"><span>Search</span><input name="q" type="search" defaultValue={filters.q ?? ''} placeholder="Reason, action, or a number such as SES-00012, RFQ-3 or REM-7" /></label>
           <label className="field"><span>From</span><input name="from" type="date" defaultValue={filters.from ?? ''} /></label>
           <label className="field"><span>To</span><input name="to" type="date" defaultValue={filters.to ?? ''} /></label>
           <label className="field"><span>Person</span><select name="actor" defaultValue={filters.actor ?? ''}><option value="">Everyone</option><option value="system">System</option>{result.profiles.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></label>
@@ -51,7 +52,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
               {result.events.map((event) => {
                 const actor = event.actor_id ? people.get(event.actor_id) : null
                 const area = moduleOf(event.action)
-                const { changes, facts } = describeDetails(event.details ?? {})
+                const { changes, facts } = describeDetails(event.details ?? {}, result.references)
                 const reference = result.references[event.entity_id]
                 const path = recordPath(event.entity_type, event.entity_id, event.details ?? {})
                 const href = path && allowed.includes(recordArea(path)) ? path : null
