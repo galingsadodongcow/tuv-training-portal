@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-unused-vars */
 // Wave 13 behavior probes in the browser: what happens when people do not follow the intended path.
 // Local synthetic stack only. Usage: node ui-probes.cjs <outDir>
 const { chromium } = require('playwright')

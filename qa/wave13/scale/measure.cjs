@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 // Wave 13 timing at a given data volume. Local stack only. Usage: node measure.cjs <label> <outFile>
 const { chromium } = require('playwright')
 const fs = require('fs')

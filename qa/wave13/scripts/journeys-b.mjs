@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
 // Wave 13 journeys, part two: delivery, attendance, certificates, survey, session PnL, rescheduling and read-only roles.
 // Continues on the records that journeys.mjs created.
 import fs from 'node:fs'

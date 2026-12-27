@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
 // Wave 13 journeys 01, 04, 05 and 08 at the database rule level, each person on a session of their own.
 // Every figure is compared with a value worked out here, not read back from the portal.
 import fs from 'node:fs'

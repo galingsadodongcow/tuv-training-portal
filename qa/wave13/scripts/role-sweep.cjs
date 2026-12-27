@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 // Wave 13 role sweep. Signs each synthetic account in, in a browser context of its own,
 // opens every route, and records where the person lands, what they see, errors, timing and axe results.
 // Usage: node role-sweep.cjs <outDir> [baseUrl]
