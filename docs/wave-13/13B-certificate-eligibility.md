@@ -40,3 +40,12 @@ File: `supabase/migrations/20261227110000_certificate_eligibility.sql`. New colu
 ### Rollback
 
 Restore `record_participant_outcome` and `grant_partial_certificate` from `20261226170000_attendance_rule_assessment_setting_certificate_signoff.sql`. Drop `session_required_minutes`, `session_attendance_details` and `set_course_attendance_rule`. The new columns stay unused.
+
+## Faults found while testing this part
+
+- **Dropdowns showed the value before the last save.** React applies a changed default to text fields, not to a dropdown that stays on the page. The next save then sent the old value. `RecordSelect` makes a new element when the stored value changes. All save forms that show a stored choice use it.
+- **A second person reverted a colleague's rows.** The sheet compared each row with the database, so a row left alone on an older screen counted as a change. The sheet now carries what it showed. Rows left alone are skipped. A row a colleague changed in the meantime is refused once, with what the colleague recorded.
+- **After a refused save, only the entries the person changed come back.** Every other field shows the latest record.
+- **Two filtered lists loaded twice.** Marketing verification and Training readiness rewrote their own address on opening.
+
+Tests: `e2e/attendance-sheet.spec.ts` (two people on one roster), `e2e/customers.spec.ts` (a list opens once), `src/features/delivery/outcomeSheet.test.ts`.
