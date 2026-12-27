@@ -69,7 +69,7 @@ export function AppShell({
           </nav>
         </details>
         <div className="topbar-user">
-          <Link href="/preferences" title="Your start page">{profile.full_name}</Link>
+          <Link href="/preferences" title="Your start page"><span>{profile.full_name}</span></Link>
           <span className="role-label">{authorityLabel}</span>
           <form action="/api/sign-out" method="post">
             <Button className="button-quiet" type="submit">Sign out</Button>
