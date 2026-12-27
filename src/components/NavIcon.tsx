@@ -2,6 +2,7 @@ import type { WorkArea } from '@/lib/permissions'
 
 // One outline set, 20 px, drawn on a 24 unit grid with a 1.75 stroke.
 const PATHS: Record<WorkArea, string[]> = {
+  'order-queue': ['M4 5h16', 'M4 10h16', 'M4 15h10', 'M17 15l2 2 3-4', 'M4 20h10'],
   'my-work': ['M9 6h11', 'M9 12h11', 'M9 18h11', 'M3.5 6l1.2 1.2L7 5', 'M3.5 12l1.2 1.2L7 11', 'M3.5 18l1.2 1.2L7 17'],
   leads: ['M3 13l2.5-8h13L21 13', 'M3 13v6h18v-6', 'M3 13h5l1.5 3h5L16 13h5'],
   sales: ['M6 3h9l4 4v14H6z', 'M15 3v4h4', 'M9 12h7', 'M9 16h7'],

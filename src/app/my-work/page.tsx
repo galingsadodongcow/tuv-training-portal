@@ -129,7 +129,10 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   for (const order of pendingHandoffs) add({
     id: `handoff-${order.id}`, queue: 'handoffs', what: displayNumber('ORD', order.order_number),
     context: `${customerName.get(order.customer_id) ?? 'Customer'} · from ${profileName.get(order.sales_owner_id) ?? 'Sales'} · requested start ${order.requested_start_date ?? 'not set'}`,
-    why: 'Sales sent this order. Accept it or return it with one reason.', owner: 'Operations', due: null, action: 'Review handoff', href: `/sales/orders/${order.id}`,
+    why: order.operations_target_id === profile.id ? 'Sales sent this order to you. Accept it or return it with one reason.'
+      : order.operations_target_id ? `Sales sent this order to ${profileName.get(order.operations_target_id) ?? 'a colleague'}. Take it over with a reason when that person is away.`
+        : 'Sales sent this order to the shared Operations queue. Accept it or return it with one reason.',
+    owner: order.operations_target_id ? profileName.get(order.operations_target_id) ?? 'Operations' : 'Operations', due: null, action: 'Review handoff', href: `/sales/orders/${order.id}`,
   })
   for (const session of deliveryExceptions) add({
     id: `outcome-${session.id}`, queue: 'delivery', ...sessionLabel(session), why: 'Attendance or assessment is missing for at least one participant.', owner: 'Operations', due: null,

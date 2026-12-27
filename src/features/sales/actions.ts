@@ -380,8 +380,8 @@ export async function prepareOrderAction(formData: FormData) {
   const returnPath = `/sales/orders/${orderId}`
   await requireCommercialWriter(returnPath)
   const supabase = await createClient()
-  const operationsTargetId = value(formData, 'operations_target_id')
-  if (!operationsTargetId) finish(returnPath, 'error', 'Choose the Operations owner who should receive this handoff.')
+  // No named person: the order goes to the shared Operations queue.
+  const operationsTargetId = optional(formData, 'operations_target_id')
   const { error } = await supabase.rpc('prepare_order_v2', {
     p_order_id: orderId,
     p_requested_start_date: value(formData, 'requested_start_date'),
@@ -391,6 +391,29 @@ export async function prepareOrderAction(formData: FormData) {
   if (error) finish(returnPath, 'error', databaseMessage(error.code, error.message))
   revalidatePath(returnPath)
   finish(returnPath, 'message', 'Order preparation details saved.')
+}
+
+/** Changes who holds an order for Operations: the person a waiting handoff is addressed to, or the owner of an accepted order. */
+export async function setOrderOperationsOwnerAction(formData: FormData) {
+  const orderId = value(formData, 'order_id')
+  const returnPath = `/sales/orders/${orderId}`
+  const profile = await getCurrentProfile()
+  if (!profile?.is_active) finish('/', 'error', 'Sign in is required.')
+  if (!(canWriteSales(profile) || ['administrator', 'operations'].includes(profile.role))) finish(returnPath, 'error', 'Sales or Operations access is required.')
+  const reason = value(formData, 'reason')
+  if (reason.length < 5) finish(returnPath, 'error', 'State the reason for the change of responsibility.')
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('set_order_operations_owner', {
+    p_order_id: orderId,
+    p_owner_id: optional(formData, 'owner_id'),
+    p_reason: reason,
+  })
+  if (error) finish(returnPath, 'error', databaseMessage(error.code, error.message))
+  revalidatePath('/sales')
+  revalidatePath('/my-work')
+  revalidatePath('/order-queue')
+  revalidatePath(returnPath)
+  finish(returnPath, 'message', 'Responsibility changed and recorded in the audit trail.')
 }
 
 export async function transitionOrderAction(formData: FormData) {
@@ -425,7 +448,7 @@ export async function transitionOrderAction(formData: FormData) {
     complete: 'Order marked completed.',
     cancel: 'Order cancelled and its public-session reservations released.',
   }
-  // A returned order goes back to Sales, and Operations no longer reads it. The result then shows on My Work.
+  // When the person no longer reads the order after the step, the result shows on My Work.
   const { data: stillReadable } = await supabase.from('orders').select('id').eq('id', orderId).maybeSingle()
   finish(stillReadable ? returnPath : '/my-work', 'message', messages[action] ?? 'Order updated.')
 }

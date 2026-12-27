@@ -153,9 +153,11 @@ test('a rejected discount stops the quotation, and a returned order goes back to
   await expect(operations.getByText('Order returned to Sales for correction.')).toHaveCount(0)
   await returnForm.locator('textarea[name="reason"]').fill(returnReason)
   await operations.getByRole('button', { name: 'Return to Sales' }).click()
-  // Operations no longer reads a returned order, so the result shows on My Work.
+  // Since Wave 13B Operations keeps sight of an order it returned, so the result shows on the order.
   await expect(operations.getByText('Order returned to Sales for correction.')).toBeVisible()
-  await expect(operations).toHaveURL(/\/my-work/)
+  await expect(operations).toHaveURL(new RegExp(`${orderPath}\\?`))
+  await operations.goto('/order-queue?view=returned')
+  await expect(operations.getByRole('row').filter({ hasText: company })).toContainText(returnReason)
 
   // Sales reads the reason, corrects and sends again. Operations accepts.
   await rep.goto(orderPath)
