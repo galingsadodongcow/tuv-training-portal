@@ -14,13 +14,20 @@ import { displaySessionNumber } from '@/features/delivery/rules'
 import { modeLabel } from '@/features/delivery/sessionView'
 import { createRequestAction, requestRowAction, saveListingAction, saveProductAction, transitionRequestAction } from '@/features/marketing/actions'
 import { MarketingNav } from '@/features/marketing/MarketingNav'
-import { getCampaigns, hasMarketingOps } from '@/features/marketing/opsQueries'
+import { ChangeTable } from '@/features/marketing/ChangeTable'
+import { hiddenMarketingPages } from '@/features/marketing/access'
+import { listingCheck, VERIFIED_STATES } from '@/features/marketing/listingChecks'
+import { manilaTime } from '@/features/marketing/MarketingFrame'
+import { getCampaigns, getListings, getOpenRequests, hasMarketingOps } from '@/features/marketing/opsQueries'
+import type { VerificationState } from '@/features/marketing/reconcile'
+import { CHANGE_LABELS, changeCounts, FOCUS, FOCUS_LABELS, todayItems, type Focus, type TodayRequest } from '@/features/marketing/today'
+import { getMarketingChanges, recordMarketingVisit } from '@/features/marketing/todayQueries'
 import { getMarketingSettings } from '@/features/marketing/settingsQueries'
 import { CAPACITY_LABELS, PROMOTION_QUEUE, URGENCY_LABELS, URGENCY_ORDER, type CapacityStatus, type PromotionUrgency } from '@/features/marketing/priority'
 import { getMarketingWorkspace } from '@/features/marketing/queries'
 import { displayRequestNumber, isOpenRequest, MARKETING_KINDS, MARKETING_STATUS_LABELS, WEBSHOP_GAP_LABELS, type WebshopGap } from '@/features/marketing/rules'
 import type { MarketingKind, MarketingRequest } from '@/features/marketing/types'
-import { dueText, ENROLLMENT_LABELS, marketingRows, marketingTab, matchesEnrollmentView, matchesRequestView, matchesWebshopView, MISSING_FACT_LABELS, planWeeks, REQUEST_VIEWS, type EnrollmentState, type MarketingRow, type MarketingTab, type MissingFact, type RequestView } from '@/features/marketing/workspace'
+import { daysBetween, dueText, ENROLLMENT_LABELS, marketingRows, marketingTab, matchesEnrollmentView, matchesRequestView, matchesWebshopView, MISSING_FACT_LABELS, planWeeks, REQUEST_VIEWS, type EnrollmentState, type MarketingRow, type MarketingTab, type MissingFact, type RequestView } from '@/features/marketing/workspace'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { listHref, pageRows, readListState, sortRows } from '@/lib/listState'
 import { canManageMarketingAs, canRequestMarketing, canViewCampaigns } from '@/lib/permissions'
@@ -33,12 +40,15 @@ const FACTS: MissingFact[] = ['url', 'seminar', 'price']
 const STATES: EnrollmentState[] = ['below_minimum', 'minimum_reached', 'full', 'waitlist']
 const WINDOWS = ['14', '30', '60', '90']
 const PLAN_WEEKS = 8
+const TODAY_SIZE = 12
+const CHANGE_DAYS = ['1', '7', '30']
 const URGENCY_CLASS: Record<PromotionUrgency, string> = { go_no_go_review: 'rejected', critical_enrollment: 'rejected', priority_promotion: 'pending', promotion_required: 'pending', configuration: 'draft', scheduled: 'open', minimum_achieved: 'active', started: 'cancelled' }
 const CAPACITY_CLASS: Record<CapacityStatus, string> = { configuration: 'draft', available: 'open', nearly_full: 'pending', last_seats: 'pending', fully_booked: 'completed' }
 const CAPACITIES: CapacityStatus[] = ['nearly_full', 'last_seats', 'fully_booked', 'available', 'configuration']
 const STATE_CLASS: Record<EnrollmentState, string> = { below_minimum: 'pending', minimum_reached: 'active', full: 'open', waitlist: 'waitlisted' }
 const TITLES: Record<MarketingTab, [string, string]> = {
-  overview: ['Marketing overview', 'What needs Marketing now, from the training calendar and the request queue.'],
+  overview: ['Marketing today', 'What needs Marketing now, from the training calendar, the webshop records and the requests.'],
+  changes: ['Changes', 'What moved in the training calendar and in the queue.'],
   queue: ['Action queue', 'Requests from Sales and Operations, and session changes to copy to the webshop.'],
   webshop: ['Webshop', 'Every public session against what Marketing recorded for Docebo and PIMCore.'],
   products: ['Products', 'One PIMCore product per course. All its sessions share the product.'],
@@ -46,7 +56,7 @@ const TITLES: Record<MarketingTab, [string, string]> = {
   plan: ['Plan', 'Public sessions and requests due, week by week.'],
 }
 
-type Query = Partial<Record<'tab' | 'q' | 'gap' | 'month' | 'state' | 'view' | 'kind' | 'source' | 'cls' | 'urg' | 'cap' | 'wait' | 'within' | 'from' | 'sort' | 'dir' | 'page' | 'edit' | 'act' | 'new' | 'message' | 'error', string>>
+type Query = Partial<Record<'tab' | 'q' | 'gap' | 'month' | 'state' | 'view' | 'kind' | 'source' | 'cls' | 'urg' | 'cap' | 'wait' | 'within' | 'from' | 'sort' | 'dir' | 'page' | 'focus' | 'edit' | 'act' | 'new' | 'message' | 'error', string>>
 
 const day = (key: string, year = true) => formatCalendarDay(key, year ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' })
 const inDays = (days: number) => days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`
@@ -81,94 +91,113 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
   const needsWork = webshopCount({ gap: 'any' })
   const productsNotLive = new Set(selling.filter((row) => !row.productLive).map((row) => row.session.course_id)).size
   const belowMinimum = rows.filter((row) => matchesEnrollmentView(row, { state: 'below_minimum' })).length
-  const counts: Record<MarketingTab, number | null> = { overview: null, queue: open.length, webshop: needsWork, products: productsNotLive, enrollment: belowMinimum, plan: null }
+  const counts: Record<MarketingTab, number | null> = { overview: null, changes: null, queue: open.length, webshop: needsWork, products: productsNotLive, enrollment: belowMinimum, plan: null }
 
   const urgencyCount = (urgency: PromotionUrgency) => rows.filter((row) => matchesEnrollmentView(row, { urgency })).length
   const capacityCount = (capacity: CapacityStatus) => rows.filter((row) => matchesEnrollmentView(row, { capacity })).length
   const stateBadge = (row: MarketingRow) => <span className={`workflow-status status-${STATE_CLASS[row.enrollment.state]}`}>{ENROLLMENT_LABELS[row.enrollment.state]}</span>
   const sessionLink = (row: MarketingRow) => <Link className="code table-link" href={`/training/sessions/${row.session.id}`}>{displaySessionNumber(row.session.session_number)}</Link>
-  const webshopState = (row: MarketingRow) => row.gaps.length
-    ? <><span className="workflow-status status-pending">Needs work</span>{row.gaps.map((gap) => <span className="cell-subtitle" key={gap}>{WEBSHOP_GAP_LABELS[gap]}</span>)}</>
-    : <span className="workflow-status status-active">Recorded live</span>
   const requestOrigin = (request: MarketingRequest) => request.session_id ? `Session change${sessionNumber.has(request.session_id) ? ` · ${displaySessionNumber(sessionNumber.get(request.session_id) as number)}` : ''}` : names.get(request.requested_by) ?? 'A colleague'
 
   let content: ReactNode = null
 
   if (tab === 'overview') {
-    const within = WINDOWS.includes(query.within ?? '') ? Number(query.within) : 30
-    const soon = rows.filter((row) => matchesEnrollmentView(row, { within }))
-    const enrolled = (state: EnrollmentState) => rows.filter((row) => matchesEnrollmentView(row, { within, state })).length
+    const [visit, listings, opsRequests, settings] = await Promise.all([
+      canViewCampaigns(profile) ? recordMarketingVisit() : Promise.resolve({ ready: false, since: null }),
+      ops ? getListings() : Promise.resolve(null), ops ? getOpenRequests() : Promise.resolve(null), getMarketingSettings(),
+    ])
+    const requests: TodayRequest[] = opsRequests ?? open
+    const fields = new Map(listings?.sessions.map((item) => [item.session_id, item]) ?? [])
+    const checks = new Map(ops ? rows.map((row) => [row.session.id, listingCheck(row, fields.get(row.session.id), today, settings.soonDays)]) : [])
+    const items = todayItems({ rows, requests, checks, today, ops })
+    const focus = FOCUS.includes(query.focus as Focus) ? query.focus as Focus : undefined
+    const page = pageRows(focus ? items.filter((entry) => entry.focus === focus) : items, Math.max(1, Number(query.page) || 1), TODAY_SIZE)
+    const changes = visit.since ? await getMarketingChanges(visit.since) : []
     const item = (label: string, value: number, href: string, urgent = false) => <Link key={label} href={href} className={`summary-item${value === 0 ? ' summary-item-empty' : urgent ? ' summary-item-urgent' : ''}`}><strong>{value}</strong> {label}</Link>
-    const changes = open.filter((request) => request.session_id).length
-    const overdue = open.filter((request) => request.needed_by < today).length
+    const requestsTo = (view: string) => ops ? listHref('/marketing/requests', { view }) : to('queue', { view: view === 'today' || view === 'week' ? undefined : view })
+    const due = (from: number, until: number) => requests.filter((request) => { const days = daysBetween(today, request.needed_by); return days >= from && days <= until }).length
+    const verificationCount = (test: (state: VerificationState) => boolean) => [...checks.values()].filter((check) => check.state !== 'not_applicable' && test(check.state)).length
     content = <>
-      <section className="workspace-section" aria-labelledby="webshop-needs">
-        <div className="section-heading"><div><h2 id="webshop-needs">Webshop</h2><p>The calendar holds {plural(selling.length, 'public session', 'public sessions')} on sale. Status is what Marketing recorded here. The portal does not read Docebo or PIMCore.</p></div></div>
-        <nav className="summary-line" aria-label="Webshop work">
-          {item('sessions to list on Docebo', gapCount('listing'), to('webshop', { gap: 'listing' }))}
-          {item('courses without a live PIMCore product', productsNotLive, to('products', { state: 'notlive' }))}
-          {item('date changes to copy', gapCount('dates'), to('webshop', { gap: 'dates' }), true)}
-          {item('sessions to take off', gapCount('remove'), to('webshop', { gap: 'remove' }), true)}
+      <section className="workspace-section" aria-labelledby="first-title">
+        <div className="section-heading"><div><h2 id="first-title">Do first</h2><p>One line per record, the most urgent first. A line leaves the list when the work is recorded.</p></div></div>
+        <nav className="summary-line" aria-label="Work by kind">
+          <Link href={to('overview')} className={`summary-item${focus ? '' : ' summary-item-active'}`} aria-current={focus ? undefined : 'true'} scroll={false}><strong>{items.length}</strong> in all</Link>
+          {FOCUS.map((key) => { const value = items.filter((entry) => entry.focus === key).length; return <Link key={key} href={to('overview', { focus: key })} className={`summary-item${focus === key ? ' summary-item-active' : ''}${value === 0 ? ' summary-item-empty' : ''}`} aria-current={focus === key ? 'true' : undefined} scroll={false}><strong>{value}</strong> {FOCUS_LABELS[key]}</Link> })}
         </nav>
-        <nav className="summary-line" aria-label="Missing information">
-          {item('sessions whose course has no webshop page', sessionsMissing('url'), to('webshop', { gap: 'url' }))}
-          {item('sessions without a final seminar number', sessionsMissing('seminar'), to('webshop', { gap: 'seminar' }))}
-          {item('sessions without a standard price', sessionsMissing('price'), to('webshop', { gap: 'price' }))}
-        </nav>
+        {page.total ? <div className="table-wrap"><table className="stack-table marketing-table" aria-label="Do first"><thead><tr><th scope="col">What to do</th><th scope="col">Record</th><th scope="col">Why</th><th scope="col">When</th><th scope="col">Open</th></tr></thead><tbody>{page.rows.map((entry) => <tr key={entry.key}>
+          <td data-label="What to do">{entry.urgent ? <span className="cell-urgent">{entry.todo}</span> : <strong>{entry.todo}</strong>}</td>
+          <td data-label="Record"><span className="code">{entry.record}</span><span className="cell-title">{entry.title}</span></td>
+          <td data-label="Why">{entry.why}</td>
+          <td data-label="When">{entry.when}<span className="cell-subtitle">{day(entry.dateKey)}</span></td>
+          <td data-label="Open"><Link className="table-link" href={entry.href} aria-label={`${entry.action} ${entry.record}`}>{entry.action}</Link></td>
+        </tr>)}</tbody></table></div> : <EmptyState>{focus ? 'Nothing of this kind needs Marketing now.' : 'Nothing needs Marketing now.'}</EmptyState>}
+        <Pager path={PATH} query={{ focus, page: query.page }} page={page} noun="lines" />
       </section>
 
-      <section className="workspace-section" aria-labelledby="queue-needs">
-        <div className="section-heading"><div><h2 id="queue-needs">Requests</h2><p>{mayManage || !mayRequest ? 'Open work in the action queue.' : 'Requests you sent to Marketing.'}</p></div><Link className="table-link" href={to('queue')}>Open the queue</Link></div>
-        <nav className="summary-line" aria-label="Open requests">
-          {item('overdue', overdue, to('queue', { view: 'overdue' }), true)}
-          {item('new', open.filter((request) => request.status === 'new').length, to('queue', { view: 'new' }))}
-          {item('in progress', open.filter((request) => request.status === 'in_progress').length, to('queue', { view: 'in_progress' }))}
-          {item('session changes to copy', changes, to('queue', { source: 'session' }), true)}
-        </nav>
-        {open.length ? <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr><th scope="col">Request</th><th scope="col">What</th><th scope="col">From</th><th scope="col">Due</th></tr></thead><tbody>{open.slice(0, 5).map((request) => { const due = dueText(request, today); return <tr key={request.id}>
-          <td data-label="Request"><Link className="code table-link" href={to('queue', { q: displayRequestNumber(request.request_number) })}>{displayRequestNumber(request.request_number)}</Link></td>
-          <td data-label="What"><span className="cell-title">{request.title}</span><span className="cell-subtitle">{MARKETING_KINDS[request.kind]} · {MARKETING_STATUS_LABELS[request.status]}</span></td>
-          <td data-label="From">{requestOrigin(request)}</td>
-          <td data-label="Due">{due.urgent ? <strong>{due.text}</strong> : due.text}<span className="cell-subtitle">{day(request.needed_by)}</span></td>
-        </tr> })}</tbody></table></div> : <EmptyState>No open requests.</EmptyState>}
-      </section>
+      {canViewCampaigns(profile) ? <section className="workspace-section" aria-labelledby="since-title">
+        <div className="section-heading"><div><h2 id="since-title">Changes since your last visit</h2><p>{visit.since ? `Since ${manilaTime(visit.since)}, Philippine time.` : visit.ready ? 'This is your first visit on record. Your next visit shows what changed in between.' : 'This list needs a database update that is waiting.'}</p></div>{visit.ready ? <Link className="table-link" href={to('changes')}>All changes</Link> : null}</div>
+        {visit.since ? changes.length ? <><nav className="summary-line" aria-label="Changes by kind">{changeCounts(changes).map(({ key, count }) => item(CHANGE_LABELS[key].toLowerCase(), count, to('changes', { kind: key }), key === 'cancelled' || key === 'moved'))}</nav>
+          <ChangeTable changes={changes.slice(0, 5)} />{changes.length > 5 ? <p className="muted"><Link className="table-link" href={to('changes')}>All {changes.length} changes</Link></p> : null}</> : <EmptyState>Nothing changed.</EmptyState> : null}
+      </section> : null}
 
-      <section className="workspace-section" aria-labelledby="promotion-title">
-        <div className="section-heading"><div><h2 id="promotion-title">Promotion priority</h2><p>Every public session on sale, by days to the start and confirmed seats against the minimum. Each figure opens its sessions with the reason.</p></div></div>
-        <nav className="summary-line" aria-label="Promotion urgency">
-          {PROMOTION_QUEUE.map((key) => item(URGENCY_LABELS[key].toLowerCase(), urgencyCount(key), to('enrollment', { urg: key }), key === 'go_no_go_review' || key === 'critical_enrollment'))}
-          {item('with a minimum or capacity to fix', urgencyCount('configuration'), to('enrollment', { urg: 'configuration' }))}
-        </nav>
-        <nav className="summary-line" aria-label="Capacity">
-          {item('nearly full', capacityCount('nearly_full'), to('enrollment', { cap: 'nearly_full' }))}
-          {item('on last seats', capacityCount('last_seats'), to('enrollment', { cap: 'last_seats' }))}
-          {item('fully booked', capacityCount('fully_booked'), to('enrollment', { cap: 'fully_booked' }))}
-          {item('with a waitlist', rows.filter((row) => matchesEnrollmentView(row, { waitlist: true })).length, to('enrollment', { wait: '1' }))}
-        </nav>
-      </section>
-
-      <section className="workspace-section" aria-labelledby="soon-title">
-        <div className="section-heading"><div><h2 id="soon-title">Public sessions in the next {within} days</h2><p>Soonest first. A session below its minimum needs seats before its go or no-go decision.</p></div>
-          <nav className="month-tabs" aria-label="Period">{WINDOWS.map((value) => <Link key={value} className={Number(value) === within ? 'active' : ''} aria-current={Number(value) === within ? 'true' : undefined} href={to('overview', { within: value === '30' ? undefined : value })} scroll={false}>{value} days</Link>)}</nav>
+      <section className="workspace-section" aria-labelledby="counts-title">
+        <div className="section-heading"><div><h2 id="counts-title">Open work in numbers</h2><p>{plural(selling.length, 'public session', 'public sessions')} on sale. Each figure opens its list. Status is what Marketing recorded here. The portal does not read Docebo or PIMCore.</p></div></div>
+        <div className="count-rows">
+          <nav className="summary-line" aria-label="Open requests"><span className="count-label">Requests</span>
+            {item('overdue', due(-100000, -1), requestsTo('overdue'), true)}
+            {item('due today', due(0, 0), requestsTo('today'), true)}
+            {item('due within 7 days', due(0, 7), requestsTo('week'))}
+            {ops ? item('without an owner', requests.filter((request) => !request.assigned_to).length, requestsTo('unassigned')) : null}
+          </nav>
+          <nav className="summary-line" aria-label="Promotion urgency"><span className="count-label">Promotion</span>
+            {PROMOTION_QUEUE.map((key) => item(URGENCY_LABELS[key].toLowerCase(), urgencyCount(key), to('enrollment', { urg: key }), key === 'go_no_go_review' || key === 'critical_enrollment'))}
+            {item('with a minimum or capacity to fix', urgencyCount('configuration'), to('enrollment', { urg: 'configuration' }))}
+          </nav>
+          <nav className="summary-line" aria-label="Capacity"><span className="count-label">Seats</span>
+            {item('nearly full', capacityCount('nearly_full'), to('enrollment', { cap: 'nearly_full' }))}
+            {item('on last seats', capacityCount('last_seats'), to('enrollment', { cap: 'last_seats' }))}
+            {item('fully booked', capacityCount('fully_booked'), to('enrollment', { cap: 'fully_booked' }))}
+            {item('with a waitlist', rows.filter((row) => matchesEnrollmentView(row, { waitlist: true })).length, to('enrollment', { wait: '1' }))}
+          </nav>
+          <nav className="summary-line" aria-label="Webshop work"><span className="count-label">Webshop</span>
+            {item('sessions to take off', gapCount('remove'), to('webshop', { gap: 'remove' }), true)}
+            {item('date changes to copy', gapCount('dates'), to('webshop', { gap: 'dates' }), true)}
+            {item('sessions to list on Docebo', gapCount('listing'), to('webshop', { gap: 'listing' }))}
+            {item('courses without a live PIMCore product', productsNotLive, to('products', { state: 'notlive' }))}
+          </nav>
+          {ops ? <nav className="summary-line" aria-label="Verification"><span className="count-label">Verification</span>
+            {item('with an open difference', verificationCount((state) => state === 'publication_discrepancy'), '/marketing/verification?state=publication_discrepancy', true)}
+            {item('to check again', verificationCount((state) => state === 'verification_overdue'), '/marketing/verification?state=verification_overdue')}
+            {item('without a verified Docebo listing', verificationCount((state) => !VERIFIED_STATES.includes(state)), '/marketing/verification?state=unverified')}
+          </nav> : null}
+          <nav className="summary-line" aria-label="Missing information"><span className="count-label">Missing facts</span>
+            {item('sessions whose course has no webshop page', sessionsMissing('url'), to('webshop', { gap: 'url' }))}
+            {item('sessions without a final seminar number', sessionsMissing('seminar'), to('webshop', { gap: 'seminar' }))}
+            {item('sessions without a standard price', sessionsMissing('price'), to('webshop', { gap: 'price' }))}
+          </nav>
         </div>
-        <nav className="summary-line" aria-label="Enrollment in this period">
-          {item(soon.length === 1 ? 'session' : 'sessions', soon.length, to('enrollment', { within: String(within) }))}
-          {item('below minimum', enrolled('below_minimum'), to('enrollment', { within: String(within), cls: 'below_minimum' }), true)}
-          {item('fully booked', enrolled('full'), to('enrollment', { within: String(within), cls: 'full' }))}
-          {item('with a waitlist', enrolled('waitlist'), to('enrollment', { within: String(within), cls: 'waitlist' }))}
-          {item('not listed on Docebo', webshopCount({ gap: 'listing', within }), to('webshop', { gap: 'listing', within: String(within) }), true)}
-        </nav>
-        {soon.length ? <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr><th scope="col">Session</th><th scope="col">Course</th><th scope="col">Starts</th><th scope="col">Seats</th><th scope="col">Enrollment</th><th scope="col">Webshop</th></tr></thead><tbody>{soon.slice(0, 8).map((row) => <tr key={row.session.id}>
-          <td data-label="Session">{sessionLink(row)}</td>
-          <td data-label="Course"><span className="cell-title">{row.title}</span><span className="cell-subtitle">{row.code} · {modeLabel(row.session.learning_type)}</span></td>
-          <td data-label="Starts">{day(row.dateKey)}<span className="cell-subtitle">{inDays(row.days)}</span></td>
-          <td data-label="Seats">{row.enrollment.confirmed} of {row.enrollment.capacity}<span className="cell-subtitle">Minimum {row.enrollment.minimum}</span></td>
-          <td data-label="Enrollment">{stateBadge(row)}{row.enrollment.needed ? <span className="cell-subtitle">{row.enrollment.needed} more to reach the minimum</span> : null}</td>
-          <td data-label="Webshop">{webshopState(row)}</td>
-        </tr>)}</tbody></table></div> : <EmptyState>No public session starts in this period.</EmptyState>}
-        {soon.length > 8 ? <p className="muted"><Link className="table-link" href={to('enrollment', { within: String(within) })}>All {soon.length} sessions in this period</Link></p> : null}
       </section>
     </>
+  }
+
+  if (tab === 'changes') {
+    const days = CHANGE_DAYS.includes(query.within ?? '') ? query.within as string : '7'
+    const kind = query.kind && query.kind in CHANGE_LABELS ? query.kind : ''
+    const visit = canViewCampaigns(profile) ? await recordMarketingVisit() : { ready: false, since: null }
+    const sinceVisit = !query.within && visit.since !== null
+    const start = sinceVisit ? visit.since as string : new Date(new Date().getTime() - Number(days) * 86_400_000).toISOString()
+    const changes = visit.ready ? await getMarketingChanges(start) : []
+    const page = pageRows(kind ? changes.filter((entry) => entry.change === kind) : changes, Math.max(1, Number(query.page) || 1))
+    const period = (label: string, within: string | undefined, active: boolean) => <Link key={label} className={active ? 'active' : ''} aria-current={active ? 'true' : undefined} href={to('changes', { within, kind: kind || undefined })} scroll={false}>{label}</Link>
+    content = <section className="workspace-section" aria-labelledby="changes-title">
+      <div className="section-heading"><div><h2 id="changes-title">Since {manilaTime(start)}</h2><p>Changes of public sessions and new requests, the latest first. One line per session and kind of change.</p></div>
+        <nav className="month-tabs" aria-label="Period">{visit.since ? period('Last visit', undefined, sinceVisit) : null}{CHANGE_DAYS.map((value) => period(value === '1' ? '1 day' : `${value} days`, value, !sinceVisit && days === value))}</nav></div>
+      {!canViewCampaigns(profile) ? <p className="muted">Marketing, management and audit read this list.</p> : !visit.ready ? <p className="muted">This list needs a database update that is waiting.</p> : <>
+        <nav className="summary-line" aria-label="Changes by kind"><Link href={to('changes', { within: query.within })} className={`summary-item${kind ? '' : ' summary-item-active'}`} aria-current={kind ? undefined : 'true'} scroll={false}><strong>{changes.length}</strong> in all</Link>
+          {changeCounts(changes).map(({ key, count }) => <Link key={key} href={to('changes', { within: query.within, kind: key })} className={`summary-item${kind === key ? ' summary-item-active' : ''}`} aria-current={kind === key ? 'true' : undefined} scroll={false}><strong>{count}</strong> {CHANGE_LABELS[key].toLowerCase()}</Link>)}</nav>
+        {page.total ? <ChangeTable changes={page.rows} /> : <EmptyState>Nothing changed in this period.</EmptyState>}
+        <Pager path={PATH} query={{ ...place, within: query.within }} page={page} noun="changes" /></>}
+    </section>
   }
 
   if (tab === 'queue') {
@@ -420,7 +449,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
         {mayRequest && !(tab === 'queue' && query.new === '1') ? <div className="heading-actions"><Link className="button" href={to('queue', { new: '1' })}>{mayManage ? 'New request' : 'Ask Marketing'}</Link></div> : null}
       </div>
       <Notice message={query.message} error={query.error} />
-      <MarketingNav active={tab} counts={counts} ops={ops} />
+      <MarketingNav active={tab} counts={counts} ops={ops} hidden={hiddenMarketingPages(profile)} />
       {content}
     </AppShell>
   )

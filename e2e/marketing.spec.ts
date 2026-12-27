@@ -109,7 +109,7 @@ test('marketing marks a public session live once its product and listing exist',
 test('the overview counts lead to the filtered lists, and the enrollment view explains each session', async ({ browser }) => {
   const marketing = await signedInPage(browser, 'alanclifford.filart@tuv.com')
   await marketing.goto('/marketing')
-  await expect(marketing.getByRole('heading', { level: 1, name: 'Marketing overview' })).toBeVisible()
+  await expect(marketing.getByRole('heading', { level: 1, name: 'Marketing today' })).toBeVisible()
   // No row of forms: the overview holds no save button at all.
   await expect(marketing.locator('main form')).toHaveCount(0)
 
@@ -118,6 +118,8 @@ test('the overview counts lead to the filtered lists, and the enrollment view ex
   await expect(marketing).toHaveURL(/gap=listing/)
   await expect(marketing.getByRole('heading', { level: 1, name: 'Webshop' })).toBeVisible()
 
+  // Another group first, then its page.
+  await marketing.getByRole('navigation', { name: 'Marketing sections' }).getByRole('link', { name: 'Today and priorities' }).click()
   await marketing.getByRole('navigation', { name: 'Marketing sections' }).getByRole('link', { name: /^Enrollment/ }).click()
   await expect(marketing.getByRole('columnheader', { name: /Still needed/ })).toBeVisible()
   await marketing.getByRole('navigation', { name: 'Enrollment counts' }).getByRole('link', { name: /below minimum/ }).click()

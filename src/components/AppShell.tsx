@@ -9,7 +9,7 @@ import { ShellAssist } from './ShellAssist'
 
 const PORTAL_NAME = 'TÜV Rheinland Academy Portal'
 
-function NavGroups({ groups, active, idPrefix }: { groups: NavigationGroup[]; active: WorkArea; idPrefix: string }) {
+function NavGroups({ groups, active, idPrefix }: { groups: NavigationGroup[]; active?: WorkArea; idPrefix: string }) {
   return (
     <>
       {groups.map((group, index) => {
@@ -47,7 +47,8 @@ export function AppShell({
   children,
 }: {
   profile: Profile
-  active: WorkArea
+  /** Left out on a page outside the menu. */
+  active?: WorkArea
   children: React.ReactNode
 }) {
   const groups = navigationGroupsForProfile(profile)
@@ -68,7 +69,7 @@ export function AppShell({
           </nav>
         </details>
         <div className="topbar-user">
-          <span>{profile.full_name}</span>
+          <Link href="/preferences" title="Your start page"><span>{profile.full_name}</span></Link>
           <span className="role-label">{authorityLabel}</span>
           <form action="/api/sign-out" method="post">
             <Button className="button-quiet" type="submit">Sign out</Button>

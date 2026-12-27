@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { homePath } from '@/lib/permissions'
+import { getStartPath } from '@/lib/auth/startPage'
 import { Button } from '@/components/ui/Button'
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ refused?: string }> }) {
@@ -21,5 +21,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   }
 
   // A page the role does not open leads here. The start page then says so.
-  redirect(query.refused ? `${homePath(profile.role)}?refused=1` : homePath(profile.role))
+  const start = await getStartPath(profile)
+  redirect(query.refused ? `${start}?refused=1` : start)
 }

@@ -23,7 +23,6 @@ export const metadata = { title: 'Campaigns' }
 const PATH = '/marketing/campaigns'
 const VIEWS = ['directory', 'performance', 'tracking'] as const
 type View = (typeof VIEWS)[number]
-const VIEW_LABELS: Record<View, string> = { directory: 'Directory', performance: 'Performance', tracking: 'Tracking address' }
 const WHEN = { running: 'Running today', upcoming: 'Starts later', ended: 'Ended' } as const
 const COLUMNS = ['campaign', 'channel', 'starts', 'status', 'budget', 'leads', 'orders'] as const
 
@@ -52,14 +51,14 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   const mayManage = canManageMarketingAs(profile)
   const mayView = canViewCampaigns(profile)
   const view: View = VIEWS.includes(query.view as View) ? query.view as View : 'directory'
-  const tabs = <nav className="month-tabs" aria-label="Campaign views">{VIEWS.map((key) => <Link key={key} className={key === view ? 'active' : ''} aria-current={key === view ? 'true' : undefined} href={listHref(PATH, { view: key === 'directory' ? undefined : key })}>{VIEW_LABELS[key]}</Link>)}</nav>
+  const active = view === 'directory' ? 'campaigns' as const : view
   const tracking = <section className="workspace-section" aria-labelledby="tracking-title">
-    <div className="section-heading"><div><h2 id="tracking-title">Tracking address</h2><p>Builds one address with the tracking values. The portal publishes nothing. Copy the address into the channel yourself.</p></div>{tabs}</div>
+    <div className="section-heading"><div><h2 id="tracking-title">Tracking address</h2><p>Builds one address with the tracking values. The portal publishes nothing. Copy the address into the channel yourself.</p></div></div>
     <TrackingBuilder />
   </section>
 
   if (!ops || !mayView) {
-    return <MarketingFrame profile={profile} active="campaigns" ops={ops} title="Campaigns" lead="Campaign records, their leads and their commercial results." message={query.message} error={query.error}>
+    return <MarketingFrame profile={profile} active={active} ops={ops} title="Campaigns" lead="Campaign records, their leads and their commercial results." message={query.message} error={query.error}>
       {!ops ? <PendingDatabase what="Campaign records, the link between a lead and a campaign, and campaign results need new tables." />
         : <section className="workspace-section"><p>Campaign records hold budgets. Marketing, management and audit open them. Sales records a campaign on a lead from the lead page.</p></section>}
       {mayManage || !ops ? tracking : null}
@@ -97,7 +96,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   const empty = <EmptyState>{counts.all === 0 ? 'No campaign is on record yet.' : 'No campaign matches this view.'}</EmptyState>
 
   return (
-    <MarketingFrame profile={profile} active="campaigns" ops title="Campaigns" lead="One record per campaign, with its owner, dates, budget and tracking values, and the leads and orders linked to it." message={query.message} error={query.error}
+    <MarketingFrame profile={profile} active={active} ops title="Campaigns" lead="One record per campaign, with its owner, dates, budget and tracking values, and the leads and orders linked to it." message={query.message} error={query.error}
       actions={mayManage && query.new !== '1' ? <Link className="button" href={listHref(PATH, { new: '1' })}>New campaign</Link> : null}>
       {mayManage && query.new === '1' ? <section className="workspace-section" aria-labelledby="new-campaign"><div className="section-heading"><h2 id="new-campaign">New campaign</h2><Link className="button button-quiet button-small" href={PATH}>Cancel</Link></div>
         <CampaignForm people={people} returnTo={listHref(PATH, { new: '1' })} me={profile.id} lists={activeLists(await getListValues())} /></section> : null}
@@ -105,7 +104,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
       {view === 'tracking' ? tracking : null}
 
       {view === 'directory' ? <section className="workspace-section" aria-labelledby="directory-title">
-        <div className="section-heading"><div><h2 id="directory-title">Campaign directory</h2><p>Leads and orders come from the campaign recorded on each lead. A lead without a campaign counts as unattributed.</p></div>{tabs}</div>
+        <div className="section-heading"><div><h2 id="directory-title">Campaign directory</h2><p>Leads and orders come from the campaign recorded on each lead. A lead without a campaign counts as unattributed.</p></div></div>
         <nav className="summary-line" aria-label="Campaign counts">
           {item(counts.all === 1 ? 'campaign' : 'campaigns', counts.all, {})}
           {item('active', counts.active, { status: 'active' })}
@@ -131,7 +130,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
 
       {view === 'performance' ? <section className="workspace-section" aria-labelledby="performance-title">
         <div className="section-heading"><div><h2 id="performance-title">Campaign performance</h2>
-          <p>Each committed order counts once, under the first campaign recorded on its lead. Booking value is the committed order value. It is not revenue and not profit. Figures cover the leads and orders your role shows.</p></div>{tabs}</div>
+          <p>Each committed order counts once, under the first campaign recorded on its lead. Booking value is the committed order value. It is not revenue and not profit. Figures cover the leads and orders your role shows.</p></div></div>
         <nav className="summary-line" aria-label="Attribution">
           <span className="summary-item"><strong>{report.totalOrders}</strong> committed {report.totalOrders === 1 ? 'order' : 'orders'}</span>
           <span className="summary-item"><strong>{report.totalOrders - report.unattributed.orders}</strong> linked to a campaign</span>

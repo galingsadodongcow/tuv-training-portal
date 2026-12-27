@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { AppShell } from '@/components/AppShell'
 import { Notice } from '@/components/ui/Notice'
+import { hiddenMarketingPages } from './access'
 import type { Profile } from '@/types/auth'
 import { MarketingNav, type MarketingSection } from './MarketingNav'
 
@@ -13,7 +14,7 @@ export function MarketingFrame({ profile, active, title, lead, actions, message,
       {back}
       <div className="page-heading"><div><p className="eyebrow">Marketing</p><h1>{title}</h1><p>{lead}</p></div>{actions ? <div className="heading-actions">{actions}</div> : null}</div>
       <Notice message={message} error={error} />
-      <MarketingNav active={active} ops={ops} />
+      <MarketingNav active={active} ops={ops} hidden={hiddenMarketingPages(profile)} />
       {children}
     </AppShell>
   )

@@ -7,7 +7,9 @@ import { isOpenRequest, webshopGaps, isSellable, type WebshopGap } from './rules
 import type { MarketingRequest, MarketingWorkspace } from './types'
 
 export const MARKETING_TABS = [
-  { key: 'overview', label: 'Overview' },
+  { key: 'overview', label: 'Today' },
+  { key: 'changes', label: 'Changes' },
+  { key: 'changes', label: 'Changes' },
   { key: 'queue', label: 'Action queue' },
   { key: 'webshop', label: 'Webshop' },
   { key: 'products', label: 'Products' },
