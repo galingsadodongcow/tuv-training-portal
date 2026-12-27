@@ -24,7 +24,7 @@ const day = (dateKey: string | null) => dateKey ? formatCalendarDay(dateKey, { d
 export default async function OrderQueuePage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
-  if (!canViewOrderQueue(profile.role)) redirect('/')
+  if (!canViewOrderQueue(profile.role)) redirect('/?refused=1')
   const [query, workspace] = await Promise.all([searchParams, getCommercialWorkspace()])
   const today = currentManilaDate()
   const rows = operationsQueue(workspace.orders, today, manilaDateKey, profile.id)

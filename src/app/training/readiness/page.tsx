@@ -27,7 +27,7 @@ const day = (dateKey: string) => formatCalendarDay(dateKey, { weekday: 'short', 
 
 export default async function TrainingReadinessPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
-  if (!profile?.is_active || !canViewDelivery(profile.role)) redirect('/')
+  if (!profile?.is_active || !canViewDelivery(profile.role)) redirect('/?refused=1')
   const [delivery, webshop, query] = await Promise.all([getDeliveryWorkspace(), getWebshopFacts(), searchParams])
   const today = currentManilaDate()
   const all = readinessRows(delivery, webshop.facts, today, (await getMarketingSettings()).thresholds, webshop.known)

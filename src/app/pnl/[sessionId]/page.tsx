@@ -1,3 +1,4 @@
+import { BackToList } from '@/components/ui/BackToList'
 import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
@@ -26,7 +27,7 @@ export default async function SessionPnlPage({
   searchParams: Promise<{ message?: string; error?: string }>
 }) {
   const profile = await getCurrentProfile()
-  if (!profile?.is_active || !canViewPnl(profile)) redirect('/')
+  if (!profile?.is_active || !canViewPnl(profile)) redirect('/?refused=1')
   const [{ sessionId }, notice, delivery, pnls] = await Promise.all([params, searchParams, getDeliveryWorkspace(), getSessionPnls()])
   const currentOrderValue = await getSessionOrderValue(sessionId)
   const session = delivery.sessions.find((item) => item.id === sessionId)
@@ -56,7 +57,7 @@ export default async function SessionPnlPage({
 
   return (
     <AppShell profile={profile} active="pnl">
-      <div className="breadcrumb"><Link href="/pnl">PnL</Link><span>/</span><span>{displaySessionNumber(session.session_number)}</span></div>
+      <div className="breadcrumb"><BackToList href="/pnl">PnL</BackToList><span>/</span><span>{displaySessionNumber(session.session_number)}</span></div>
       <div className="page-heading"><div><p className="eyebrow">Session PnL</p><h1>{course?.title}</h1><p>{displaySessionNumber(session.session_number)} · {formatSessionDate(session.starts_at)} · {seats.occupied} of {session.capacity} seats filled</p></div><span className={`workflow-status status-${pnl?.status ?? 'draft'}`} data-testid="pnl-stage" data-stage={stage}>{pnlStatusLabel(pnl, session.status)}</span></div>
       <Notice message={notice.message} error={notice.error} />
       {pnl?.status === 'returned' ? <div className="alert alert-error"><strong>Returned:</strong> {pnl.return_reason}</div> : null}

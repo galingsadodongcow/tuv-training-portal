@@ -19,7 +19,7 @@ type Query = AuditFilters & { page?: string }
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
-  if (!profile?.is_active || !canViewAudit(profile.role)) redirect('/')
+  if (!profile?.is_active || !canViewAudit(profile.role)) redirect('/?refused=1')
   const query = await searchParams
   const filters: AuditFilters = { q: query.q, from: query.from, to: query.to, actor: query.actor, module: query.module, action: query.action, entity: query.entity }
   const result = await getAuditPage(filters, Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1))

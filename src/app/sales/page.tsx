@@ -26,7 +26,7 @@ type Search = { message?: string; error?: string; tab?: string; new?: string; cu
 export default async function SalesPage({ searchParams }: { searchParams: Promise<Search> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
-  if (!canViewSales(profile.role)) redirect('/')
+  if (!canViewSales(profile.role)) redirect('/?refused=1')
 
   const { message, error, tab: askedTab, new: askedNew, customer: askedCustomer, course: askedCourse, check, ...query } = await searchParams
   const tab = TABS.find((item) => item.key === askedTab) ?? TABS[0]

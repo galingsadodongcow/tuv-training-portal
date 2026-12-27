@@ -33,7 +33,7 @@ const UUID = /^[0-9a-f-]{36}$/i
 
 export default async function RemediationPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
-  if (!profile?.is_active || !canViewDataQuality(profile)) redirect('/')
+  if (!profile?.is_active || !canViewDataQuality(profile)) redirect('/?refused=1')
   const query = await searchParams
   const heading = (
     <div className="page-heading">

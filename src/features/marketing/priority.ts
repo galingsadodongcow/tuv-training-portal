@@ -82,7 +82,7 @@ export function promotionIndicators(input: PromotionInput, thresholds: Promotion
   }
   const needed = Math.max(0, input.minimum - input.confirmed)
   const share = (input.confirmed / input.capacity) * 100
-  const percent = Math.min(100, Math.round(share))
+  const percent = Math.min(100, Math.floor(share))
   const capacity: CapacityStatus = input.confirmed >= input.capacity ? 'fully_booked' : share >= thresholds.lastSeats ? 'last_seats' : share >= thresholds.nearlyFull ? 'nearly_full' : 'available'
   const seats = `${input.confirmed} of ${input.capacity} seats confirmed (${percent}%).`
   const capacityWhy = capacity === 'fully_booked' ? `${seats} No seat is left.`

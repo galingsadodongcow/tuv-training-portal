@@ -76,7 +76,7 @@ export default async function OverviewPage({
 }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
-  if (!canViewReporting(profile)) redirect('/')
+  if (!canViewReporting(profile)) redirect('/?refused=1')
 
   const [catalogue, commercial, delivery, query, auditEvents, pnls, bids, feedback] = await Promise.all([
     getTrainingCatalogue(),

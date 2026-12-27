@@ -1,3 +1,4 @@
+import { parseAmount } from '../pnl/rules'
 import { LEARNING_TYPES, type LearningType } from './types'
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; message: string }
@@ -49,11 +50,11 @@ export function parsePrice(formData: FormData): ValidationResult<{
 }> {
   const course_id = text(formData.get('course_id'))
   const learningType = text(formData.get('learning_type'))
-  const amount = Number(text(formData.get('amount')))
+  const amount = parseAmount(text(formData.get('amount')))
   const currency = text(formData.get('currency')).toUpperCase()
   if (!course_id) return { ok: false, message: 'Choose a course.' }
   if (!LEARNING_TYPES.includes(learningType as LearningType)) return { ok: false, message: 'Choose a valid learning type.' }
-  if (!Number.isFinite(amount) || amount < 0 || amount > 999999999999) return { ok: false, message: 'Enter a valid non-negative price.' }
+  if (amount === null) return { ok: false, message: 'Enter the price as an amount, for example 45000 or 45,000.00. It cannot be negative.' }
   if (!/^[A-Z]{3}$/.test(currency)) return { ok: false, message: 'Currency must be a three-letter ISO code.' }
   return { ok: true, value: { course_id, learning_type: learningType as LearningType, amount, currency } }
 }

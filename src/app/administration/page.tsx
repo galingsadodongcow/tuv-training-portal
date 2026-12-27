@@ -46,7 +46,7 @@ type Query = { tab?: string; view?: string; q?: string; status?: string; sort?: 
 export default async function AdministrationPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
-  if (!canManageTraining(profile.role)) redirect('/')
+  if (!canManageTraining(profile.role)) redirect('/?refused=1')
   const isAdministrator = profile.role === 'administrator'
 
   const [catalogue, query, managedProfiles] = await Promise.all([
@@ -158,7 +158,7 @@ export default async function AdministrationPage({ searchParams }: { searchParam
           <label className="field field-wide"><span>Course</span><select name="course_id" required defaultValue={query.course && courseOf.get(query.course)?.is_active ? query.course : ''}><option value="" disabled>Choose course</option>{activeCourses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.title}</option>)}</select></label>
           <label className="field"><span>Learning type</span><select name="learning_type">{LEARNING_TYPES.map((type) => <option key={type} value={type}>{LEARNING_TYPE_LABELS[type]}</option>)}</select></label>
           <label className="field"><span>Currency</span><input name="currency" defaultValue="PHP" minLength={3} maxLength={3} required /></label>
-          <label className="field"><span>Amount</span><input name="amount" type="number" min="0" step="0.01" required /></label>
+          <label className="field"><span>Amount</span><input name="amount" inputMode="decimal" placeholder="45,000.00" required /></label>
         </div><SubmitButton disabled={activeCourses.length === 0}>Add price</SubmitButton></ActionForm>) : null}
 
         {query.add === 'trainer' && view === 'trainers' ? formShell('New trainer', <ActionForm name="administration-new-4" action={createTrainerAction} className="workflow-form" aria-label="Create trainer">{hidden}<div className="field-grid field-grid-three"><label className="field"><span>Name</span><input name="name" maxLength={120} required /></label></div><SubmitButton>Create trainer</SubmitButton></ActionForm>) : null}

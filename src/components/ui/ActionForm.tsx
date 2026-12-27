@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { unstable_rethrow, useSearchParams } from 'next/navigation'
 import { useFormStatus } from 'react-dom'
+import { draftKey, dropDraft, readDraft, saveDraft, type Draft } from '@/lib/drafts'
 import { isLeftoverResult, markSaveSent } from '@/lib/leftoverResult'
 
 const STORAGE_KEY = 'academy:last-form'
@@ -45,6 +46,42 @@ export function formIsDirty(form: HTMLFormElement): boolean {
   return Array.from(form.elements).some(controlIsDirty)
 }
 
+/** The record a form belongs to, from its hidden ids, so that two rows never share a draft. */
+function recordOf(form: HTMLFormElement): string {
+  return Array.from(form.elements).filter((control): control is HTMLInputElement => control instanceof HTMLInputElement && control.type === 'hidden' && /(^|_)id$/.test(control.name)).map((control) => control.value).join(',')
+}
+
+function dirtyValues(form: HTMLFormElement): Record<string, string> {
+  const changed = new Set(Array.from(form.elements).filter((control) => controlIsDirty(control) && !(control instanceof HTMLInputElement && control.type === 'password')).map((control) => control.getAttribute('name')))
+  const values: Record<string, string> = {}
+  for (const [field, value] of new FormData(form)) if (typeof value === 'string' && value && changed.has(field)) values[field] = value
+  return values
+}
+
+function fill(form: HTMLFormElement, values: Record<string, string>) {
+  for (const [field, value] of Object.entries(values)) {
+    const control = form.elements.namedItem(field)
+    if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement)) continue
+    if (control instanceof HTMLInputElement && ['checkbox', 'radio'].includes(control.type)) {
+      control.checked = control.value === value
+      control.dispatchEvent(new Event('change', { bubbles: true }))
+    } else if (control.type !== 'hidden' && control.type !== 'file' && control.value !== value) {
+      control.value = value
+      // Lets a field that shows a hint for its value, such as the seat limit, catch up.
+      control.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+  }
+}
+
+/** True when the sign-in has ended. A signed-in page answers itself, a signed-out one sends to the sign-in page. */
+async function signInEnded(): Promise<boolean> {
+  try {
+    return (await fetch(window.location.href, { method: 'HEAD', redirect: 'manual', cache: 'no-store' })).type === 'opaqueredirect'
+  } catch {
+    return false
+  }
+}
+
 function PendingUnlock({ lockRef, onSettled }: { lockRef: { current: boolean }; onSettled: () => void }) {
   const { pending } = useFormStatus()
   // Open the lock in the same step that enables the button again. A later step leaves a moment
@@ -82,7 +119,11 @@ export function ActionForm({
   const lock = useRef(false)
   const unreachable = useRef(false)
   const submitter = useRef<HTMLElement | null>(null)
-  const [failed, setFailed] = useState(false)
+  /** What went out last, and whether it came back refused. A save that went through leaves nothing behind. */
+  const sent = useRef('')
+  const cameBack = useRef(false)
+  const [failed, setFailed] = useState<'' | 'unreachable' | 'signed-out'>('')
+  const [draft, setDraft] = useState<Draft | null>(null)
 
   const query = useSearchParams().toString()
 
@@ -126,16 +167,8 @@ export function ActionForm({
       // so the stored values are kept until the next save replaces them or they age out.
       && Date.now() - stored.at <= KEEP_MS
       && (refused || unreachable.current)) {
-      for (const [field, value] of Object.entries(stored.values)) {
-        const control = element.elements.namedItem(field)
-        if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement) {
-          if (control.type !== 'hidden' && control.type !== 'file' && control.value !== value) {
-            control.value = value
-            // Lets a field that shows a hint for its value, such as the seat limit, catch up.
-            control.dispatchEvent(new Event('input', { bubbles: true }))
-          }
-        }
-      }
+      cameBack.current = true
+      fill(element, stored.values)
       const panel = element.closest('details')
       if (panel) panel.open = true
     }
@@ -154,6 +187,27 @@ export function ActionForm({
     restore()
   }, [restore, query])
 
+  // Entries left behind come back on request: after Back, a closed form or a new sign-in.
+  useEffect(() => {
+    const element = form.current
+    if (!element) return
+    const key = draftKey(window.location.pathname, name, recordOf(element))
+    const user = document.querySelector<HTMLElement>('[data-user]')?.dataset.user
+    setDraft(formIsDirty(element) ? null : readDraft(key))
+    const keep = () => {
+      // A save on its way, or one that went through, is no entry left behind.
+      if (lock.current || !formIsDirty(element)) return
+      const values = dirtyValues(element)
+      if (JSON.stringify(values) === sent.current && !cameBack.current && !unreachable.current) return
+      if (Object.keys(values).length) saveDraft(key, values, user)
+    }
+    window.addEventListener('pagehide', keep)
+    return () => {
+      window.removeEventListener('pagehide', keep)
+      keep()
+    }
+  }, [name])
+
   const run = useCallback(async (formData: FormData) => {
     try {
       await action(formData)
@@ -161,7 +215,7 @@ export function ActionForm({
       // A redirect is how a save answers. Only a lost connection or a server fault stays here.
       unstable_rethrow(error)
       unreachable.current = true
-      setFailed(true)
+      setFailed(await signInEnded() ? 'signed-out' : 'unreachable')
     }
   }, [action])
 
@@ -181,7 +235,11 @@ export function ActionForm({
         lock.current = true
         markSaveSent()
         unreachable.current = false
-        setFailed(false)
+        setFailed('')
+        setDraft(null)
+        sent.current = JSON.stringify(dirtyValues(event.currentTarget))
+        cameBack.current = false
+        dropDraft(draftKey(window.location.pathname, name, recordOf(event.currentTarget)))
         const by = (event.nativeEvent as SubmitEvent).submitter
         submitter.current = by instanceof HTMLElement ? by : event.currentTarget.querySelector<HTMLElement>('button[type="submit"]')
         const values: Record<string, string> = {}
@@ -199,8 +257,10 @@ export function ActionForm({
       }}
     >
       <PendingUnlock lockRef={lock} onSettled={settled} />
+      {draft ? <p className="form-draft" role="status">You left this form with entries that are not saved. <button type="button" className="text-button" onClick={() => { if (form.current) fill(form.current, draft.values); setDraft(null); markDirty() }}>Put them back</button> <button type="button" className="text-button" onClick={() => { if (form.current) dropDraft(draftKey(window.location.pathname, name, recordOf(form.current))); setDraft(null) }}>Discard them</button></p> : null}
       {children}
-      {failed ? <p className="form-failed" role="alert">Not saved. The server did not answer. Check your connection and save again. Your entries are still here.</p> : null}
+      {failed === 'unreachable' ? <p className="form-failed" role="alert">Not saved. The server did not answer. Check your connection and save again. Your entries are still here.</p> : null}
+      {failed === 'signed-out' ? <p className="form-failed" role="alert">Not saved. Your sign-in has ended. <a href="/login" target="_blank" rel="opener">Sign in again in a new tab</a>, then come back here and save again. Your entries are still here.</p> : null}
     </form>
   )
 }

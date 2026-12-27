@@ -80,7 +80,7 @@ test('a new course takes a price and a qualified trainer, and is then scheduled'
   await row(page, code).getByRole('link', { name: 'Add a price' }).click()
   const price = page.locator('form', { hasText: 'Add price' }).filter({ has: page.locator('input[name="amount"]') })
   await expect(price.locator('select[name="course_id"] option:checked')).toContainText(code)
-  await price.locator('input[name="amount"]').fill('12345')
+  await price.locator('input[name="amount"]').fill('12,345.00')
   await price.getByRole('button', { name: 'Add price' }).click()
   await saved(page, /price/i)
   await expect(row(page, code)).toContainText('12,345')

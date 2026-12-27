@@ -1,3 +1,4 @@
+import { BackToList } from '@/components/ui/BackToList'
 import { BackToCustomer } from '@/features/customers/CustomerReturn'
 import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
@@ -37,7 +38,7 @@ export default async function QuotationPage({
 }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
-  if (!canViewSales(profile.role) && !canApproveDiscount(profile)) redirect('/')
+  if (!canViewSales(profile.role) && !canApproveDiscount(profile)) redirect('/?refused=1')
   const [{ id }, notice, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace()])
   const quotation = workspace.quotations.find((item) => item.id === id)
   if (!quotation) return <AppShell profile={profile} active={canWriteSales(profile) ? 'sales' : 'overview'}><RecordUnavailable what="quotation" backHref={canWriteSales(profile) ? '/sales?tab=quotations' : '/overview'} backLabel={canWriteSales(profile) ? 'Back to quotations' : 'Back to reports'} /></AppShell>
@@ -64,7 +65,7 @@ export default async function QuotationPage({
 
   return (
     <AppShell profile={profile} active={canEdit ? 'sales' : 'overview'}>
-      <div className="breadcrumb">{canEdit ? <Link href="/sales?tab=quotations">Quotations</Link> : <Link href="/overview">Management reports</Link>}<span>/</span><span>{displayNumber('Q', quotation.quotation_number)}</span></div>
+      <div className="breadcrumb">{canEdit ? <BackToList href="/sales?tab=quotations">Quotations</BackToList> : <BackToList href="/overview">Management reports</BackToList>}<span>/</span><span>{displayNumber('Q', quotation.quotation_number)}</span></div>
       <BackToCustomer customerId={quotation.customer_id} />
       <div className="page-heading"><div><p className="eyebrow">Quotation</p><h1>{displayNumber('Q', quotation.quotation_number)} · {customer?.name}</h1><p>Owned by {owner?.full_name ?? 'Sales'}{contact ? ` · Contact: ${contact.full_name}` : ''}</p></div><div className="status-cluster"><span className={`workflow-status status-${quotation.approval_status}`}>{quotation.approval_status.replace('_', ' ')}</span><span className={`workflow-status status-${quotation.status}`}>{quotation.status}</span></div></div>
       <Notice message={notice.message} error={notice.error} />
@@ -87,7 +88,7 @@ export default async function QuotationPage({
               <label className="field"><span>Course</span><select name="course_id" required defaultValue=""><option value="" disabled>Choose course</option>{workspace.courses.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.title}</option>)}</select></label>
               <label className="field"><span>Modality</span><select name="learning_type">{LEARNING_TYPES.map((type) => <option key={type} value={type}>{LEARNING_TYPE_LABELS[type]}</option>)}</select></label>
               <label className="field"><span>Participants</span><input name="participant_count" type="number" min="1" step="1" required /></label>
-              <label className="field"><span>Unit price</span><input name="unit_price" type="number" min="0" step="0.01" required /></label>
+              <label className="field"><span>Unit price</span><input name="unit_price" inputMode="decimal" placeholder="45,000.00" required /></label>
               <label className="field"><span>Currency</span><input name="currency" defaultValue="PHP" minLength={3} maxLength={3} required /></label>
               <label className="field"><span>Delivery plan</span><select name="delivery_intent" defaultValue="operations_to_assign"><option value="operations_to_assign">Let Operations assign (recommended)</option><option value="existing_session">Reserve existing public session</option><option value="private_session">Create private session</option></select></label>
               <label className="field field-wide"><span>Public session <small>required only for existing-session delivery</small></span><select name="session_id" defaultValue=""><option value="">Choose a published public session</option>{sessionsByCourse.map(([courseId, sessions]) => <optgroup label={courseName.get(courseId) ?? 'Course unavailable'} key={courseId}>{sessions.map((session) => <option value={session.id} key={session.id}>{new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' }).format(new Date(session.starts_at))} · {session.learning_type} · {displayNumber('SES', session.session_number)}</option>)}</optgroup>)}</select></label>
@@ -99,6 +100,7 @@ export default async function QuotationPage({
 
         <aside className="action-panel" aria-label="Quotation actions">
           <h2>Quotation actions</h2>
+          {canEdit && customer && !customer.sap_customer_number && !['rejected', 'cancelled', 'expired'].includes(quotation.status) ? <p className="td-warn" role="note">This customer has no SAP number. You can quote now. Operations receives the order only with the number. <Link className="table-link" href={`/customers/${customer.id}`}>Add it on the customer</Link></p> : null}
           {canEdit && quotation.status === 'draft' ? <ActionForm name="sales-quotes-id-3" action={updateQuotationDiscountAction} className="action-form"><input type="hidden" name="quotation_id" value={quotation.id} /><label className="field"><span>Discount percent</span><input name="discount_percent" type="number" min="0" max="100" step="0.01" defaultValue={Number(quotation.discount_percent)} /></label><SubmitButton className="button-secondary">Save discount</SubmitButton></ActionForm> : null}
           {canEdit && quotation.status === 'draft' && quotation.approval_status !== 'pending' ? <ActionForm name="sales-quotes-id-4" action={transitionQuotationAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="submit" /><SubmitButton disabled={!lines.length}>Submit quotation</SubmitButton></ActionForm> : null}
           {canEdit && quotation.status === 'draft' && (pricing.complimentary || quotation.complimentary_reason) ? <ActionForm name="sales-quotes-id-9" action={updateComplimentaryReasonAction} className="action-form"><input type="hidden" name="quotation_id" value={quotation.id} /><label className="field"><span>Reason for complimentary training <small>needed for a zero price</small></span><textarea name="complimentary_reason" rows={2} minLength={10} maxLength={500} defaultValue={quotation.complimentary_reason ?? ''} /></label><SubmitButton className="button-secondary">Save reason</SubmitButton></ActionForm> : null}

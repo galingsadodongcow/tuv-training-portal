@@ -24,7 +24,7 @@ type Query = { q?: string; stage?: string; industry?: string; sap?: string; sort
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
-  if (!canViewCustomers(profile.role)) redirect('/')
+  if (!canViewCustomers(profile.role)) redirect('/?refused=1')
   const query = await searchParams
   const mayWrite = canWriteSales(profile)
   const search = query.q?.trim() ?? ''

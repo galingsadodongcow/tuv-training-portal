@@ -1,3 +1,4 @@
+import { BackToList } from '@/components/ui/BackToList'
 import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
@@ -27,7 +28,7 @@ export default async function SessionEvaluationPage({
   searchParams: Promise<{ message?: string; error?: string }>
 }) {
   const profile = await getCurrentProfile()
-  if (!profile?.is_active || !canViewEvaluations(profile.role)) redirect('/')
+  if (!profile?.is_active || !canViewEvaluations(profile.role)) redirect('/?refused=1')
   const [{ sessionId }, notice, delivery, data, requestHeaders] = await Promise.all([params, searchParams, getDeliveryWorkspace(), getEvaluations(), headers()])
   const session = delivery.sessions.find((item) => item.id === sessionId)
   if (!session) notFound()
@@ -51,7 +52,7 @@ export default async function SessionEvaluationPage({
 
   return (
     <AppShell profile={profile} active="evaluations">
-      <div className="breadcrumb"><Link href="/evaluations">Evaluations</Link><span>/</span><span>{displaySessionNumber(session.session_number)}</span></div>
+      <div className="breadcrumb"><BackToList href="/evaluations">Evaluations</BackToList><span>/</span><span>{displaySessionNumber(session.session_number)}</span></div>
       <div className="page-heading"><div><p className="eyebrow">Session evaluation</p><h1>{course?.title}</h1><p>{displaySessionNumber(session.session_number)} · {formatSessionDate(session.starts_at)} · {trainer?.name}</p></div><span className={`workflow-status status-${state}`}>{EVALUATION_LABELS[state]}</span></div>
       <Notice message={notice.message} error={notice.error} />
       <section className="metric-grid" aria-label="Survey results">

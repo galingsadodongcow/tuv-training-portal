@@ -27,7 +27,7 @@ function oneOf<T extends string>(value: string | undefined, allowed: readonly T[
 export default async function TrainingDeliveryPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
-  if (!canViewDelivery(profile.role)) redirect('/')
+  if (!canViewDelivery(profile.role)) redirect('/?refused=1')
 
   const [workspace, query] = await Promise.all([getDeliveryWorkspace(), searchParams])
   const canManage = canManageDelivery(profile.role)

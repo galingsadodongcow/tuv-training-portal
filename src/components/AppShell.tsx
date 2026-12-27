@@ -6,6 +6,7 @@ import { navigationGroupsForProfile, type NavigationGroup, type WorkArea } from 
 import { Button } from './ui/Button'
 import { NavIcon } from './NavIcon'
 import { ScrollRegions } from './ScrollRegions'
+import { ShellAssist } from './ShellAssist'
 
 const PORTAL_NAME = 'TÜV Rheinland Academy Portal'
 
@@ -54,7 +55,7 @@ export function AppShell({
   const authorityLabel = profile.is_sales_supervisor ? 'Sales supervisor' : profile.role.replace('_', ' ')
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-user={profile.id}>
       <a className="skip-link" href="#main-content">Skip to main content</a>
       <header className="topbar">
         <Link href="/" className="brand" aria-label={`${PORTAL_NAME} home`}>
@@ -81,7 +82,7 @@ export function AppShell({
             <NavGroups groups={groups} active={active} idPrefix="nav" />
           </div>
         </nav>
-        <main id="main-content" className="main-content" tabIndex={-1}>{children}</main>
+        <main id="main-content" className="main-content" tabIndex={-1}><Suspense fallback={null}><ShellAssist /></Suspense>{children}</main>
         <Suspense fallback={null}><ScrollRegions /></Suspense>
       </div>
     </div>

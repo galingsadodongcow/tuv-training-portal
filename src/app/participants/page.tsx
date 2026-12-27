@@ -28,7 +28,7 @@ export default async function ParticipantsPage({
 }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
-  if (!canViewDelivery(profile.role)) redirect('/')
+  if (!canViewDelivery(profile.role)) redirect('/?refused=1')
   const query = await searchParams
   const search = query.q?.trim() ?? ''
   const status = query.status ?? ''

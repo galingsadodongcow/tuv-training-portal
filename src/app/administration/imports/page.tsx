@@ -31,7 +31,7 @@ const UUID = /^[0-9a-f-]{36}$/i
 
 export default async function SetupImportsPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
-  if (!profile?.is_active || !canManageTraining(profile.role)) redirect('/')
+  if (!profile?.is_active || !canManageTraining(profile.role)) redirect('/?refused=1')
   const [query, ready] = await Promise.all([searchParams, hasSetupImports()])
   const history = ready ? await getSetupBatches() : { batches: [], failed: false }
   const kind = SETUP_IMPORT_KINDS.includes(query.kind as SetupImportKind) ? query.kind as SetupImportKind : undefined

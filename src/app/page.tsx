@@ -4,8 +4,8 @@ import { homePath } from '@/lib/permissions'
 import { logoutAction } from './login/actions'
 import { Button } from '@/components/ui/Button'
 
-export default async function HomePage() {
-  const profile = await getCurrentProfile()
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ refused?: string }> }) {
+  const [profile, query] = await Promise.all([getCurrentProfile(), searchParams])
   if (!profile) redirect('/login')
 
   if (!profile.is_active) {
@@ -21,5 +21,6 @@ export default async function HomePage() {
     )
   }
 
-  redirect(homePath(profile.role))
+  // A page the role does not open leads here. The start page then says so.
+  redirect(query.refused ? `${homePath(profile.role)}?refused=1` : homePath(profile.role))
 }

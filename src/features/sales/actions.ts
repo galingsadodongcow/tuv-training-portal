@@ -9,6 +9,7 @@ import { findLookalikes, domainKey } from '@/features/customers/customerList'
 import { fetchAll } from '@/lib/supabase/fetchAll'
 import { createClient } from '@/lib/supabase/server'
 import { tidyName } from '@/lib/text'
+import { parseAmount } from '@/features/pnl/rules'
 import { getSimilarLeads } from './listQueries'
 import { isLeadChannel, isSapCustomerNumber } from './rules'
 
@@ -282,11 +283,10 @@ export async function addQuotationLineAction(formData: FormData) {
   const returnPath = `/sales/quotes/${quotationId}`
   await requireCommercialWriter(returnPath)
   const participantCount = positiveInteger(value(formData, 'participant_count'))
-  const unitPrice = Number(value(formData, 'unit_price'))
+  const unitPrice = parseAmount(value(formData, 'unit_price'))
   const sessionId = optional(formData, 'session_id')
-  if (!participantCount || !Number.isFinite(unitPrice) || unitPrice < 0) {
-    finish(returnPath, 'error', 'Participants must be positive and unit price cannot be negative.')
-  }
+  if (!participantCount) finish(returnPath, 'error', 'Enter the participants as a whole number above zero.')
+  if (unitPrice === null) finish(returnPath, 'error', 'Enter the unit price as an amount, for example 45000 or 45,000.00. The unit price cannot be negative.')
   // E-learning has no session, so Operations only sends the access data.
   const learningType = value(formData, 'learning_type')
   const deliveryIntent = learningType === 'e_learning' ? 'operations_to_assign' : value(formData, 'delivery_intent')

@@ -1,3 +1,4 @@
+import { BackToList } from '@/components/ui/BackToList'
 import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
@@ -24,7 +25,7 @@ export default async function BidPage({
   searchParams: Promise<{ message?: string; error?: string }>
 }) {
   const profile = await getCurrentProfile()
-  if (!profile?.is_active || !canViewBids(profile.role)) redirect('/')
+  if (!profile?.is_active || !canViewBids(profile.role)) redirect('/?refused=1')
   const [{ id }, notice, workspace, bids] = await Promise.all([params, searchParams, getCommercialWorkspace(), getBidRequests()])
   const bid = bids.find((item) => item.id === id)
   const inquiry = workspace.inquiries.find((item) => item.id === bid?.inquiry_id)
@@ -59,7 +60,7 @@ export default async function BidPage({
 
   return (
     <AppShell profile={profile} active="rfq">
-      <div className="breadcrumb"><Link href="/rfq">RFQ and RFP</Link><span>/</span><span>{number}</span></div>
+      <div className="breadcrumb"><BackToList href="/rfq">RFQ and RFP</BackToList><span>/</span><span>{number}</span></div>
       <div className="page-heading"><div><p className="eyebrow">{number}</p><h1>{customer?.name}</h1><p>Due {bid.due_on}{due ? ` · ${due.text}` : ''} · Owner: {inquiry.owner_id ? names.get(inquiry.owner_id) ?? 'Inactive user' : 'Unassigned'}</p></div><span className={`workflow-status status-${bid.status}`}>{BID_STATUS_LABELS[bid.status]}</span></div>
       <Notice message={notice.message} error={notice.error} />
       <NextStepBar step={bidNextStep(bid)} />

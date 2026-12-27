@@ -62,7 +62,7 @@ export default async function SessionDetailPage({
 }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
-  if (!canViewDelivery(profile.role)) redirect('/')
+  if (!canViewDelivery(profile.role)) redirect('/?refused=1')
   const [{ id }, notice, workspace] = await Promise.all([params, searchParams, getDeliveryWorkspace()])
   const session = workspace.sessions.find((item) => item.id === id)
   if (!session) notFound()

@@ -16,7 +16,7 @@ const money = (amount: number) => new Intl.NumberFormat('en-PH', { style: 'curre
 
 export default async function PnlPage() {
   const profile = await getCurrentProfile()
-  if (!profile?.is_active || !canViewPnl(profile)) redirect('/')
+  if (!profile?.is_active || !canViewPnl(profile)) redirect('/?refused=1')
   const [delivery, pnls] = await Promise.all([getDeliveryWorkspace(), getSessionPnls()])
   const pnlBySession = new Map(pnls.map((item) => [item.session_id, item]))
   const courseName = new Map(delivery.courses.map((item) => [item.id, `${item.code} · ${item.title}`]))
