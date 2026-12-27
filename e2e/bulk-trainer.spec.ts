@@ -55,7 +55,8 @@ test('one trainer is checked against many sessions, and only the free ones are s
   await page.getByRole('link', { name: 'Assign trainers' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Assign trainers' })).toBeVisible()
   const filters = page.getByRole('search', { name: 'Choose trainer and sessions' })
-  await filters.locator('select[name="trainer"]').selectOption((await filters.locator('option').filter({ hasText: trainer }).getAttribute('value'))!)
+  const trainerId = (await filters.locator('option').filter({ hasText: trainer }).getAttribute('value'))!
+  await filters.locator('select[name="trainer"]').selectOption(trainerId)
   await expect(page).toHaveURL(/trainer=/)
   await filters.locator('input[name="from"]').fill(days[0])
   await filters.locator('input[name="to"]').fill(days[1])
@@ -78,7 +79,26 @@ test('one trainer is checked against many sessions, and only the free ones are s
   await page.locator('.list-filters select[name="show"]').selectOption('all')
   await expect(page.getByRole('row').filter({ hasText: numbers[1] })).toContainText(trainer)
 
+  // The last open session goes too: the result stays on screen although the list is empty.
+  const last = `Bulk Second ${Date.now()}`
+  await page.goto('/administration?tab=trainers&add=trainer')
+  await page.locator('form', { hasText: 'Create trainer' }).locator('input[name="name"]').fill(last)
+  await page.getByRole('button', { name: 'Create trainer' }).click()
+  await page.getByRole('link', { name: `Add qualification for ${last}` }).click()
+  await choose(page, 'Add qualification', 'course_id', 'ISO-9001-IA')
+  await page.getByRole('button', { name: 'Add qualification' }).click()
+  await expect(page.getByRole('row').filter({ hasText: last })).toContainText('ISO-9001-IA')
+  await page.goto(`/training/assign?from=${days[0]}&to=${days[1]}`)
+  await page.locator('.list-filters select[name="trainer"]').selectOption((await page.locator('.list-filters option').filter({ hasText: last }).getAttribute('value'))!)
+  await page.getByRole('checkbox', { name: 'Choose every session in this list' }).check()
+  await page.getByRole('button', { name: 'Check 1 session' }).click()
+  await page.getByRole('button', { name: 'Assign 1 session' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '1 session assigned.' })).toBeVisible()
+  await page.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByText('No session matches these filters.')).toBeVisible()
+
   // An assigned session is named, never replaced.
+  await page.goto(`/training/assign?show=all&from=${days[0]}&to=${days[1]}&trainer=${trainerId}`)
   await page.getByRole('checkbox', { name: `Choose ${numbers[1]}` }).check()
   await page.getByRole('button', { name: 'Check 1 session' }).click()
   await expect(page.getByRole('row').filter({ hasText: numbers[1] })).toContainText('Already assigned')

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useState, useTransition } from 'react'
+import { useState, useTransition, type ReactNode } from 'react'
 import { bulkTrainerAction } from './actions'
 import { BULK_LABEL, BULK_LIMIT, bulkSummary, type BulkResult } from './bulkTrainer'
 
@@ -10,7 +10,7 @@ export interface BulkRow { id: string; updatedAt: string; number: string; course
 const STATUS = { ready: 'status-active', assigned: 'status-active', already: 'status-inactive', conflict: 'status-returned' } as const
 
 /** Choose sessions, check them, then save the ones that pass. A changed choice needs a new check. */
-export function BulkTrainerForm({ trainerId, trainerName, rows }: { trainerId: string; trainerName: string; rows: BulkRow[] }) {
+export function BulkTrainerForm({ trainerId, trainerName, rows, intro, empty }: { trainerId: string; trainerName: string; rows: BulkRow[]; intro: string; empty: ReactNode }) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [answer, setAnswer] = useState<{ results: BulkResult[]; rows: BulkRow[]; committed: boolean } | null>(null)
   const [error, setError] = useState('')
@@ -66,7 +66,9 @@ export function BulkTrainerForm({ trainerId, trainerName, rows }: { trainerId: s
             })}</tbody>
           </table></div>
         </section>
-      ) : (
+      ) : rows.length === 0 ? empty : (
+        <>
+        <p className="muted">{intro}</p>
         <div className="table-wrap"><table className="stack-table">
           <caption className="sr-only">Sessions to choose for {trainerName}.</caption>
           <thead><tr><th scope="col"><label className="check-cell"><input type="checkbox" checked={all} onChange={() => choose(all ? new Set() : new Set(rows.map((row) => row.id)))} /> <span className="sr-only">Choose every session in this list</span></label></th><th scope="col">Session</th><th scope="col">Date</th><th scope="col">Delivery</th><th scope="col">Trainer now</th></tr></thead>
@@ -80,8 +82,9 @@ export function BulkTrainerForm({ trainerId, trainerName, rows }: { trainerId: s
             </tr>
           ))}</tbody>
         </table></div>
+        </>
       )}
-      {!answer ? <div className="button-row bulk-bar">
+      {!answer && rows.length ? <div className="button-row bulk-bar">
         <button type="button" className="button" disabled={pending || chosen.size === 0 || chosen.size > BULK_LIMIT} aria-busy={pending} onClick={() => send(rows.filter((row) => chosen.has(row.id)), false)}>{pending ? 'Checking…' : `Check ${chosen.size || ''} session${chosen.size === 1 ? '' : 's'}`.replace('  ', ' ')}</button>
         <p className="form-help">{chosen.size === 0 ? 'Choose the sessions first. The box in the header chooses the whole list.' : 'The check saves nothing.'}</p>
       </div> : null}

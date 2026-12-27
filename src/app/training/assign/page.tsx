@@ -60,11 +60,10 @@ export default async function AssignTrainersPage({ searchParams }: { searchParam
         <label className="field"><span>To <small>optional</small></span><input name="to" type="date" min={today} defaultValue={to ?? ''} /></label>
       </AutoFilters>
       {!trainer ? <EmptyState>Choose a trainer. The number beside each name counts the sessions this person is qualified for and nobody teaches yet.</EmptyState>
-        : rows.length === 0 ? <EmptyState>{own.size === 0 && !everything ? <>{trainer.name} has no valid course qualification. Add one under <Link className="table-link" href="/administration/qualifications">Trainer qualifications</Link>.</> : 'No session matches these filters.'}</EmptyState>
-          : <>
-            <p className="muted">{matching.length > rows.length ? `The first ${rows.length} of ${matching.length} sessions, soonest first. Use the filters for the rest.` : `${matching.length} session${matching.length === 1 ? '' : 's'}, soonest first.`}</p>
-            <BulkTrainerForm key={`${trainer.id}|${everything}|${query.course ?? ''}|${from}|${to ?? ''}`} trainerId={trainer.id} trainerName={trainer.name} rows={rows} />
-          </>}
+        // The form stays when the last session leaves the list, because it holds the result of the save.
+        : <BulkTrainerForm key={`${trainer.id}|${everything}|${query.course ?? ''}|${from}|${to ?? ''}`} trainerId={trainer.id} trainerName={trainer.name} rows={rows}
+            intro={matching.length > rows.length ? `The first ${rows.length} of ${matching.length} sessions, soonest first. Use the filters for the rest.` : `${matching.length} session${matching.length === 1 ? '' : 's'}, soonest first.`}
+            empty={<EmptyState>{own.size === 0 && !everything ? <>{trainer.name} has no valid course qualification. Add one under <Link className="table-link" href="/administration/qualifications">Trainer qualifications</Link>.</> : 'No session matches these filters.'}</EmptyState>} />}
     </AppShell>
   )
 }
