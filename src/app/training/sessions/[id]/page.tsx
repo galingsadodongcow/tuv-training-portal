@@ -27,6 +27,7 @@ import {
   transitionParticipantAction,
   transitionSessionAction,
   transferParticipantAction,
+  promoteParticipantAction,
 } from '@/features/delivery/actions'
 import { sessionDateKey } from '@/features/delivery/calendar'
 import { OutcomeSheetTools, RowProblem } from '@/features/delivery/OutcomeSheetTools'
@@ -34,7 +35,7 @@ import { decodeProblems, outcomeMark, sessionTab } from '@/features/delivery/out
 import { CancellationFollowups } from '@/features/delivery/CancellationFollowups'
 import { getCancellationFollowups } from '@/features/delivery/followups'
 import { ATTENDANCE_DETAIL_LABEL, ATTENDANCE_DETAILS, attendanceLabel, attendanceRuleText, CERTIFICATION_LABEL, certificationState, DEFAULT_ATTENDANCE_RULE } from '@/features/delivery/certification'
-import { getAttendanceDetails, getDeliveryWorkspace } from '@/features/delivery/queries'
+import { getAttendanceDetails, getDeliveryWorkspace, getWaitlistOrder } from '@/features/delivery/queries'
 import { displayParticipantNumber, displaySessionNumber, formatSessionDate, formatSessionTime, sessionSeatSummary } from '@/features/delivery/rules'
 import { displayNumber } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
@@ -91,6 +92,7 @@ export default async function SessionDetailPage({
 
   const tab = sessionTab(notice.tab, session.status)
   const rowProblems = decodeProblems(notice.rows)
+  const waitlist = tab === 'participants' && ['scheduled', 'open'].includes(session.status) ? await getWaitlistOrder(session.id) : null
   const details = tab === 'attendance' ? await getAttendanceDetails(session.id) : null
   const canRecord = canManage && ['in_progress', 'completed'].includes(session.status)
   const sheetRows = roster.filter((item) => ['registered', 'confirmed', 'completed', 'no_show'].includes(item.status))
@@ -208,8 +210,9 @@ export default async function SessionDetailPage({
                   <tr key={participant.id}>
                     <td><span className="code">{displayParticipantNumber(participant.participant_number)}</span><span className="cell-title">{participant.full_name}</span><span className="cell-subtitle">{participant.email ?? participant.phone ?? 'No contact detail'}</span></td>
                     <td>{participant.employee_reference ?? '—'}</td>
-                    <td><span className={`workflow-status status-${participant.status}`}>{words(participant.status)}</span></td>
+                    <td><span className={`workflow-status status-${participant.status}`}>{words(participant.status)}</span>{waitlist?.has(participant.id) ? <span className="cell-subtitle">Place {waitlist.get(participant.id)?.position} in line{participant.order_line_id ? ' for its order' : ''}{waitlist.get(participant.id)?.movedForward ? ', moved forward' : ''}</span> : null}</td>
                     {canManage ? <td><div className="participant-actions">
+                      {waitlist?.has(participant.id) ? <details><summary>Move forward</summary><ActionForm name={`promote-${participant.id}`} action={promoteParticipantAction} className="action-form"><input type="hidden" name="session_id" value={session.id} />{tabField}<input type="hidden" name="participant_id" value={participant.id} /><label className="field"><span>Reason</span><input name="reason" minLength={5} maxLength={300} required /></label><SubmitButton className="button-small">Move forward</SubmitButton><p className="action-note">A free seat is given at once. In a full session the person becomes first in line.</p></ActionForm></details> : null}
                       {participant.status === 'registered' ? <ActionForm name={`confirm-${participant.id}`} action={transitionParticipantAction}><input type="hidden" name="session_id" value={session.id} />{tabField}<input type="hidden" name="participant_id" value={participant.id} /><input type="hidden" name="transition" value="confirm" /><SubmitButton className="button-small">Confirm seat</SubmitButton></ActionForm> : null}
                       {['registered', 'waitlisted', 'confirmed'].includes(participant.status) ? <details><summary>Cancel registration</summary><ActionForm name={`cancel-${participant.id}`} action={transitionParticipantAction} className="action-form"><input type="hidden" name="session_id" value={session.id} />{tabField}<input type="hidden" name="participant_id" value={participant.id} /><input type="hidden" name="transition" value="cancel" /><label className="field"><span>Reason</span><input name="reason" minLength={3} required /></label><SubmitButton className="button-small">Cancel</SubmitButton></ActionForm></details> : null}
                       {['registered', 'waitlisted', 'confirmed'].includes(participant.status) && transferTargets.length ? <details><summary>Transfer</summary><ActionForm name={`transfer-${participant.id}`} action={transferParticipantAction} className="action-form"><input type="hidden" name="session_id" value={session.id} />{tabField}<input type="hidden" name="participant_id" value={participant.id} /><label className="field"><span>Target session</span><select name="target_session_id" required defaultValue=""><option value="" disabled>Select session</option>{transferTargets.map((target) => <option value={target.id} key={target.id}>{displaySessionNumber(target.session_number)} · {formatSessionDate(target.starts_at)}</option>)}</select></label><SubmitButton className="button-small">Transfer</SubmitButton></ActionForm></details> : null}

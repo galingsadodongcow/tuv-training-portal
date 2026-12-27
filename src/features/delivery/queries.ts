@@ -69,3 +69,14 @@ export async function getAttendanceDetails(sessionId: string): Promise<Map<strin
   if (error) return null
   return new Map(((data ?? []) as { participant_id: string; attendance_detail: AttendanceDetail | null }[]).map((row) => [row.participant_id, row.attendance_detail]))
 }
+
+export type WaitlistPlace = { position: number; movedForward: boolean }
+
+/** The waiting order of one session. Null until the database knows the function: the roster then hides the order. */
+export async function getWaitlistOrder(sessionId: string): Promise<Map<string, WaitlistPlace> | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('session_waitlist_order', { p_session_id: sessionId })
+  if (error) return null
+  return new Map(((data ?? []) as { participant_id: string; line_position: number; moved_forward: boolean }[])
+    .map((row) => [row.participant_id, { position: row.line_position, movedForward: row.moved_forward }]))
+}

@@ -25,7 +25,7 @@ export const AUDIT_ACTIONS = [
   'bid_request.created', 'bid_request.response_saved', 'bid_request.submit', 'bid_request.request_approval', 'bid_request.approve', 'bid_request.return', 'bid_request.reopen', 'bid_request.won', 'bid_request.lost', 'bid_request.no_bid', 'customer.sap_number_changed', 'evaluation.completed', 'inquiry.assigned', 'inquiry.claimed', 'inquiry.imported_from_email',
   'marketing_request.created', 'marketing_request.in_progress', 'marketing_request.done', 'marketing_request.withdrawn',
   'order.created_from_quotation', 'order.sent_to_operations', 'order.handoff_accepted', 'order.handoff_returned', 'order.fulfillment_started', 'order.completed', 'order.cancelled',
-  'participant.registered', 'participant.waitlisted', 'participant.confirmed', 'participant.cancelled', 'participant.waitlist_promoted', 'participant.transferred', 'participant.outcome_recorded', 'participant.certificate_issued', 'participant.certificate_revoked',
+  'participant.registered', 'participant.waitlisted', 'participant.confirmed', 'participant.cancelled', 'participant.waitlist_promoted', 'participant.waitlist_moved_forward', 'participant.transferred', 'participant.outcome_recorded', 'participant.certificate_issued', 'participant.certificate_revoked',
   'participant.partial_certificate_granted', 'participant.partial_certificate_withdrawn',
   'pnl.revenue_confirmed', 'pnl.costs_confirmed', 'pnl.signed', 'pnl.returned', 'profile.access_changed',
   'quotation.created', 'quotation.approval_requested', 'quotation.approved', 'quotation.rejected', 'quotation.sent', 'quotation.accepted',

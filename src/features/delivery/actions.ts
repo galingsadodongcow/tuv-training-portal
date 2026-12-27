@@ -450,6 +450,22 @@ export async function transitionParticipantAction(formData: FormData) {
   finish(returnPath, 'message', action === 'confirm' ? 'Registration confirmed.' : 'Registration cancelled. The waitlist was checked automatically.')
 }
 
+/** Gives a waiting person the free seat, or the first place in line when the session is full. */
+export async function promoteParticipantAction(formData: FormData) {
+  const sessionId = value(formData, 'session_id')
+  const returnPath = sessionPath(formData, sessionId)
+  await requireDeliveryManager(returnPath)
+  const reason = value(formData, 'reason')
+  if (reason.length < 5) finish(returnPath, 'error', 'Give the reason for moving this person forward.')
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('promote_participant', { p_participant_id: value(formData, 'participant_id'), p_reason: reason })
+  if (error) finish(returnPath, 'error', databaseMessage(error))
+  refreshSession(sessionId)
+  finish(returnPath, 'message', data === 'registered'
+    ? 'The person has a seat now. The reason is in the audit trail.'
+    : 'No seat is free. The person is first in line and gets the next free seat. The reason is in the audit trail.')
+}
+
 const FOLLOWUP_OUTCOMES = ['rebooked', 'customer_declined', 'not_required']
 
 /** Closes the follow-up of a person released by a cancelled session. Orders, refunds and records stay as they are. */
