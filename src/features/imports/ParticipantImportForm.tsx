@@ -1,6 +1,6 @@
 'use client'
 
-import { startTransition, useActionState, useState } from 'react'
+import { startTransition, useActionState, useEffect, useRef, useState } from 'react'
 import { participantImportAction } from './actions'
 import { initialParticipantImportState } from './participantImportState'
 
@@ -20,9 +20,23 @@ export function ParticipantImportForm({
   const [orderLine, setOrderLine] = useState('')
   const [customer, setCustomer] = useState('')
   const [state, action, pending] = useActionState(participantImportAction, initialParticipantImportState)
+  const form = useRef<HTMLFormElement>(null)
+  // Text pasted or a customer chosen before the page script is ready sends no change event.
+  // Without this the text shows on screen while the preview button stays disabled.
+  useEffect(() => {
+    if (!form.current) return
+    const typed = new FormData(form.current)
+    const read = (name: string) => String(typed.get(name) ?? '')
+    startTransition(() => {
+      setCsv((current) => current || read('csv'))
+      setCustomer((current) => current || read('customer_id'))
+      if (!defaultOrderLineId) setOrderLine((current) => current || read('order_line_id'))
+    })
+  }, [defaultOrderLineId])
   const cleanPreview = state.status === 'preview' && state.rows.length > 0 && !state.fileErrors.length && state.rows.every((row) => !row.errors.length)
   return (
     <form
+      ref={form}
       className="import-form"
       // Sent by hand: a form action clears the customer and seat choices after each check,
       // and the import step would then go out without them.

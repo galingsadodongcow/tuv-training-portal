@@ -28,26 +28,27 @@ export default async function PnlPage() {
   const signedRevenue = signed.reduce((sum, item) => sum + Number(item.revenue), 0)
   const signedMargin = signed.reduce((sum, item) => sum + (marginOf(item)?.amount ?? 0), 0)
 
-  const table = (items: typeof rows) => <div className="table-wrap"><table><thead><tr><th>Session</th><th>Course</th><th>Date</th><th>Revenue</th><th>Cost</th><th>Margin</th><th>Status</th></tr></thead><tbody>{items.map(({ session, pnl }) => {
+  const table = (items: typeof rows) => <div className="table-wrap"><table><thead><tr><th>Session</th><th>Course</th><th>Date</th><th>Delivery</th><th>Revenue</th><th>Cost</th><th>Margin</th><th>Status</th></tr></thead><tbody>{items.map(({ session, pnl }) => {
     const cost = totalCost(pnl)
     const margin = marginOf(pnl)
     return <tr key={session.id}>
       <td><Link className="code table-link" href={`/pnl/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td>
       <td>{courseName.get(session.course_id)}</td>
       <td>{formatSessionDate(session.starts_at)}</td>
+      <td>{session.status === 'completed' ? 'Completed' : session.status === 'cancelled' ? 'Cancelled' : 'Not completed'}</td>
       <td>{pnl?.revenue != null ? money(Number(pnl.revenue)) : '—'}</td>
       <td>{cost !== null ? money(cost) : '—'}</td>
       <td>{margin ? <>{money(margin.amount)}{margin.percent !== null ? <span className="cell-subtitle">{margin.percent.toFixed(0)}%</span> : null}</> : '—'}</td>
-      <td><span className={`workflow-status status-${pnl?.status ?? 'draft'}`}>{pnlStatusLabel(pnl)}</span></td>
+      <td><span className={`workflow-status status-${pnl?.status ?? 'draft'}`}>{pnlStatusLabel(pnl, session.status)}</span></td>
     </tr>
   })}</tbody></table></div>
 
   return (
     <AppShell profile={profile} active="pnl">
-      <div className="page-heading"><div><p className="eyebrow">PnL</p><h1>Session PnL and sign-off</h1><p>Sales confirms revenue. Operations confirms costs. One manager signs. SAP remains the financial record.</p></div><div className="summary-chip">{waiting.length} for sign-off</div></div>
+      <div className="page-heading"><div><p className="eyebrow">PnL</p><h1>Session PnL and sign-off</h1><p>Before delivery the figures are an estimate or a forecast. After delivery the Sales Supervisor confirms revenue, Operations confirms costs and one Manager signs the final PnL. SAP remains the financial record.</p></div><div className="summary-chip">{waiting.length} for sign-off</div></div>
       <section className="metric-grid" aria-label="PnL summary">
-        <MetricCard label="For sign-off" value={waiting.length} detail="Both teams confirmed" />
-        <MetricCard label="Signed" value={signed.length} detail="Sessions closed" />
+        <MetricCard label="For sign-off" value={waiting.length} detail="Delivered, both teams confirmed" />
+        <MetricCard label="Approved final" value={signed.length} detail="Signed by a Manager" />
         <MetricCard label="Signed revenue" value={money(signedRevenue)} detail="Signed sessions only" />
         <MetricCard label="Signed margin" value={money(signedMargin)} detail="Revenue less costs" />
       </section>
