@@ -269,3 +269,35 @@ test('a full session waitlists the next person, a transfer frees the seat, and a
   await expect(released.getByRole('row').filter({ hasText: second })).toContainText('Customer declined')
   await expect(released).toContainText('Every follow-up is closed.')
 })
+
+test('more seats move the waitlist up, and a person moved forward gets the next seat', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const operations = await signedIn(browser, 'alan.test@tuv-portal.local')
+  const stamp = Date.now()
+  const session = await createSession(operations, day(0), 1)
+  const names = ['Seated', 'Second', 'Third', 'Fourth'].map((name) => `${name} Person ${stamp}`)
+  const row = (index: number) => operations.getByRole('row').filter({ hasText: names[index] })
+  await operations.goto(`${session.path}?tab=participants`)
+  for (const name of names) await addParticipant(operations, name)
+  await expect(row(3)).toContainText('Place 3 in line')
+
+  // A full session: the last person moves to the front, with a reason. Nobody is overbooked.
+  await row(3).locator('summary', { hasText: 'Move forward' }).click()
+  await row(3).locator('form', { hasText: 'A free seat is given at once' }).locator('input[name="reason"]').fill('Certificate expires this month')
+  await row(3).getByRole('button', { name: 'Move forward' }).click()
+  await expect(operations.getByText('No seat is free. The person is first in line')).toBeVisible()
+  await expect(row(3)).toContainText('Place 1 in line, moved forward')
+  await expect(row(1)).toContainText('Place 2 in line')
+
+  // W13-009: one more seat goes to the first in line. Nobody re-enters a person.
+  const id = session.path.split('/').pop()
+  await operations.goto(`/training?view=month&date=${day(0)}&session=${id}`)
+  const panel = operations.getByRole('complementary').filter({ hasText: 'Open full session page' })
+  await panel.locator('input[name="capacity"]').fill('2')
+  await panel.getByRole('button', { name: 'Save venue and seats' }).click()
+  await expect(operations.getByRole('status').filter({ hasText: /saved|updated|changed/i }).first()).toBeVisible()
+  await operations.goto(`${session.path}?tab=participants`)
+  await expect(row(3).locator('.workflow-status')).toHaveText(/registered/i)
+  await expect(row(1)).toContainText('Place 1 in line')
+  await expect(row(2)).toContainText('Place 2 in line')
+})
