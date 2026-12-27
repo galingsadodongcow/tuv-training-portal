@@ -164,7 +164,7 @@ test('a listing is verified only with evidence, and a discrepancy stays open unt
   const marketing = await signedInPage(browser, ADMIN)
   const number = 'SES-00002'
   await marketing.goto(`/marketing?tab=webshop&q=${number}`)
-  await marketing.getByRole('row').filter({ hasText: number }).getByRole('link', { name: `Record Docebo listing for ${number}` }).click()
+  await marketing.getByRole('row').filter({ hasText: number }).getByRole('link', { name: `Docebo listing for ${number}` }).click()
   const listing = marketing.getByRole('form', { name: 'Record Docebo listing' })
   await listing.locator('input[name="docebo_id"]').fill(`DOC-${stamp}`)
   await listing.getByRole('button', { name: /^(Mark live|Save)/ }).first().click()
@@ -206,7 +206,7 @@ test('a listing is verified only with evidence, and a discrepancy stays open unt
 
   // Marketing takes the listing off again. The session is back on the list of sessions to publish, where other tests expect one.
   await marketing.goto(`/marketing?tab=webshop&q=${number}`)
-  await marketing.getByRole('row').filter({ hasText: number }).getByRole('link', { name: `Record Docebo listing for ${number}` }).click()
+  await marketing.getByRole('row').filter({ hasText: number }).getByRole('link', { name: `Docebo listing for ${number}` }).click()
   await listing.getByRole('button', { name: 'Mark not live' }).click()
   await saved(marketing, 'Docebo session saved.')
   await marketing.goto(page)

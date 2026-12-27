@@ -31,7 +31,7 @@ test('a supervisor records an unassigned lead and assigns it to a sales rep', as
   // A rep starts on own leads plus the ones nobody owns.
   const unassigned = melis.getByRole('region', { name: 'Pipeline' }).getByRole('row').filter({ hasText: requirement })
   await expect(unassigned).toContainText('Unassigned')
-  await expect(unassigned.getByRole('button', { name: /^Take INQ-/ })).toBeVisible()
+  await expect(unassigned.getByRole('button', { name: /^Take this lead, INQ-/ })).toBeVisible()
   await expect(unassigned.getByRole('combobox')).toHaveCount(0)
 
   const row = rome.getByRole('region', { name: 'Pipeline' }).getByRole('row').filter({ hasText: requirement })
@@ -44,7 +44,7 @@ test('a supervisor records an unassigned lead and assigns it to a sales rep', as
   const taken = melis.getByRole('region', { name: 'Pipeline' }).getByRole('row').filter({ hasText: requirement })
   await expect(taken).toContainText('Melis — Sales')
   await expect(taken).not.toContainText('Unassigned')
-  await expect(taken.getByRole('button', { name: /^Take INQ-/ })).toHaveCount(0)
+  await expect(taken.getByRole('button', { name: /^Take this lead, INQ-/ })).toHaveCount(0)
 
   // The lead is found by search, and the Leads page lists the same record.
   await melis.goto('/leads')

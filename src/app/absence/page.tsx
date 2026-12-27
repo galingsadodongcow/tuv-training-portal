@@ -71,7 +71,7 @@ export default async function AbsencePage({ searchParams }: { searchParams: Prom
                   <td data-label="Reason">{COVER_REASONS[item.reason]}</td>
                   <td data-label="Status"><span className={`workflow-status ${TONE[state]}`}>{STATE[state]}</span></td>
                   <td data-label="Action" className="cell-action">{state !== 'ended' && mayEnd(profile, item) ? (
-                    <ActionForm name={`end-${item.id}`} action={endDelegationAction}><input type="hidden" name="id" value={item.id} /><SubmitButton className="button-secondary button-small" pendingLabel="Ending…" aria-label={`End the cover of ${names.get(item.owner_id) ?? 'a colleague'}`}>End now</SubmitButton></ActionForm>
+                    <ActionForm name={`end-${item.id}`} action={endDelegationAction}><input type="hidden" name="id" value={item.id} /><SubmitButton className="button-secondary button-small" pendingLabel="Ending…" aria-label={`End now: cover of ${names.get(item.owner_id) ?? 'a colleague'}`}>End now</SubmitButton></ActionForm>
                   ) : '—'}</td>
                 </tr>
               })}</tbody>
