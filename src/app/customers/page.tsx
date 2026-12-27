@@ -78,7 +78,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           {filtered ? <Link className="button button-secondary" href={listHref(PATH, { sort: query.sort, dir: query.dir })}>Reset</Link> : null}
         </AutoFilters>
         {page.total === 0 ? <EmptyState>{counts.all === 0 ? 'No customers yet.' : 'No customer matches this view.'}{mayWrite && search && !creating ? <> <Link className="table-link" href={listHref(PATH, list, { new: '1', page: undefined })}>Create “{search}”</Link></> : null}</EmptyState> : (
-          <div className="table-wrap"><table className="stack-table"><thead><tr>
+          <div className="table-wrap"><table className="stack-table" aria-label="Customers"><thead><tr>
             <SortHeader {...sortProps} column="customer">Customer</SortHeader>
             <SortHeader {...sortProps} column="sap">SAP number</SortHeader>
             <SortHeader {...sortProps} column="industry">Industry</SortHeader>

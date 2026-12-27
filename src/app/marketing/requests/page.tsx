@@ -140,7 +140,7 @@ export default async function MarketingRequestsPage({ searchParams }: { searchPa
 
         {page.total === 0 ? <EmptyState>{filtered ? 'No request matches this view.' : 'No open request. New requests arrive here without an owner.'}</EmptyState> : (
           <ActionForm name="marketing-ops-rows" action={stepRequestAction} aria-label="Requests">{hidden()}
-            <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
+            <div className="table-wrap"><table className="stack-table marketing-table" aria-label="Marketing requests"><thead><tr>
               <SortHeader {...sortProps} column="request">Request</SortHeader><SortHeader {...sortProps} column="priority">Priority</SortHeader><th scope="col">Owner</th><SortHeader {...sortProps} column="due">Due</SortHeader>
               <SortHeader {...sortProps} column="status">Status</SortHeader><SortHeader {...sortProps} column="updated">Last update</SortHeader><th scope="col">Next action</th>
             </tr></thead><tbody>{page.rows.map((request) => <tr key={request.id}>
@@ -170,7 +170,7 @@ export default async function MarketingRequestsPage({ searchParams }: { searchPa
             <label className="field"><span>Day</span><input name="day" type="date" required /></label>
             <label className="field"><span>Name <small>optional</small></span><input name="label" maxLength={80} /></label>
           </div><SubmitButton>Add day</SubmitButton></ActionForm>
-          {nonWorking.length ? <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Day</th><th scope="col">Name</th><th scope="col">Action</th></tr></thead><tbody>{nonWorking.map((item) => <tr key={item.day}>
+          {nonWorking.length ? <div className="table-wrap"><table className="stack-table" aria-label="Non-working days"><thead><tr><th scope="col">Day</th><th scope="col">Name</th><th scope="col">Action</th></tr></thead><tbody>{nonWorking.map((item) => <tr key={item.day}>
             <td data-label="Day">{day(item.day)}</td><td data-label="Name">{item.label ?? <span className="muted">—</span>}</td>
             <td data-label="Action"><ActionForm name={`marketing-ops-day-${item.day}`} action={saveNonWorkingDayAction} aria-label={`Remove ${day(item.day)}`}>{hidden({ days: '1' })}<input type="hidden" name="day" value={item.day} /><input type="hidden" name="remove" value="yes" /><SubmitButton className="button-secondary button-small">Remove</SubmitButton></ActionForm></td>
           </tr>)}</tbody></table></div> : null}
