@@ -75,3 +75,15 @@ test('a person chooses what to receive, and an email stays held', async ({ brows
   await operations.getByRole('button', { name: 'Save choices' }).click()
   await expect(operations.getByText('Your choices are saved.')).toBeVisible()
 })
+
+test('the top bar fits the smallest phones, and the menu leads to the own settings', async ({ browser }) => {
+  const page = await signedIn(browser, 'alan.test@tuv-portal.local')
+  for (const width of [390, 360, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const past = await page.getByRole('button', { name: 'Sign out' }).evaluate((button) => Math.ceil(button.getBoundingClientRect().right) - document.documentElement.clientWidth)
+    expect(past, `the top bar ends ${past}px past a ${width}px screen`).toBeLessThanOrEqual(0)
+  }
+  await page.getByRole('banner').getByText('Menu', { exact: true }).click()
+  await page.getByRole('navigation', { name: 'Mobile primary navigation' }).getByRole('link', { name: 'Your preferences' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Your preferences' })).toBeVisible()
+})
