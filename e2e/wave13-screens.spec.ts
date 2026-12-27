@@ -70,7 +70,12 @@ for (const [role, { email, pages }] of Object.entries(ROLES)) {
     for (const size of SIZES) {
       await page.setViewportSize({ width: size.width, height: size.height })
       for (const path of pages) {
-        await page.goto(path)
+        // Firefox aborts a navigation when the previous page is still finishing one of its own. Let the page settle and try once more.
+        await page.goto(path).catch(async (error: Error) => {
+          if (!/NS_BINDING_ABORTED|interrupted by another navigation/.test(error.message)) throw error
+          await page.waitForLoadState('load')
+          await page.goto(path)
+        })
         await expect(page.locator('#main-content')).toBeVisible()
         const found = await inspect(page, Boolean(size.phone))
         checked += 1
