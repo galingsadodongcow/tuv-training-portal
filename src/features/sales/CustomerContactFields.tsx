@@ -16,8 +16,15 @@ export function CustomerContactFields({ lookup, initialCustomerId }: { lookup: C
   const hintId = 'inquiry-customer-hint'
   const { initialText, chosen, matches, hint, setText } = useCustomerLookup(lookup, initialCustomerId)
   const field = useRef<HTMLInputElement>(null)
-  // Text typed before this script was ready has sent no event. Read the field once.
-  useEffect(() => { setText(field.current?.value ?? '') }, [setText])
+  // The field is the truth. Text typed before this script was ready sends no event, and the form around it
+  // puts values in and clears them without one. So read the field after every render and after a reset.
+  useEffect(() => { setText(field.current?.value ?? '') })
+  useEffect(() => {
+    const form = field.current?.form
+    const read = () => queueMicrotask(() => setText(field.current?.value ?? ''))
+    form?.addEventListener('reset', read)
+    return () => form?.removeEventListener('reset', read)
+  }, [setText])
   // The browser refuses the form until the text is one of the companies. A server answer also changes this.
   useEffect(() => { field.current?.setCustomValidity(!field.current.value.trim() || chosen ? '' : 'Choose a customer from the list.') })
 
