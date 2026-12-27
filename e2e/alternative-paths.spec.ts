@@ -211,9 +211,20 @@ test('a full session waitlists the next person, a transfer frees the seat, and a
 
   // W13-001: the participant import page opens, checks a file and adds the rows.
   const imported = `Imported Person ${stamp}`
-  await operations.goto(`${other.path}/import`)
+  // The scripts are held back first, as on a slow connection. Text pasted before they run must still count.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await operations.route('**/*', async (route) => {
+    if (route.request().resourceType() === 'script') await held
+    await route.continue()
+  })
+  await operations.goto(`${other.path}/import`, { waitUntil: 'commit' })
   await expect(operations.getByRole('heading', { name: 'Import participants' })).toBeVisible()
   await operations.locator('textarea[name="csv"]').fill(`full_name,email\n${imported},imported.${stamp}@example.test\n,missing.name@example.test`)
+  await expect(operations.getByRole('button', { name: 'Preview and validate' })).toBeDisabled()
+  release()
+  await expect(operations.getByRole('button', { name: 'Preview and validate' })).toBeEnabled()
+  await operations.unroute('**/*')
   await operations.getByRole('button', { name: 'Preview and validate' }).click()
   // A row without a name stops the import. Nothing is added.
   await expect(operations.getByRole('row').filter({ hasText: 'Missing' })).toBeVisible()
