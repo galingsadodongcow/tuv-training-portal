@@ -59,6 +59,6 @@ describe('layoutMonth', () => {
   it('leaves out sessions outside the grid', () => {
     const weeks = layoutMonth(june, [{ sessionId: 'a', days: ['2027-09-01'] }], 4)
     expect(weeks.flatMap((week) => week.bars)).toEqual([])
-    expect(weeks).toHaveLength(6)
+    expect(weeks).toHaveLength(5)
   })
 })

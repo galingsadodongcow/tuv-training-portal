@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
 export const CALENDAR_RETURN_KEY = 'academy:training-return'
@@ -27,6 +27,8 @@ export function CalendarAssist({ sessionId, closeHref }: { sessionId: string; cl
   const [askedFrom, setAskedFrom] = useState<string | null>(null)
   const loading = askedFrom === query
   const previous = useRef('')
+  // The part of a training that was clicked. A training over a weekend has one bar per week, and one card per day on a phone.
+  const opened = useRef<HTMLElement | null>(null)
 
   // The full session page links back to the calendar as it was left: month, filters and open session.
   useEffect(() => {
@@ -39,7 +41,9 @@ export function CalendarAssist({ sessionId, closeHref }: { sessionId: string; cl
     }
   }, [query])
 
-  useEffect(() => {
+  // In the same step that shows the panel. A later step would take the focus, and what is
+  // typed, away from a field that the person reached first.
+  useLayoutEffect(() => {
     const before = previous.current
     previous.current = sessionId
     if (sessionId && sessionId !== before) {
@@ -52,8 +56,8 @@ export function CalendarAssist({ sessionId, closeHref }: { sessionId: string; cl
         document.getElementById('td-panel-title')?.focus()
       }
     } else if (!sessionId && before) {
-      const links = Array.from(document.querySelectorAll<HTMLElement>(`[data-session="${before}"]`))
-      ;(links.find((link) => link.offsetParent !== null) ?? document.querySelector<HTMLElement>('.td-heading h1'))?.focus()
+      const links = Array.from(document.querySelectorAll<HTMLElement>(`[data-session="${before}"]`)).filter((link) => link.offsetParent !== null)
+      ;(links.find((link) => link === opened.current) ?? links[0] ?? document.querySelector<HTMLElement>('.td-heading h1'))?.focus()
     }
   }, [sessionId])
 
@@ -72,12 +76,13 @@ export function CalendarAssist({ sessionId, closeHref }: { sessionId: string; cl
     }
     const { grid, edge, space } = place()
     if (grid && edge !== null && space > 0) {
-      const bar = grid.querySelector<HTMLElement>('.td-bar-selected')
+      const bars = Array.from(grid.querySelectorAll<HTMLElement>('.td-bar-selected'))
+      const bar = bars.find((item) => item === opened.current) ?? bars[0]
       if (bar) {
         const box = bar.getBoundingClientRect()
         const hidden = box.right - edge
-        // Never push the start of the training out on the left.
-        const room = box.left - grid.getBoundingClientRect().left
+        // Never push the start of the training out on the left. The 8 pixels keep its margin and frame in view.
+        const room = box.left - grid.getBoundingClientRect().left - 8
         if (hidden > 0) grid.scrollLeft += Math.min(hidden, Math.max(0, room))
         if (box.top < 72 || box.bottom > window.innerHeight) bar.scrollIntoView({ block: 'center' })
       }
@@ -118,6 +123,7 @@ export function CalendarAssist({ sessionId, closeHref }: { sessionId: string; cl
         event.stopPropagation()
         return
       }
+      if (link.dataset.session) opened.current = link
       if (target.pathname === '/training' && link.closest('.td')) setAskedFrom(query)
     }
 

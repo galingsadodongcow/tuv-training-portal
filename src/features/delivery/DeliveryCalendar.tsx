@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import Link from 'next/link'
 import { EmptyState } from '@/components/ui/EmptyState'
 import {
@@ -14,7 +15,7 @@ import {
   type CalendarView,
 } from './calendar'
 import { CalendarControls } from './CalendarControls'
-import { layoutMonth, type WeekBar } from './monthLayout'
+import { layoutMonth, type WeekBar, type WeekLayout } from './monthLayout'
 import { CalendarAssist } from './CalendarAssist'
 import { SessionPanel, type PanelFailure } from './SessionPanel'
 import { buildSessionViews, kindLabel, matchesSearch, modeLabel, offeringLabel, statusLabel, type CourseKind, type SessionView } from './sessionView'
@@ -82,6 +83,7 @@ function fullLabel(view: SessionView): string {
   return [
     view.title,
     dayRange(view),
+    kindLabel(view.kind),
     view.mode,
     view.offering,
     `${view.seats.occupied} of ${view.session.capacity} seats, minimum ${view.session.minimum_participants}`,
@@ -92,21 +94,25 @@ function fullLabel(view: SessionView): string {
   ].filter(Boolean).join(' · ')
 }
 
+/** Short facts on as many lines as they need. The stylesheet puts a dot between two facts on one line. */
+function Facts({ items }: { items: string[] }) {
+  return <span className="td-facts-line">{items.map((item, index) => <Fragment key={index}>{' '}<span>{item}</span></Fragment>)}</span>
+}
+
 function SessionBar({ view, bar, state, wide }: { view: SessionView; bar: Pick<WeekBar, 'column' | 'span' | 'lane' | 'firstDayNumber' | 'totalDays' | 'continuesBefore' | 'continuesAfter'>; state: CalendarState; wide: boolean }) {
   const selected = state.session === view.session.id
-  const facts = [view.mode, seatText(view), view.goLabel]
-  // A bar of three or more days has room for all six facts.
-  const roomy = wide || bar.span >= 3
-  if (roomy) {
-    facts.splice(1, 0, view.offering)
-    facts.push(...venueFact(view), view.trainerName ?? 'No trainer yet')
-  }
-  // What a screen reader hears after the visible text: the dates and whatever the bar had no room for.
+  const all = [view.mode, view.offering, seatText(view), view.goLabel, ...venueFact(view), view.trainerName ?? 'No trainer yet']
+  // The week and a bar of three or more days have room for every fact. In the month a shorter bar keeps
+  // the mode and the seats, and a one-day bar names Go/No-Go only once it is decided.
+  const undecided = view.session.go_status === 'pending'
+  const facts = wide || bar.span >= 3 ? all : [view.mode, seatText(view), ...(bar.span === 1 && undecided ? [] : [view.goLabel])]
+  // What a screen reader hears after the visible text: the dates, the type that only the color shows,
+  // and whatever the bar had no room for.
   const spoken = [
     dayRange(view),
-    roomy ? '' : view.offering,
+    kindLabel(view.kind),
+    ...all.filter((fact) => !facts.includes(fact)),
     `${view.session.capacity} seats`,
-    ...(roomy ? [] : [...venueFact(view), view.trainerName ?? 'No trainer yet']),
     view.session.status === 'cancelled' ? 'Cancelled' : '',
   ].filter(Boolean).join(', ')
   const classes = [
@@ -131,22 +137,25 @@ function SessionBar({ view, bar, state, wide }: { view: SessionView; bar: Pick<W
       title={fullLabel(view)}
     >
       <b>{bar.totalDays > 1 && bar.firstDayNumber > 1 ? `Day ${bar.firstDayNumber} · ` : ''}{view.title}</b>
-      <span>{facts.join(' · ')}</span>
+      <Facts items={facts} />
       <span className="sr-only">, {spoken}</span>
     </Link>
   )
 }
 
+/** A month or week without weekend sessions gives most of the weekend width to the weekdays. */
+function isQuietWeekend(weeks: WeekLayout[]): boolean {
+  return !weeks.some((week) => week.bars.some((bar) => bar.column + bar.span - 1 >= 6) || week.hidden.slice(5).some(Boolean))
+}
+
 function MonthView({ views, state, today }: { views: SessionView[]; state: CalendarState; today: string }) {
   const byId = new Map(views.map((view) => [view.session.id, view]))
   const weeks = layoutMonth(monthCalendarDays(state.date), views.map((view) => ({ sessionId: view.session.id, days: view.days })), MONTH_LANES)
-  // A month without weekend sessions gives most of the weekend width to the weekdays.
-  const quietWeekend = !weeks.some((week) => week.bars.some((bar) => bar.column + bar.span - 1 >= 6) || week.hidden.slice(5).some(Boolean))
   return (
-    <div className={`td-month${quietWeekend ? ' td-month-quiet-weekend' : ''}`} role="group" aria-label={`Training calendar, ${calendarPeriodLabel(state.date, 'month')}`}>
+    <div className={`td-month${isQuietWeekend(weeks) ? ' td-month-quiet-weekend' : ''}`} role="group" aria-label={`Training calendar, ${calendarPeriodLabel(state.date, 'month')}`}>
       <div className="td-weekdays" aria-hidden="true">{WEEKDAY_LABELS.map((day) => <span key={day}>{day}</span>)}</div>
       {weeks.map((week) => (
-        <div className="td-week" key={week.days[0]} style={{ gridTemplateRows: `24px repeat(${Math.max(week.lanes, 1)}, auto) minmax(6px, auto)` }}>
+        <div className="td-week" key={week.days[0]} style={{ gridTemplateRows: `var(--td-day-head) repeat(${Math.max(week.lanes, 1)}, auto) minmax(var(--td-day-foot), auto)` }}>
           {week.days.map((day, index) => (
             <div
               className={`td-day${isDateInAnchorMonth(day, state.date) ? '' : ' td-day-outside'}${day === today ? ' td-day-today' : ''}${index > 4 ? ' td-day-weekend' : ''}`}
@@ -178,11 +187,11 @@ function WeekView({ views, state, today }: { views: SessionView[]; state: Calend
   // The phone agenda below has its own empty text.
   if (!week.bars.length) return <div className="td-desktop-only"><EmptyState>No sessions match in this week.</EmptyState></div>
   return (
-    <div className="td-month td-weekview" role="group" aria-label={`Training calendar, week of ${calendarPeriodLabel(state.date, 'week')}`}>
-      <div className="td-week" style={{ gridTemplateRows: `28px repeat(${week.lanes}, auto) 12px` }}>
+    <div className={`td-month td-weekview${isQuietWeekend([week]) ? ' td-month-quiet-weekend' : ''}`} role="group" aria-label={`Training calendar, week of ${calendarPeriodLabel(state.date, 'week')}`}>
+      <div className="td-week" style={{ gridTemplateRows: `var(--td-day-head) repeat(${week.lanes}, auto) var(--td-day-foot)` }}>
         {days.map((day, index) => (
           <div className={`td-day${day === today ? ' td-day-today' : ''}${index > 4 ? ' td-day-weekend' : ''}`} style={{ gridColumn: index + 1, gridRow: `1 / span ${week.lanes + 2}` }} key={day}>
-            <span className="td-day-number">{formatCalendarDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+            <span className="td-day-number"><small>{formatCalendarDay(day, { weekday: 'short' })}</small> {formatCalendarDay(day, { day: 'numeric', month: 'short' })}</span>
           </div>
         ))}
         {week.bars.map((bar) => {
@@ -205,12 +214,12 @@ function Agenda({ views, state, days }: { views: SessionView[]; state: CalendarS
     <div className="td-agenda">
       {dayKeys.map((day) => (
         <section key={day} aria-label={formatCalendarDay(day, { weekday: 'long', day: 'numeric', month: 'long' })}>
-          <h3>{formatCalendarDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}</h3>
+          <h2>{formatCalendarDay(day, { weekday: 'short', day: 'numeric', month: 'short' })}</h2>
           {groups.get(day)!.map((view) => (
-            <Link className={`td-agenda-item td-bar-${view.kind} td-bar-${view.session.learning_type} td-bar-${view.session.offering_type}${state.session === view.session.id ? ' td-bar-selected' : ''}`} href={calendarHref(state, { session: view.session.id })} scroll={false} key={view.session.id} data-session={view.session.id}>
+            <Link className={`td-agenda-item td-bar-${view.kind} td-bar-${view.session.learning_type} td-bar-${view.session.offering_type}${view.session.status === 'cancelled' ? ' td-bar-cancelled' : ''}${state.session === view.session.id ? ' td-bar-selected' : ''}`} href={calendarHref(state, { session: view.session.id })} scroll={false} key={view.session.id} data-session={view.session.id}>
               <b>{view.title}</b>
-              <span>{view.days.length > 1 ? `Day ${view.days.indexOf(day) + 1} of ${view.days.length} · ` : ''}{view.mode} · {view.offering} · {seatText(view)} · {view.goLabel}</span>
-              <span>{[...venueFact(view), view.trainerName ?? 'No trainer yet'].join(' · ')}</span>
+              <Facts items={[...(view.session.status === 'cancelled' ? ['Cancelled'] : []), ...(view.days.length > 1 ? [`Day ${view.days.indexOf(day) + 1} of ${view.days.length}`] : []), view.mode, view.offering, seatText(view), view.goLabel, ...venueFact(view), view.trainerName ?? 'No trainer yet']} />
+              <span className="sr-only">, {kindLabel(view.kind)}</span>
             </Link>
           ))}
         </section>
@@ -262,15 +271,16 @@ function ListView({ views, state, allDates }: { views: SessionView[]; state: Cal
           <tbody>
             {rows.map((view) => (
               <tr key={view.session.id} className={state.session === view.session.id ? 'td-row-selected' : undefined}>
-                <td className="td-nowrap">{dayRange(view)}{view.days.length > 1 ? <small> · {view.days.length} days</small> : null}</td>
-                <th scope="row" className="td-col-course"><Link href={calendarHref(state, { session: view.session.id })} scroll={false} data-session={view.session.id}>{view.title}</Link><small>{view.number}{view.customerName ? ` · ${view.customerName}` : ''}</small></th>
-                <td className="td-col-extra">{view.mode}<small className="td-under">{kindLabel(view.kind)}</small></td>
+                <td className="td-nowrap">{dayRange(view)}{view.days.length > 1 ? <small>{view.days.length} days</small> : null}</td>
+                <th scope="row" className="td-col-course"><Link href={calendarHref(state, { session: view.session.id })} scroll={false} data-session={view.session.id}>{view.title}</Link><small>{view.number}{view.customerName ? ` · ${view.customerName}` : ''}<span className="td-col-folded"> · {view.mode} · {view.offering} · {kindLabel(view.kind)}</span></small></th>
+                <td className="td-col-extra">{view.mode}<small>{kindLabel(view.kind)}</small></td>
                 <td className="td-col-extra">{view.offering}</td>
-                <td className="td-nowrap">{view.trainerName ?? <span className="td-attention">No trainer yet</span>}</td>
-                <td>{view.venueName}</td>
-                <td className="td-nowrap">{view.seats.occupied} of {view.session.capacity}<small> · min {view.session.minimum_participants}</small></td>
-                <td><span className={`td-chip td-chip-${view.session.go_status}`}>{view.session.go_status === 'pending' ? 'Pending' : view.goLabel}</span></td>
-                <td><span className={`td-chip td-chip-${view.session.status}`}>{statusLabel(view.session.status)}</span></td>
+                <td data-label="Trainer">{view.trainerName ?? <span className="td-open-point">No trainer yet</span>}</td>
+                <td data-label="Venue">{view.venueName}</td>
+                <td className="td-nowrap" data-label="Seats">{view.seats.occupied} of {view.session.capacity}<small>min {view.session.minimum_participants}</small></td>
+                {/* Color marks what differs from a planned session. The two starting values stay plain text. */}
+                <td data-label="Go/No-Go">{view.session.go_status === 'pending' ? <span className="td-open-point">Pending</span> : <span className={`td-chip td-chip-${view.session.go_status}`}>{view.goLabel}</span>}</td>
+                <td data-label="Status">{view.session.status === 'scheduled' ? statusLabel(view.session.status) : <span className={`td-chip td-chip-${view.session.status}`}>{statusLabel(view.session.status)}</span>}</td>
               </tr>
             ))}
           </tbody>
@@ -340,11 +350,12 @@ export function DeliveryCalendar({ workspace, state, today, canManage, message, 
           <form className="td-filters" method="get" action="/training" role="search" aria-label="Find sessions">
             <input type="hidden" name="view" value={state.view} />
             <input type="hidden" name="date" value={state.date} />
-            <label className="td-search"><span className="sr-only">Search by course, customer or session number</span><input type="search" name="q" defaultValue={state.q} placeholder="Search course, customer, session number" /></label>
+            <label className="td-search"><span className="sr-only">Search by course, customer or session number</span><input type="search" name="q" defaultValue={state.q} placeholder="Course, customer or number" /></label>
+            <button className="button button-secondary" type="submit">Search</button>
             <label><span className="sr-only">Trainer</span><select name="trainer" defaultValue={state.trainer} data-auto-submit><option value="">All trainers</option><option value={UNASSIGNED_TRAINER}>No trainer yet</option>{workspace.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
             <label><span className="sr-only">Venue</span><select name="venue" defaultValue={state.venue} data-auto-submit><option value="">All venues</option>{workspace.venues.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
             <label><span className="sr-only">Status</span><select name="status" defaultValue={state.status} data-auto-submit><option value="">All statuses</option>{SESSION_STATUSES.map((status) => <option value={status} key={status}>{statusLabel(status)}</option>)}</select></label>
-            <details className="td-more-filters" open={moreCount > 0 ? true : undefined}>
+            <details className="td-more-filters">
               <summary>More filters{moreCount ? ` (${moreCount})` : ''}</summary>
               <div>
                 <label className="field"><span>Training type</span><select name="kind" defaultValue={state.kind} data-auto-submit><option value="">PersCert and Professional</option><option value="perscert">PersCert</option><option value="professional">Professional</option></select></label>
@@ -355,7 +366,6 @@ export function DeliveryCalendar({ workspace, state, today, canManage, message, 
                 <label className="field"><span>Seats</span><select name="seats" defaultValue={state.seats} data-auto-submit><option value="">Any</option><option value="open">Seats available</option></select></label>
               </div>
             </details>
-            <button className="button button-secondary" type="submit">Search</button>
           </form>
 
           {chips.length ? (
@@ -398,8 +408,8 @@ export function DeliveryCalendar({ workspace, state, today, canManage, message, 
             <span><i className="td-key td-bar-professional td-bar-virtual" />Professional, online</span>
             <span><i className="td-key td-bar-professional td-bar-classroom" />Professional, classroom</span>
             <span><i className="td-key td-bar-professional td-bar-onsite" />Professional, onsite</span>
-            <span>Stripe on the left: green classroom, light blue online.</span>
-            <span>Dashed outline: private. Dotted: internal. Black frame: selected.</span>
+            <span><i className="td-key td-key-plain td-bar-private" />Private</span>
+            <span><i className="td-key td-key-plain td-bar-internal" />Internal</span>
           </p>
         ) : null}
       </div>

@@ -68,11 +68,13 @@ export function weekCalendarDays(dateKey: string): string[] {
   return Array.from({ length: 7 }, (_, index) => addCalendarDays(start, index))
 }
 
+/** Whole weeks, Monday first, that hold at least one day of the month: four to six of them. */
 export function monthCalendarDays(dateKey: string): string[] {
   const { year, month } = dateParts(dateKey)
   const firstDay = `${year}-${String(month).padStart(2, '0')}-01`
   const start = startOfCalendarWeek(firstDay)
-  return Array.from({ length: 42 }, (_, index) => addCalendarDays(start, index))
+  const days = Array.from({ length: 42 }, (_, index) => addCalendarDays(start, index))
+  return days.filter((_, index) => days[index - (index % 7)].slice(0, 7) <= firstDay.slice(0, 7))
 }
 
 export function moveCalendarAnchor(dateKey: string, view: CalendarView, amount: number): string {

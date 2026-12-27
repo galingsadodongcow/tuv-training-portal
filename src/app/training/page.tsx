@@ -80,16 +80,16 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
             <span><b>{incomplete}</b> awaiting outcomes</span>
           </p>
           <div className="td-heading-actions">
-            {canManage ? <Link className="button button-secondary" href="#catalogue-session-title">New session</Link> : null}
-            {canManage ? <Link className="button button-secondary" href="/training/assign">Assign trainers</Link> : null}
-            <Link className="button button-secondary" href="/training/readiness">Readiness</Link>
+            {canManage ? <Link className="button" href="#catalogue-session-title">New session</Link> : null}
+            {canManage ? <Link className="button button-quiet" href="/training/assign">Assign trainers</Link> : null}
+            <Link className="button button-quiet" href="/training/readiness">Readiness</Link>
             <Link prefetch={false} className="button button-quiet" href="/api/exports/sessions">Export sessions</Link>
           </div>
         </div>
         {/* With a session open the result shows inside its panel, which covers a phone screen. */}
         {state.session ? null : <Notice message={query.message} error={query.error} />}
         <DeliveryCalendar workspace={workspace} state={state} today={today} canManage={canManage} message={query.message} error={query.error} failed={failedForm ? { form: failedForm, tried: (query.tried ?? '').slice(0, 80), clash: query.clash === '1' } : undefined} />
-        <p className="td-legend">Dates and times are shown in Manila time. {canManage ? 'The database blocks trainer and venue clashes on every save.' : 'Your role has read-only access.'}</p>
+        <p className="td-note">Dates and times are shown in Manila time. {canManage ? 'The database blocks trainer and venue clashes on every save.' : 'Your role has read-only access.'}</p>
       </div>
 
       {canManage ? (
