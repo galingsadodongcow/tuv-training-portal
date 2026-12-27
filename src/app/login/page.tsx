@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { loginAction } from './actions'
+import { FocusWhenIdle } from '@/components/ui/FocusWhenIdle'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 
 export const metadata = { title: 'Sign in' }
@@ -15,10 +16,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <p className="muted">Use the account issued by your administrator.</p>
         {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
         {message ? <div className="alert alert-success" role="status">{message}</div> : null}
+        <FocusWhenIdle fieldId="login-email" />
         <form action={loginAction} className="form-stack">
           <label className="field">
             <span>Email</span>
-            <input name="email" type="email" autoComplete="email" required autoFocus />
+            <input id="login-email" name="email" type="email" autoComplete="email" required />
           </label>
           <label className="field">
             <span>Password</span>

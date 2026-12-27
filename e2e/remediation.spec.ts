@@ -17,6 +17,9 @@ async function signedInPage(browser: Browser, email: string): Promise<Page> {
 }
 
 test('a finding record goes on the register, gets an owner, resolves when the record is corrected, and an exception needs a reason and a manager', async ({ browser }) => {
+  // Three accounts and about a hundred steps. WebKit needs 20 to 25 seconds for them on a quiet runner and passed 30 on a busy one,
+  // with no step slower than two seconds. The limit follows the length of the walk, not a slow page.
+  test.setTimeout(90_000)
   const rep = await signedInPage(browser, REP)
   const name = `Remediation Check ${stamp}`
   await rep.goto('/customers?new=1')

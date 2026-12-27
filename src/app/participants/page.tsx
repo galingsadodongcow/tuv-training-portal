@@ -60,7 +60,7 @@ export default async function ParticipantsPage({
           {search || status ? <Link className="button button-secondary" href={listHref(PATH, { sort: query.sort, dir: query.dir })}>Reset</Link> : null}
         </AutoFilters>
         {page.total === 0 ? <EmptyState>No participants match this view.</EmptyState> : (
-          <div className="table-wrap"><table className="stack-table"><thead><tr>
+          <div className="table-wrap"><table className="stack-table" aria-label="Participants"><thead><tr>
             <SortHeader {...sortProps} column="name">Participant</SortHeader>
             <SortHeader {...sortProps} column="customer">Customer</SortHeader>
             <SortHeader {...sortProps} column="session">Session</SortHeader>

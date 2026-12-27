@@ -87,7 +87,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
   const resolving = mayManage ? lines.find((line) => line.id === query.resolve && line.fields?.discrepancy_status === 'open') : undefined
   const checking = mayManage && query.check === '1'
   const every = kind === 'sessions' ? `Sessions that start within ${settings.soonDays} days are checked every day, later sessions every ${VERIFICATION_RULES.sessionEvery} days.` : `Products are checked every ${VERIFICATION_RULES.productEvery} days.`
-  const table = <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
+  const table = <div className="table-wrap"><table className="stack-table marketing-table" aria-label="Publication verification"><thead><tr>
     {checking ? <th scope="col">Tick</th> : null}<th scope="col">{kind === 'sessions' ? 'Session' : 'Course'}</th><th scope="col">{kind === 'sessions' ? 'Docebo ID' : 'PIMCore ID'}</th><th scope="col">Verification</th><th scope="col">Last check</th><th scope="col">Discrepancy</th>{mayManage && !checking ? <th scope="col">Action</th> : null}
   </tr></thead><tbody>{page.rows.map((line) => <tr key={line.id}>
     {checking ? <td data-label="Tick">{line.recorded ? <input type="checkbox" name="ids" value={line.id} aria-label={`Tick ${line.label}`} /> : <span className="muted">No record</span>}</td> : null}

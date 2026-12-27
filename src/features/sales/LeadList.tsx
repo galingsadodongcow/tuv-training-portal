@@ -66,7 +66,7 @@ export function LeadList({ path, query, keep = {}, data, profile }: {
       {page.total === 0 ? <EmptyState>{counts.all === 0 ? 'No leads yet.' : 'No leads match this view.'}</EmptyState> : (
         <ActionForm name="lead-list" action={leadRowAction}>
           <input type="hidden" name="return_to" value={returnTo} />
-          <div className="table-wrap"><table className="stack-table"><thead><tr>
+          <div className="table-wrap"><table className="stack-table" aria-label="Leads"><thead><tr>
             <SortHeader {...sortProps} column="lead">Lead</SortHeader>
             <SortHeader {...sortProps} column="customer">Customer and requirement</SortHeader>
             <SortHeader {...sortProps} column="owner">Sales owner</SortHeader>

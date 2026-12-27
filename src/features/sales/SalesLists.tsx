@@ -39,7 +39,7 @@ export function QuotationList({ path, query, keep, data }: { path: string; query
         {search || status ? <Link className="button button-secondary" href={listHref(path, { ...keep, sort: query.sort, dir: query.dir })}>Reset</Link> : null}
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{counts.all === 0 ? 'Create a quote from a qualified inquiry.' : 'No quotations match this view.'}</EmptyState> : (
-        <div className="table-wrap"><table className="stack-table"><thead><tr>
+        <div className="table-wrap"><table className="stack-table" aria-label="Quotations"><thead><tr>
           <SortHeader {...sortProps} column="quotation">Quotation</SortHeader>
           <SortHeader {...sortProps} column="customer">Customer</SortHeader>
           <SortHeader {...sortProps} column="owner">Owner</SortHeader>
@@ -81,7 +81,7 @@ export function OrderList({ path, query, keep, data }: { path: string; query: Qu
         {search || status ? <Link className="button button-secondary" href={listHref(path, { ...keep, sort: query.sort, dir: query.dir })}>Reset</Link> : null}
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{counts.all === 0 ? 'Accept a quotation, then convert it to an order.' : 'No orders match this view.'}</EmptyState> : (
-        <div className="table-wrap"><table className="stack-table"><thead><tr>
+        <div className="table-wrap"><table className="stack-table" aria-label="Orders"><thead><tr>
           <SortHeader {...sortProps} column="order">Order</SortHeader>
           <SortHeader {...sortProps} column="customer">Customer</SortHeader>
           <SortHeader {...sortProps} column="owner">Sales owner</SortHeader>
