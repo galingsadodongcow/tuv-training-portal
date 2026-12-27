@@ -1,3 +1,4 @@
+import { RecordSelect } from '@/components/ui/RecordSelect'
 import Link from 'next/link'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { Notice } from '@/components/ui/Notice'
@@ -142,14 +143,14 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
             <input type="hidden" name="expected_version" value={session.updated_at} />
             <h3>{session.trainer_id ? 'Change trainer' : 'Assign trainer'}</h3>
             <label className="field"><span>Trainer <em>required</em></span>
-              <select name="trainer_id" required defaultValue={session.trainer_id ?? ''}>
+              <RecordSelect name="trainer_id" required defaultValue={session.trainer_id ?? ''}>
                 <option value="" disabled>Select trainer</option>
                 {trainers.map((item) => {
                   const clash = clashes.get(item.id)
                   const note = clash ? ` · booked ${formatCalendarDay(clash.day, { day: 'numeric', month: 'short' })} on ${clash.sessionNumber}` : qualified.has(item.id) ? ' · qualified' : ' · not qualified for this course'
                   return <option value={item.id} key={item.id}>{item.name}{note}</option>
                 })}
-              </select>
+              </RecordSelect>
             </label>
             {refusal('trainer')}
             {currentClash ? <p className="td-clash" role="alert">The current trainer is also booked on {formatCalendarDay(currentClash.day, { day: 'numeric', month: 'short' })} for {currentClash.sessionNumber}.</p> : null}
@@ -163,9 +164,9 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
             <input type="hidden" name="expected_version" value={session.updated_at} />
             <h3>Venue and seats</h3>
             <label className="field"><span>Venue and room <em>required</em></span>
-              <select name="place" required defaultValue={currentPlace}>
+              <RecordSelect name="place" required defaultValue={currentPlace}>
                 {places.map((place) => <option value={place.value} key={place.value}>{place.label}</option>)}
-              </select>
+              </RecordSelect>
             </label>
             {refusal('place')}
             <SeatFields key={session.updated_at} capacity={session.capacity} minimum={session.minimum_participants} occupied={view.seats.occupied} limit={view.seatLimit} />

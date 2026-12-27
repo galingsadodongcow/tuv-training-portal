@@ -1,3 +1,4 @@
+import { RecordSelect } from '@/components/ui/RecordSelect'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { CAMPAIGN_CHANNELS, CAMPAIGN_STATUSES, CAMPAIGN_STATUS_LABELS, type Campaign } from './campaigns'
@@ -19,9 +20,9 @@ export function CampaignForm({ campaign, people, returnTo, me, lists }: { campai
       <fieldset className="form-group"><legend>Campaign</legend><div className="field-grid field-grid-three">
         <label className="field"><span>Name</span><input name="name" minLength={3} maxLength={160} required defaultValue={value('name')} /></label>
         <label className="field"><span>Code <small>letters, digits and hyphens, used once</small></span><input name="code" minLength={3} maxLength={40} required defaultValue={value('code')} /></label>
-        <label className="field"><span>Status</span><select name="status" defaultValue={campaign?.status ?? 'draft'}>{CAMPAIGN_STATUSES.map((key) => <option key={key} value={key}>{CAMPAIGN_STATUS_LABELS[key]}</option>)}</select></label>
-        <label className="field"><span>Channel</span><select name="channel" required defaultValue={campaign?.channel ?? ''}><option value="" disabled>Choose channel</option>{Object.entries(CAMPAIGN_CHANNELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-        <label className="field"><span>Owner</span><select name="owner_id" defaultValue={campaign ? campaign.owner_id ?? '' : me}><option value="">No owner</option>{people.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</select></label>
+        <label className="field"><span>Status</span><RecordSelect name="status" defaultValue={campaign?.status ?? 'draft'}>{CAMPAIGN_STATUSES.map((key) => <option key={key} value={key}>{CAMPAIGN_STATUS_LABELS[key]}</option>)}</RecordSelect></label>
+        <label className="field"><span>Channel</span><RecordSelect name="channel" required defaultValue={campaign?.channel ?? ''}><option value="" disabled>Choose channel</option>{Object.entries(CAMPAIGN_CHANNELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</RecordSelect></label>
+        <label className="field"><span>Owner</span><RecordSelect name="owner_id" defaultValue={campaign ? campaign.owner_id ?? '' : me}><option value="">No owner</option>{people.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</RecordSelect></label>
         <label className="field"><span>Type <small>optional</small></span><input name="campaign_type" maxLength={80} list={listId('campaign_type')} defaultValue={value('campaign_type')} />{suggest('campaign_type')}</label>
         <label className="field"><span>Start date <small>optional</small></span><input name="starts_on" type="date" defaultValue={value('starts_on')} /></label>
         <label className="field"><span>End date <small>optional</small></span><input name="ends_on" type="date" defaultValue={value('ends_on')} /></label>

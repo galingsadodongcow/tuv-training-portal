@@ -1,3 +1,4 @@
+import { RecordSelect } from '@/components/ui/RecordSelect'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
@@ -93,8 +94,8 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
             <ActionForm name="remediation-item" action={updateRemediationAction} className="workflow-form" aria-label="Item details">
               <input type="hidden" name="return_to" value={back} /><input type="hidden" name="id" value={item.id} /><input type="hidden" name="version" value={item.version} />
               <div className="field-grid field-grid-three">
-                <label className="field"><span>Status</span><select name="status" defaultValue={item.status}>{statusChoices(profile.role, item.status).map((status) => <option key={status} value={status}>{REMEDIATION_STATUS_LABELS[status]}</option>)}</select></label>
-                <label className="field"><span>Owner</span><select name="owner_id" defaultValue={item.owner_id ?? ''}><option value="">Unassigned</option>{active.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</select></label>
+                <label className="field"><span>Status</span><RecordSelect name="status" defaultValue={item.status}>{statusChoices(profile.role, item.status).map((status) => <option key={status} value={status}>{REMEDIATION_STATUS_LABELS[status]}</option>)}</RecordSelect></label>
+                <label className="field"><span>Owner</span><RecordSelect name="owner_id" defaultValue={item.owner_id ?? ''}><option value="">Unassigned</option>{active.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</RecordSelect></label>
                 <label className="field"><span>Target date <small>optional</small></span><input name="target_date" type="date" defaultValue={item.target_date ?? ''} /></label>
                 <label className="field field-wide"><span>Remarks <small>optional</small></span><textarea name="remarks" rows={3} maxLength={2000} defaultValue={item.remarks ?? ''} /></label>
                 <label className="field field-wide"><span>Evidence <small>optional. A reference or a link, no customer data.</small></span><textarea name="evidence" rows={2} maxLength={2000} defaultValue={item.evidence ?? ''} /></label>

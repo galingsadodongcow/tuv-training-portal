@@ -24,21 +24,25 @@ function readStored(): StoredForm | null {
   }
 }
 
-/** True when a field of the form differs from the value the page last showed. */
-export function formIsDirty(form: HTMLFormElement): boolean {
-  for (const control of Array.from(form.elements)) {
-    if (control instanceof HTMLInputElement) {
-      if (['hidden', 'submit', 'button', 'file'].includes(control.type)) continue
-      if (control.type === 'checkbox' || control.type === 'radio') {
-        if (control.checked !== control.defaultChecked) return true
-      } else if (control.value !== control.defaultValue) return true
-    } else if (control instanceof HTMLTextAreaElement) {
-      if (control.value !== control.defaultValue) return true
-    } else if (control instanceof HTMLSelectElement) {
-      if (Array.from(control.options).some((option) => option.selected !== option.defaultSelected)) return true
-    }
+/** True when a field differs from the value the page last showed. */
+export function controlIsDirty(control: Element): boolean {
+  if (control instanceof HTMLInputElement) {
+    if (['hidden', 'submit', 'button', 'file'].includes(control.type)) return false
+    if (control.type === 'checkbox' || control.type === 'radio') return control.checked !== control.defaultChecked
+    return control.value !== control.defaultValue
+  }
+  if (control instanceof HTMLTextAreaElement) return control.value !== control.defaultValue
+  if (control instanceof HTMLSelectElement) {
+    const options = Array.from(control.options)
+    // Without a default the browser shows the first choice, and that is no change.
+    if (!control.multiple && !options.some((option) => option.defaultSelected)) return control.selectedIndex > options.findIndex((option) => !option.disabled)
+    return options.some((option) => option.selected !== option.defaultSelected)
   }
   return false
+}
+
+export function formIsDirty(form: HTMLFormElement): boolean {
+  return Array.from(form.elements).some(controlIsDirty)
 }
 
 function PendingUnlock({ lockRef, onSettled }: { lockRef: { current: boolean }; onSettled: () => void }) {
@@ -169,8 +173,11 @@ export function ActionForm({
         const by = (event.nativeEvent as SubmitEvent).submitter
         submitter.current = by instanceof HTMLElement ? by : event.currentTarget.querySelector<HTMLElement>('button[type="submit"]')
         const values: Record<string, string> = {}
+        // Only what the person changed. A field left alone follows the record, so that putting
+        // the entries back after a refusal never brings back a value a colleague has replaced.
+        const changed = new Set(Array.from(event.currentTarget.elements).filter(controlIsDirty).map((control) => control.getAttribute('name')))
         for (const [field, value] of new FormData(event.currentTarget)) {
-          if (typeof value === 'string') values[field] = value
+          if (typeof value === 'string' && changed.has(field)) values[field] = value
         }
         try {
           window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ path: window.location.pathname, name, values, at: Date.now() } satisfies StoredForm))

@@ -140,3 +140,27 @@ test('a new inquiry offers only the contacts of the chosen customer', async ({ p
   await expect(contact.locator('option').filter({ hasText: 'Liza Cruz' })).toHaveCount(0)
   await expect(contact.locator('option').filter({ hasText: 'Maria Santos' })).toHaveCount(1)
 })
+
+test('a filtered list opens once: the page does not rewrite the address it was opened with', async ({ page }) => {
+  await signIn(page, 'alanclifford.filart@tuv.com')
+  for (const path of ['/marketing/verification?kind=products&state=all&q=ISO', '/training/readiness']) {
+    const reads: string[] = []
+    const count = (request: { url: () => string; headers: () => Record<string, string> }) => {
+      const url = new URL(request.url())
+      if (url.pathname === path.split('?')[0] && !request.headers()['next-router-prefetch']) reads.push(url.pathname + url.search)
+    }
+    page.on('request', count)
+    await page.goto(path)
+    await expect(page.getByRole('search').first()).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    page.off('request', count)
+    expect(reads).toHaveLength(1)
+    expect(page.url().endsWith(path)).toBe(true)
+  }
+  // The default period stays readable when a link returns to it.
+  await page.locator('select[name="within"]').selectOption({ label: 'Next 60 days' })
+  await expect(page).toHaveURL(/within=60/)
+  await page.getByRole('link', { name: 'Next 30 days' }).click()
+  await expect(page).toHaveURL(/\/training\/readiness$/)
+  await expect(page.locator('select[name="within"] option:checked')).toHaveText('Next 30 days')
+})
