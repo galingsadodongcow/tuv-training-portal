@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { tidyName } from '@/lib/text'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageDelivery, canSignCertificates } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
@@ -417,7 +418,7 @@ export async function registerParticipantAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
   const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
-  const fullName = value(formData, 'full_name')
+  const fullName = tidyName(value(formData, 'full_name'))
   if (fullName.length < 2) finish(returnPath, 'error', 'Enter the participant’s full name.')
   const supabase = await createClient()
   const { error } = await supabase.rpc('register_participant_v2', {

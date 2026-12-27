@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from './support/test'
 import { chooseCustomer } from './support/customer'
+import { recordNewInquiry } from './support/inquiry'
 
 // Wave 13A release blockers, seen through the screens. The database rule file 0012 holds the exact limits.
 
@@ -25,8 +26,7 @@ async function draftQuote(rep: Page, unitPrice: (list: number) => number): Promi
   await rep.locator('select[name="channel"]').selectOption('webshop')
   await chooseCustomer(rep, 'harborfoods-sample.test')
   await rep.locator('textarea[name="requirement_summary"]').fill(requirement)
-  await rep.getByRole('button', { name: 'Record inquiry' }).click()
-  await expect(rep.getByText('Inquiry recorded in the pipeline.')).toBeVisible()
+  await recordNewInquiry(rep)
   const row = rep.getByRole('region', { name: 'Pipeline' }).getByRole('row').filter({ hasText: requirement })
   await row.getByRole('button', { name: 'Qualify' }).click()
   await expect(rep.getByText('Inquiry qualified and ready for quotation.')).toBeVisible()

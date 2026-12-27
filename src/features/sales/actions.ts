@@ -8,6 +8,8 @@ import { customerReturnPath } from '@/features/customers/customer360'
 import { findLookalikes, domainKey } from '@/features/customers/customerList'
 import { fetchAll } from '@/lib/supabase/fetchAll'
 import { createClient } from '@/lib/supabase/server'
+import { tidyName } from '@/lib/text'
+import { getSimilarLeads } from './listQueries'
 import { isLeadChannel, isSapCustomerNumber } from './rules'
 
 type NoticeKind = 'message' | 'error'
@@ -47,7 +49,7 @@ function databaseMessage(code?: string, message?: string): string {
 
 export async function createCustomerAction(formData: FormData) {
   // Problems return to the open form, with the typed name as the search.
-  const name = value(formData, 'name')
+  const name = tidyName(value(formData, 'name'))
   const back = `/customers?new=1${name ? `&q=${encodeURIComponent(name)}` : ''}`
   const profile = await requireCommercialWriter(back)
   if (name.length < 2 || name.length > 160) finish(back, 'error', 'Enter a customer name between 2 and 160 characters.')
@@ -105,7 +107,7 @@ export async function createContactAction(formData: FormData) {
   const returnPath = customerReturnPath(customerId, 'contacts')
   const formPath = `${returnPath}&add=contact`
   const profile = await requireCommercialWriter(returnPath)
-  const fullName = value(formData, 'full_name')
+  const fullName = tidyName(value(formData, 'full_name'))
   const email = optional(formData, 'email')?.toLowerCase() ?? null
   const phone = optional(formData, 'phone')
   if (!customerId || fullName.length < 2 || (!email && !phone)) {
@@ -155,10 +157,19 @@ export async function createInquiryAction(formData: FormData) {
     if (!contact || contact.customer_id !== customerId) finish(back, 'error', 'That contact belongs to another customer. Choose a contact of this customer.')
     if (!contact.is_active) finish(back, 'error', 'That contact is no longer active. Choose another contact.')
   }
+  // Two people often record the same call or email. Show the open lead first, then let the person decide.
+  const courseId = optional(formData, 'course_id')
+  if (value(formData, 'confirm_duplicate') !== 'yes') {
+    const found = await getSimilarLeads(customerId, courseId).catch(() => null)
+    if (!found) finish(back, 'error', 'The open leads of this customer could not be checked. Try again.')
+    if (found.length) {
+      finish(`${back}&check=1${courseId ? `&course=${encodeURIComponent(courseId)}` : ''}`, 'error', `Not recorded yet. This customer has ${found.length === 1 ? 'an open lead' : `${found.length} open leads`} from the last 30 days that ${found.length === 1 ? 'looks' : 'look'} the same. Open the lead, or confirm that this is a new requirement and save again.`)
+    }
+  }
   const { error } = await supabase.from('inquiries').insert({
     customer_id: customerId,
     contact_id: contactId,
-    course_id: optional(formData, 'course_id'),
+    course_id: courseId,
     owner_id: ownerId,
     channel,
     requirement_summary: summary,

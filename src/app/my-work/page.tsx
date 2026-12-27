@@ -87,13 +87,13 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const items: WorkItem[] = []
   const add = (item: Omit<WorkItem, 'waiting'> & { waiting?: boolean }) => items.push({ waiting: false, ...item })
 
-  // People released by a cancelled session. Operations rebooks or closes. The Sales owner of the order follows.
+  // People released by a cancelled session, or left on the waitlist of a completed one. Operations rebooks or closes. The Sales owner of the order follows.
   const openFollowups = ((await getCancellationFollowups()) ?? []).filter((item) => item.followup_status === 'open')
   const followupsBySession = new Map<string, typeof openFollowups>()
   for (const item of openFollowups) followupsBySession.set(item.session_id, [...(followupsBySession.get(item.session_id) ?? []), item])
   for (const [sessionId, rows] of followupsBySession) {
     const first = rows[0]
-    const label = { what: displaySessionNumber(first.session_number), context: `${first.course_name} · ${formatSessionDate(first.starts_at)} · cancelled` }
+    const label = { what: displaySessionNumber(first.session_number), context: `${first.course_name} · ${formatSessionDate(first.starts_at)} · ${first.cancellation_reason ? 'cancelled' : 'completed with a waitlist'}` }
     const customers = [...new Set(rows.map((row) => row.customer_name).filter(Boolean))].slice(0, 3).join(', ')
     if (isOperations) add({
       id: `cancel-followup-${sessionId}`, queue: 'delivery', ...label, owner: 'Operations', due: null,

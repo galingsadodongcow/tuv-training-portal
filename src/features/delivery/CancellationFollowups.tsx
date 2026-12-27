@@ -9,15 +9,16 @@ import { displayParticipantNumber } from './rules'
 const before = (status: string | null) => status === 'waitlisted' ? 'Was on the waitlist' : status === 'confirmed' ? 'Was confirmed' : 'Was registered'
 
 /**
- * The people a cancelled session released. Each one stays on record and gets one follow-up:
+ * The people a cancelled session released, or who still waited for a seat when a session completed. Each one stays on record and gets one follow-up:
  * rebook, record that the customer declined, or mark that nothing is needed.
  * Orders, refunds and invoices are not touched here. Those stay with Sales and SAP.
  */
-export function CancellationFollowups({ rows, sessionId, tab, canManage, salesNames }: {
+export function CancellationFollowups({ rows, sessionId, tab, canManage, completed = false, salesNames }: {
   rows: CancellationFollowup[]
   sessionId: string
   tab: string
   canManage: boolean
+  completed?: boolean
   salesNames: Map<string, string>
 }) {
   const open = rows.filter((row) => row.followup_status === 'open')
@@ -26,8 +27,8 @@ export function CancellationFollowups({ rows, sessionId, tab, canManage, salesNa
   return (
     <section className="workspace-section" aria-labelledby="cancel-followup-title" data-testid="cancellation-followups">
       <div className="section-heading"><div>
-        <h2 id="cancel-followup-title">Released participants and follow-up</h2>
-        <p>The cancellation released {rows.length} {rows.length === 1 ? 'person' : 'people'} from {customers.size} {customers.size === 1 ? 'customer' : 'customers'}. {open.length ? `${open.length} still ${open.length === 1 ? 'needs' : 'need'} a follow-up.` : 'Every follow-up is closed.'} The records, orders and prices stay as they were. No order was cancelled and no refund was made.</p>
+        <h2 id="cancel-followup-title">{completed ? 'Waitlist at completion and follow-up' : 'Released participants and follow-up'}</h2>
+        <p>{completed ? 'The session completed without a seat for' : 'The cancellation released'} {rows.length} {rows.length === 1 ? 'person' : 'people'} from {customers.size} {customers.size === 1 ? 'customer' : 'customers'}. {open.length ? `${open.length} still ${open.length === 1 ? 'needs' : 'need'} a follow-up.` : 'Every follow-up is closed.'} The records, orders and prices stay as they were. No order was cancelled and no refund was made.</p>
       </div></div>
       {orders.size ? <p className="form-help">Orders to review with Sales: {[...orders.values()].map((row, index) => <span key={row.order_id}>{index ? ', ' : ''}<Link className="table-link" href={`/sales/orders/${row.order_id}`}>{displayNumber('ORD', row.order_number ?? 0)}</Link>{row.sales_owner_id && salesNames.get(row.sales_owner_id) ? ` (${salesNames.get(row.sales_owner_id)})` : ''}</span>)}.</p> : null}
       <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Participant</th><th scope="col">Customer</th><th scope="col">Order</th><th scope="col">Follow-up</th>{canManage ? <th scope="col">Action</th> : null}</tr></thead><tbody>

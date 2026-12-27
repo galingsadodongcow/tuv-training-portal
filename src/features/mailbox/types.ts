@@ -24,6 +24,8 @@ export interface MailboxPreview {
   contactPhone: string
   /** One entry per course named in the email. */
   courses: { title: string; courseId: string | null; session: string | null }[]
+  /** Open leads of the matched customer from the last 30 days that this email possibly repeats. */
+  similar: { id: string; label: string }[]
 }
 
 export interface MailboxImportState {

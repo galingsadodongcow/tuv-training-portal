@@ -3,10 +3,12 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { getCommercialWorkspace } from '@/features/sales/queries'
+import { getSimilarLeads } from '@/features/sales/listQueries'
 import { displayNumber } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canWriteSales } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
+import { tidyName } from '@/lib/text'
 import { matchCourse, matchSession, requirementSummary } from './match'
 import { parseWebshopEmail } from './parseWebshopEmail'
 import { readOutlookFile } from './readOutlookFile'
@@ -41,6 +43,14 @@ export async function mailboxImportAction(state: MailboxImportState, formData: F
       const match = courseId ? matchSession(workspace.sessions, courseId, line) : undefined
       return match ? displayNumber('SES', match.session_number) : null
     }
+    const courses = email.kind === 'order'
+      ? email.lines.map((line) => {
+        const course = matchCourse(workspace.courses, line.courseCode, line.title)
+        return { title: line.title, courseId: course?.id ?? null, session: session(course?.id, line) }
+      })
+      : [{ title: email.courseTitle, courseId: matchCourse(workspace.courses, '', email.courseTitle)?.id ?? null, session: null }]
+    // One course narrows the search. An order with several courses compares with every open lead.
+    const similar = customer ? await getSimilarLeads(customer.id, courses.length === 1 ? courses[0].courseId : null) : []
     const preview: MailboxPreview = {
       subject: message.subject,
       receivedAt: message.sentAt,
@@ -53,12 +63,8 @@ export async function mailboxImportAction(state: MailboxImportState, formData: F
       contactName: email.kind === 'order' ? email.contactName : `${email.firstName} ${email.lastName}`.trim(),
       contactEmail: email.kind === 'order' ? email.contactEmail : email.email,
       contactPhone: email.kind === 'order' ? email.contactPhone : email.phone,
-      courses: email.kind === 'order'
-        ? email.lines.map((line) => {
-          const course = matchCourse(workspace.courses, line.courseCode, line.title)
-          return { title: line.title, courseId: course?.id ?? null, session: session(course?.id, line) }
-        })
-        : [{ title: email.courseTitle, courseId: matchCourse(workspace.courses, '', email.courseTitle)?.id ?? null, session: null }],
+      courses,
+      similar: similar.slice(0, 5).map((lead) => ({ id: lead.id, label: `${displayNumber('INQ', lead.inquiry_number)} · ${lead.requirement_summary.slice(0, 120)}` })),
     }
     return { message: '', preview }
   }
@@ -66,9 +72,9 @@ export async function mailboxImportAction(state: MailboxImportState, formData: F
   const text = (key: string) => String(formData.get(key) ?? '').trim()
   const problem = (reason: string): MailboxImportState => ({ message: reason, preview: state.preview })
   const customerId = text('customer_id') || null
-  const customerName = text('customer_name')
+  const customerName = tidyName(text('customer_name'))
   const address = text('customer_address')
-  const contactName = text('contact_name')
+  const contactName = tidyName(text('contact_name'))
   const contactEmail = text('contact_email').toLowerCase()
   const contactPhone = text('contact_phone')
   if (!customerId && (customerName.length < 2 || customerName.length > 160)) return problem('Enter a customer name between 2 and 160 characters.')
