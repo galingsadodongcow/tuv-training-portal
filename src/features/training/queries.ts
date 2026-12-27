@@ -19,12 +19,17 @@ export async function getTrainingCatalogue(): Promise<TrainingCatalogue> {
   const assessment = await fetchAll((from, to) => supabase.from('courses').select('id, assessment_required').order('id').range(from, to))
   const assessmentOf = new Map(((assessment.error ? [] : assessment.data) ?? []).map((row) => [row.id as string, Boolean(row.assessment_required)]))
 
+  const rules = await fetchAll((from, to) => supabase.from('courses').select('id, minimum_attendance_percent, attendance_override_allowed, attendance_rule_note').order('id').range(from, to))
+  const ruleOf = new Map(((rules.error ? [] : rules.data) ?? []).map((row) => [row.id as string, {
+    minimumPercent: row.minimum_attendance_percent as number | null, overrideAllowed: row.attendance_override_allowed !== false, note: row.attendance_rule_note as string | null,
+  }]))
+
   const failed = [categories, courses, prices, trainers, trainerCourses, venues, rooms, trainerUnavailability].find((result) => result.error)
   if (failed?.error) throw new Error('The training catalogue could not be loaded.')
 
   return {
     categories: (categories.data ?? []) as TrainingCatalogue['categories'],
-    courses: ((courses.data ?? []) as TrainingCatalogue['courses']).map((course) => assessment.error ? course : { ...course, assessment_required: assessmentOf.get(course.id) ?? false }),
+    courses: ((courses.data ?? []) as TrainingCatalogue['courses']).map((course) => assessment.error ? course : { ...course, assessment_required: assessmentOf.get(course.id) ?? false, attendance_rule: ruleOf.get(course.id) }),
     prices: (prices.data ?? []) as TrainingCatalogue['prices'],
     trainers: (trainers.data ?? []) as TrainingCatalogue['trainers'],
     trainerCourses: (trainerCourses.data ?? []) as TrainingCatalogue['trainerCourses'],

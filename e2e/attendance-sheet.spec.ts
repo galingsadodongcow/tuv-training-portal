@@ -82,7 +82,7 @@ test('one save records attendance for the roster, and a refused row keeps its re
   const manager = await signedInPage(browser, 'pinky.test@tuv-portal.local')
   await manager.goto(`${path}?tab=attendance`)
   await expect(manager.getByRole('heading', { name: 'Attendance sheet' })).toBeVisible()
-  await expect(manager.getByRole('cell', { name: 'absent' }).first()).toBeVisible()
+  await expect(manager.getByRole('cell', { name: 'Absence' }).first()).toBeVisible()
   await expect(manager.getByRole('button', { name: 'Save attendance' })).toHaveCount(0)
   await expect(manager.locator('tr[data-participant]')).toHaveCount(0)
 })

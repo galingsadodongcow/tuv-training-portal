@@ -1,3 +1,4 @@
+import { ATTENDANCE_DETAILS, type AttendanceDetail } from './certification'
 import type { AssessmentStatus, AttendanceStatus } from './types'
 
 /** One row of the attendance sheet, as the person filled it in. */
@@ -7,6 +8,8 @@ export interface OutcomeRow {
   minutes: number
   assessment: 'not_required' | 'passed' | 'failed'
   score: number | null
+  /** Late arrival, early departure or excused absence. Undefined when the sheet has no such field. */
+  detail?: AttendanceDetail | null
 }
 
 export interface SheetProblem {
@@ -41,6 +44,7 @@ export function readOutcomeSheet(get: (field: string) => string, ids: string[]):
     const rawMinutes = get(`minutes_${participantId}`)
     const assessment = get(`assessment_${participantId}`)
     const rawScore = get(`score_${participantId}`)
+    const rawDetail = get(`detail_${participantId}`)
     if (!attendance && !rawMinutes && !assessment && !rawScore) continue
     if (!ATTENDANCE.includes(attendance) || !ASSESSMENT.includes(assessment) || rawMinutes === '') {
       problems.push({ participantId, reason: 'Choose attendance, minutes and assessment.' })
@@ -56,7 +60,12 @@ export function readOutcomeSheet(get: (field: string) => string, ids: string[]):
       problems.push({ participantId, reason: 'Score must be between 0 and 100.' })
       continue
     }
-    rows.push({ participantId, attendance: attendance as OutcomeRow['attendance'], minutes, assessment: assessment as OutcomeRow['assessment'], score })
+    const detail = ATTENDANCE_DETAILS.find((item) => item === rawDetail) ?? null
+    if (detail && (detail === 'excused_absence') !== (attendance === 'absent')) {
+      problems.push({ participantId, reason: 'An excused absence goes with Absent. Late arrival and early departure go with a participant who attended.' })
+      continue
+    }
+    rows.push({ participantId, attendance: attendance as OutcomeRow['attendance'], minutes, assessment: assessment as OutcomeRow['assessment'], score, ...(detail ? { detail } : {}) })
   }
   return { rows, problems }
 }
@@ -67,10 +76,11 @@ function sameScore(a: number, b: number): boolean {
   return Math.round(a * 100) === Math.round(b * 100)
 }
 
-export function sameOutcome(row: OutcomeRow, current: { attendance_status: AttendanceStatus; attended_minutes: number | null; assessment_status: AssessmentStatus; assessment_score: number | null }): boolean {
+export function sameOutcome(row: OutcomeRow, current: { attendance_status: AttendanceStatus; attended_minutes: number | null; assessment_status: AssessmentStatus; assessment_score: number | null }, currentDetail: AttendanceDetail | null = null): boolean {
   return current.attendance_status === row.attendance
     && current.attended_minutes === row.minutes
     && current.assessment_status === row.assessment
+    && (row.detail ?? null) === currentDetail
     && (current.assessment_score === null ? row.score === null : row.score !== null && sameScore(Number(current.assessment_score), row.score))
 }
 

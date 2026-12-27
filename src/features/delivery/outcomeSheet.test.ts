@@ -49,6 +49,9 @@ describe('attendance sheet', () => {
     // The database keeps two decimals. A longer value in the form is the same score.
     expect(sameOutcome({ ...row, score: 54.019999999999996 }, { attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: 54.02 })).toBe(true)
     expect(sameOutcome({ ...row, score: 54.03 }, { attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: 54.02 })).toBe(false)
+    // A changed attendance note alone is a change.
+    expect(sameOutcome({ ...row, detail: 'late_arrival' }, { attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: 90 }, null)).toBe(false)
+    expect(sameOutcome({ ...row, detail: 'late_arrival' }, { attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: 90 }, 'late_arrival')).toBe(true)
     expect(sameOutcome(row, { attendance_status: 'pending', attended_minutes: null, assessment_status: 'pending', assessment_score: null })).toBe(false)
   })
 

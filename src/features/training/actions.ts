@@ -143,6 +143,26 @@ export async function setCourseAssessmentAction(formData: FormData) {
   finish(back.done, 'message', required ? 'Assessment turned on for this course.' : 'Assessment turned off for this course.')
 }
 
+/** Sets the attendance rule of a course. The note names who approved it and stays in the audit trail. */
+export async function setCourseAttendanceRuleAction(formData: FormData) {
+  const back = backOf(formData)
+  await requireWriter(back)
+  const raw = String(formData.get('minimum_percent') ?? '').trim()
+  const percent = raw === '' ? null : Number(raw)
+  if (percent !== null && (!Number.isInteger(percent) || percent < 1 || percent > 100)) finish(back.open, 'error', 'Enter the attendance requirement as a whole percentage from 1 to 100, or leave the field empty.')
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('set_course_attendance_rule', {
+    p_course_id: String(formData.get('course_id') ?? ''),
+    p_minimum_percent: percent,
+    p_override_allowed: String(formData.get('override_allowed')) !== 'false',
+    p_note: String(formData.get('note') ?? ''),
+  })
+  if (error) finish(back.open, 'error', error.code === '23514' ? error.message.split('\n')[0] : databaseMessage(error.code))
+  revalidatePath('/administration')
+  revalidatePath('/training')
+  finish(back.done, 'message', 'Attendance rule saved. It applies to outcomes recorded from now on.')
+}
+
 export async function setActiveAction(formData: FormData) {
   const back = backOf(formData)
   await requireWriter(back)

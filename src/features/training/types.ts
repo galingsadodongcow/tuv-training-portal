@@ -26,6 +26,8 @@ export interface Course {
   is_active: boolean
   /** Absent while the database does not hold the setting yet. */
   assessment_required?: boolean
+  /** Approved attendance rule. Absent while the database does not hold it yet. */
+  attendance_rule?: { minimumPercent: number | null; overrideAllowed: boolean; note: string | null }
 }
 
 export interface CoursePrice {

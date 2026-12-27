@@ -32,7 +32,8 @@ import { OutcomeSheetTools, RowProblem } from '@/features/delivery/OutcomeSheetT
 import { decodeProblems, sessionTab } from '@/features/delivery/outcomeSheet'
 import { CancellationFollowups } from '@/features/delivery/CancellationFollowups'
 import { getCancellationFollowups } from '@/features/delivery/followups'
-import { getDeliveryWorkspace } from '@/features/delivery/queries'
+import { ATTENDANCE_DETAIL_LABEL, ATTENDANCE_DETAILS, attendanceLabel, attendanceRuleText, CERTIFICATION_LABEL, certificationState, DEFAULT_ATTENDANCE_RULE } from '@/features/delivery/certification'
+import { getAttendanceDetails, getDeliveryWorkspace } from '@/features/delivery/queries'
 import { displayParticipantNumber, displaySessionNumber, formatSessionDate, formatSessionTime, sessionSeatSummary } from '@/features/delivery/rules'
 import { displayNumber } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
@@ -89,13 +90,17 @@ export default async function SessionDetailPage({
 
   const tab = sessionTab(notice.tab, session.status)
   const rowProblems = decodeProblems(notice.rows)
+  const details = tab === 'attendance' ? await getAttendanceDetails(session.id) : null
   const canRecord = canManage && ['in_progress', 'completed'].includes(session.status)
   const sheetRows = roster.filter((item) => ['registered', 'confirmed', 'completed', 'no_show'].includes(item.status))
   const decisionOf = new Map(workspace.certificateDecisions.map((item) => [item.participant_id, item]))
   // A participant who missed time waits for a management decision. Shown once the rule is in the database.
-  const awaitsDecision = (item: (typeof roster)[number]) => workspace.decisionRule && item.status === 'completed' && item.attendance_status === 'partial'
+  const attendanceRule = course?.attendance_rule ?? DEFAULT_ATTENDANCE_RULE
+  const minutesDecide = course?.attendance_rule !== undefined
+  const awaitsDecision = (item: (typeof roster)[number]) => workspace.decisionRule && attendanceRule.overrideAllowed && item.status === 'completed' && item.attendance_status === 'partial'
     && item.certificate_status === 'not_eligible' && (item.assessment_status === 'passed' || item.assessment_status === 'not_required')
-  const certificateRows = roster.filter((item) => item.certificate_status !== 'not_eligible' || awaitsDecision(item))
+  // Everyone with a recorded outcome shows here with the state and the reason, not only the people who are ready.
+  const certificateRows = roster.filter((item) => item.certificate_status !== 'not_eligible' || awaitsDecision(item) || (minutesDecide && item.attendance_status !== 'pending'))
   const assessed = course?.assessment_required ?? false
   // Once the session runs, seats are no longer the question. Count the people.
   const onRoster = roster.filter((item) => ['registered', 'confirmed', 'completed', 'no_show'].includes(item.status)).length
@@ -226,13 +231,14 @@ export default async function SessionDetailPage({
       {tab === 'attendance' ? (
         <>
           <section className="workspace-section" aria-labelledby="sheet-title">
-            <div className="section-heading"><div><h2 id="sheet-title">Attendance sheet</h2><p>{canRecord ? `One row per participant. Full attendance is ${durationMinutes.toLocaleString()} minutes. A certificate needs attendance on all days${assessed ? ' and a passed assessment' : ''}. Save once for all rows.` : ['in_progress', 'completed'].includes(session.status) ? 'Recorded attendance and assessment results.' : 'Attendance opens when the session starts.'}</p></div></div>
+            <div className="section-heading"><div><h2 id="sheet-title">Attendance sheet</h2><p>{canRecord ? `One row per participant. Full attendance is ${durationMinutes.toLocaleString()} minutes. ${minutesDecide ? `The minutes decide between full and partial attendance.${assessed ? ' This course also needs a passed assessment.' : ''}` : `A certificate needs attendance on all days${assessed ? ' and a passed assessment' : ''}.`} Save once for all rows.` : ['in_progress', 'completed'].includes(session.status) ? 'Recorded attendance and assessment results.' : 'Attendance opens when the session starts.'}</p></div></div>
             {sheetRows.length === 0 ? <EmptyState>No participant holds a seat on this session.</EmptyState> : canRecord ? (
               <ActionForm name="outcome-sheet" action={recordOutcomeSheetAction} className="sheet-form">
                 <input type="hidden" name="session_id" value={session.id} />{tabField}
+                <input type="hidden" name="full_minutes" value={durationMinutes} />
                 <input type="hidden" name="participant_ids" value={sheetRows.map((item) => item.id).join(',')} />
                 <OutcomeSheetTools fullMinutes={durationMinutes} assessed={assessed} />
-                <div className="table-wrap"><table className="sheet-table stack-table"><thead><tr><th scope="col">Participant</th><th scope="col">Attendance</th><th scope="col">Minutes</th><th scope="col">Assessment</th><th scope="col">Score <small>optional</small></th></tr></thead><tbody>
+                <div className="table-wrap"><table className="sheet-table stack-table"><thead><tr><th scope="col">Participant</th><th scope="col">Attendance</th><th scope="col">Minutes</th>{details ? <th scope="col">Note <small>optional</small></th> : null}<th scope="col">Assessment</th><th scope="col">Score <small>optional</small></th></tr></thead><tbody>
                   {sheetRows.map((participant) => {
                     const problem = rowProblems.get(participant.id)
                     return (
@@ -240,6 +246,7 @@ export default async function SessionDetailPage({
                         <th scope="row"><span className="cell-title">{participant.full_name}</span><span className="cell-subtitle">{displayParticipantNumber(participant.participant_number)}</span>{problem ? <RowProblem id={`problem-${participant.id}`} text={problem} /> : null}</th>
                         <td data-label="Attendance"><select name={`attendance_${participant.id}`} data-field="attendance" aria-label={`Attendance for ${participant.full_name}`} aria-describedby={problem ? `problem-${participant.id}` : undefined} defaultValue={participant.attendance_status === 'pending' ? '' : participant.attendance_status}><option value="">Not recorded</option><option value="present">Present, all days</option><option value="partial">Partial, missed time</option><option value="absent">Absent</option></select></td>
                         <td data-label="Minutes"><input name={`minutes_${participant.id}`} data-field="minutes" aria-label={`Minutes attended by ${participant.full_name}`} type="number" inputMode="numeric" min="0" max={durationMinutes} defaultValue={participant.attended_minutes ?? ''} /></td>
+                        {details ? <td data-label="Note"><select name={`detail_${participant.id}`} data-field="detail" aria-label={`Attendance note for ${participant.full_name}`} defaultValue={details.get(participant.id) ?? ''}><option value="">None</option>{ATTENDANCE_DETAILS.map((item) => <option key={item} value={item}>{ATTENDANCE_DETAIL_LABEL[item]}</option>)}</select></td> : null}
                         <td data-label="Assessment"><select name={`assessment_${participant.id}`} data-field="assessment" aria-label={`Assessment for ${participant.full_name}`} defaultValue={participant.assessment_status === 'pending' ? '' : participant.assessment_status}><option value="">Not recorded</option><option value="not_required">Not required</option><option value="passed">Passed</option><option value="failed">Failed</option></select></td>
                         <td data-label="Score"><input name={`score_${participant.id}`} data-field="score" aria-label={`Score of ${participant.full_name}`} type="number" inputMode="decimal" min="0" max="100" step="0.01" defaultValue={participant.assessment_score ?? ''} /></td>
                       </tr>
@@ -250,19 +257,19 @@ export default async function SessionDetailPage({
               </ActionForm>
             ) : (
               <div className="table-wrap"><table><thead><tr><th>Participant</th><th>Attendance</th><th>Minutes</th><th>Assessment</th><th>Score</th></tr></thead><tbody>
-                {sheetRows.map((participant) => <tr key={participant.id}><td><span className="cell-title">{participant.full_name}</span><span className="cell-subtitle">{displayParticipantNumber(participant.participant_number)}</span></td><td><span className={`workflow-status status-${participant.attendance_status}`}>{participant.attendance_status}</span></td><td>{participant.attended_minutes ?? '—'}</td><td>{words(participant.assessment_status)}</td><td>{participant.assessment_score !== null ? `${participant.assessment_score}%` : '—'}</td></tr>)}
+                {sheetRows.map((participant) => <tr key={participant.id}><td><span className="cell-title">{participant.full_name}</span><span className="cell-subtitle">{displayParticipantNumber(participant.participant_number)}</span></td><td><span className={`workflow-status status-${participant.attendance_status}`}>{attendanceLabel(participant.attendance_status, details?.get(participant.id))}</span></td><td>{participant.attended_minutes ?? '—'}</td><td>{words(participant.assessment_status)}</td><td>{participant.assessment_score !== null ? `${participant.assessment_score}%` : '—'}</td></tr>)}
               </tbody></table></div>
             )}
           </section>
 
           <section className="workspace-section" aria-labelledby="certificate-title">
-            <div className="section-heading"><div><h2 id="certificate-title">Certificates</h2><p>{assessed ? 'A participant is ready after attendance on all days and a passed assessment.' : 'A participant is ready after attendance on all days. This course has no assessment.'}{workspace.decisionRule ? ' After missed time a manager decides.' : ''}{workspace.signoffRule ? ' A manager signs off before certificates are issued.' : ''}</p></div></div>
+            <div className="section-heading"><div><h2 id="certificate-title">Certificates</h2><p data-testid="attendance-rule">{minutesDecide ? `${attendanceRuleText(attendanceRule, durationMinutes)}${assessed ? ' A passed assessment is also needed.' : ' This course has no assessment.'}` : <>{assessed ? 'A participant is ready after attendance on all days and a passed assessment.' : 'A participant is ready after attendance on all days. This course has no assessment.'}{workspace.decisionRule ? ' After missed time a manager decides.' : ''}</>}{workspace.signoffRule ? ' A manager signs off before certificates are issued.' : ''}</p></div></div>
             {certificateRows.length === 0 ? <EmptyState>No certificate is ready yet.</EmptyState> : (
               <div className="table-wrap"><table><thead><tr><th>Participant</th><th>Status</th><th>Certificate</th>{canManage || canSign ? <th>Actions</th> : null}</tr></thead><tbody>
                 {certificateRows.map((participant) => (
                   <tr key={participant.id}>
                     <td><span className="cell-title">{participant.full_name}</span><span className="cell-subtitle">{displayParticipantNumber(participant.participant_number)}</span></td>
-                    <td>{awaitsDecision(participant) ? <><span className="workflow-status status-pending">Missed time</span><span className="cell-subtitle">{(participant.attended_minutes ?? 0).toLocaleString()} of {durationMinutes.toLocaleString()} minutes. A manager decides.</span></> : <span className={`workflow-status status-${participant.certificate_status}`}>{words(participant.certificate_status)}</span>}{decisionOf.has(participant.id) ? <span className="cell-subtitle">Granted after missed time by {nameOf(decisionOf.get(participant.id)?.decided_by)}: {decisionOf.get(participant.id)?.reason}</span> : null}</td>
+                    <td>{awaitsDecision(participant) ? <><span className="workflow-status status-pending">Pending Manager review</span><span className="cell-subtitle">{(participant.attended_minutes ?? 0).toLocaleString()} of {durationMinutes.toLocaleString()} minutes. A manager decides.</span></> : minutesDecide ? <><span className={`workflow-status status-${participant.certificate_status}`}>{CERTIFICATION_LABEL[certificationState(participant, attendanceRule)]}</span><span className="cell-subtitle">{attendanceLabel(participant.attendance_status, details?.get(participant.id))}, {(participant.attended_minutes ?? 0).toLocaleString()} of {durationMinutes.toLocaleString()} minutes</span></> : <span className={`workflow-status status-${participant.certificate_status}`}>{words(participant.certificate_status)}</span>}{decisionOf.has(participant.id) ? <span className="cell-subtitle">Granted after missed time by {nameOf(decisionOf.get(participant.id)?.decided_by)}: {decisionOf.get(participant.id)?.reason}</span> : null}</td>
                     <td>{participant.certificate_number ? <Link className="table-link code" href={`/certificates/${participant.id}`}>{participant.certificate_number}</Link> : '—'}</td>
                     {canManage ? <td><div className="participant-actions">
                       {session.status === 'completed' && signed && participant.certificate_status === 'eligible' ? <ActionForm name={`issue-${participant.id}`} action={issueCertificateAction}><input type="hidden" name="session_id" value={session.id} />{tabField}<input type="hidden" name="participant_id" value={participant.id} /><SubmitButton className="button-small">Issue certificate</SubmitButton></ActionForm> : null}

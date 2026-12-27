@@ -94,6 +94,8 @@ export interface DeliveryCourse {
   webshop_url?: string | null
   /** True when the course ends with an assessment. */
   assessment_required?: boolean
+  /** Approved attendance rule. Absent while the database does not hold the rule yet. */
+  attendance_rule?: { minimumPercent: number | null; overrideAllowed: boolean }
 }
 
 /** A manager's decision to grant a certificate to a participant who missed time. */

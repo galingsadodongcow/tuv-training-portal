@@ -14,6 +14,8 @@ declare
   p1 uuid; p2 uuid; p3 uuid;
   answer text;
   seen integer;
+  -- Wave 13B (W13-011): the minutes decide. "Present" means the full training time of the session.
+  full_time integer;
 
   -- Runs one call as a signed-in person and returns the error code, or 'ok'.
 begin
@@ -25,6 +27,7 @@ begin
     raise exception 'Sample data is missing: needs operations, manager and sales profiles and a session with three participants';
   end if;
   select course_id into target_course from academy_v2.sessions where id = target;
+  full_time := academy_v2_private.session_required_minutes(target);
   select id into p1 from academy_v2.participants where session_id = target order by participant_number limit 1;
   select id into p2 from academy_v2.participants where session_id = target order by participant_number offset 1 limit 1;
   select id into p3 from academy_v2.participants where session_id = target order by participant_number offset 2 limit 1;
@@ -45,7 +48,7 @@ begin
   if academy_v2.record_participant_outcome(p1, 'partial', 60, 'not_required') <> 'not_eligible' then
     raise exception 'Partial attendance must not be eligible';
   end if;
-  if academy_v2.record_participant_outcome(p2, 'present', 60, 'not_required') <> 'eligible' then
+  if academy_v2.record_participant_outcome(p2, 'present', full_time, 'not_required') <> 'eligible' then
     raise exception 'Full attendance without an assessment must be eligible';
   end if;
 
@@ -54,14 +57,14 @@ begin
   update academy_v2.courses set assessment_required = true where id = target_course;
   set local role authenticated;
   begin
-    perform academy_v2.record_participant_outcome(p2, 'present', 60, 'not_required');
+    perform academy_v2.record_participant_outcome(p2, 'present', full_time, 'not_required');
     raise exception 'A course with an assessment accepted "not required"';
   exception when check_violation then null;
   end;
-  if academy_v2.record_participant_outcome(p2, 'present', 60, 'passed', 88) <> 'eligible' then
+  if academy_v2.record_participant_outcome(p2, 'present', full_time, 'passed', 88) <> 'eligible' then
     raise exception 'Present and passed must be eligible';
   end if;
-  if academy_v2.record_participant_outcome(p1, 'present', 60, 'failed') <> 'not_eligible' then
+  if academy_v2.record_participant_outcome(p1, 'present', full_time, 'failed') <> 'not_eligible' then
     raise exception 'A failed assessment must not be eligible';
   end if;
   -- An absent participant took no assessment.
@@ -110,7 +113,7 @@ begin
   set local role none;
   if exists (select 1 from academy_v2.participant_certificate_decisions where participant_id = p1) then raise exception 'The decision row stayed after the outcome changed'; end if;
   set local role authenticated;
-  perform academy_v2.record_participant_outcome(p1, 'present', 60, 'failed');
+  perform academy_v2.record_participant_outcome(p1, 'present', full_time, 'failed');
 
   -- Rule 3: sign-off needs a completed session.
   begin
@@ -185,7 +188,7 @@ begin
 
   -- A changed outcome withdraws the sign-off.
   perform set_config('request.jwt.claims', json_build_object('sub', ops, 'role', 'authenticated')::text, true);
-  perform academy_v2.record_participant_outcome(p1, 'present', 60, 'passed');
+  perform academy_v2.record_participant_outcome(p1, 'present', full_time, 'passed');
   begin
     perform academy_v2.issue_certificate(p2);
     raise exception 'A certificate was issued after the outcomes changed and the sign-off was withdrawn';

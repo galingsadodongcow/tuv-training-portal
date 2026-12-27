@@ -102,9 +102,22 @@ test('missed time waits for the manager, and no certificate is issued before the
   await admin.getByRole('button', { name: 'Complete session' }).click()
   await expect(admin.getByRole('button', { name: 'Ask for sign-off' })).toBeVisible()
 
+  // One minute short of the full time, marked present: the minutes decide, so the row is partial and waits for a manager.
+  const full = Number(await missed.locator('[data-field="minutes"]').getAttribute('max'))
+  await missed.locator('[data-field="attendance"]').selectOption('present')
+  await missed.locator('[data-field="minutes"]').fill(String(full - 1))
+  await missed.locator('[data-field="detail"]').selectOption('early_departure')
+  await admin.getByRole('button', { name: 'Save attendance' }).click()
+  await saved(admin, '1 participant marked present attended less than the full time and now shows as partial.')
+  await expect(missed.locator('[data-field="attendance"]')).toHaveValue('partial')
+  await expect(missed.locator('[data-field="detail"]')).toHaveValue('early_departure')
+  await expect(admin.getByTestId('attendance-rule')).toContainText('a certificate needs the full')
+
   // Operations cannot issue or decide. It asks for the sign-off.
   const certificates = (page: Page) => page.locator('section[aria-labelledby="certificate-title"]')
   await expect(certificates(admin).getByRole('row').filter({ hasText: 'Signoff Missed Time' })).toContainText('A manager decides')
+  await expect(certificates(admin).getByRole('row').filter({ hasText: 'Signoff Missed Time' })).toContainText('Pending Manager review')
+  await expect(certificates(admin).getByRole('row').filter({ hasText: 'Signoff Full Days' })).toContainText('Eligible for certification')
   await expect(admin.getByRole('button', { name: /Issue/ })).toHaveCount(0)
   await expect(admin.getByText('Grant certificate')).toHaveCount(0)
   await admin.getByRole('button', { name: 'Ask for sign-off' }).click()
@@ -132,4 +145,25 @@ test('missed time waits for the manager, and no certificate is issued before the
   await admin.getByRole('button', { name: 'Issue all eligible certificates' }).click()
   await saved(admin, /2 eligible certificates issued/)
   await expect(certificates(admin).getByRole('link', { name: /^CERT-\d+$/ })).toHaveCount(2)
+})
+
+test('the attendance rule of a course is set in Setup with the name of its approver', async ({ browser }) => {
+  test.setTimeout(90_000)
+  const admin = await signedIn(browser, ADMIN)
+
+  // A course no other test uses. Set a rule and put it back.
+  const setRule = async (percent: string, allowed: string, note: string) => {
+    await admin.goto('/administration?tab=catalogue&q=ESG-FOUND')
+    await admin.getByRole('link', { name: /^Set attendance rule for/ }).first().click()
+    const form = admin.getByRole('form', { name: 'Set attendance rule' })
+    await form.locator('input[name="minimum_percent"]').fill(percent)
+    await form.locator('select[name="override_allowed"]').selectOption(allowed)
+    await form.locator('input[name="note"]').fill(note)
+    await form.getByRole('button', { name: 'Save attendance rule' }).click()
+    await saved(admin, 'Attendance rule saved.')
+  }
+  await setRule('100', 'false', 'Browser test of the rule form')
+  await expect(admin.getByRole('link', { name: /^Set attendance rule for/ }).first()).toHaveText('100%, no override')
+  await setRule('', 'true', 'Browser test put the rule back')
+  await expect(admin.getByRole('link', { name: /^Set attendance rule for/ }).first()).toHaveText('Not set')
 })

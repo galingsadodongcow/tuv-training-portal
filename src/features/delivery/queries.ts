@@ -1,5 +1,6 @@
 import { fetchAll } from '@/lib/supabase/fetchAll'
 import { createClient } from '@/lib/supabase/server'
+import type { AttendanceDetail } from './certification'
 import type { DeliveryWorkspace } from './types'
 
 export async function getDeliveryWorkspace(): Promise<DeliveryWorkspace> {
@@ -31,6 +32,9 @@ export async function getDeliveryWorkspace(): Promise<DeliveryWorkspace> {
     fetchAll((from, to) => supabase.from('session_certificate_signoffs').select('session_id, requested_at, requested_by, signed_at, signed_by').order('session_id').range(from, to)),
     fetchAll((from, to) => supabase.from('participant_certificate_decisions').select('participant_id, session_id, reason, decided_by, decided_at').order('participant_id').range(from, to)),
   ])
+  // The attendance rule of each course arrives with the Wave 13B database update.
+  const rules = await fetchAll((from, to) => supabase.from('courses').select('id, minimum_attendance_percent, attendance_override_allowed').order('id').range(from, to))
+  const ruleOf = new Map(((rules.error ? [] : rules.data) ?? []).map((row) => [row.id as string, { minimumPercent: row.minimum_attendance_percent as number | null, overrideAllowed: row.attendance_override_allowed !== false }]))
   const assessedCourses = new Set(((assessed.error ? [] : assessed.data) ?? []).map((row) => row.id as string))
 
   const failed = results.find((result) => result.error)
@@ -41,7 +45,7 @@ export async function getDeliveryWorkspace(): Promise<DeliveryWorkspace> {
     participants: (results[1].data ?? []) as DeliveryWorkspace['participants'],
     orders: (results[2].data ?? []) as DeliveryWorkspace['orders'],
     orderLines: (results[3].data ?? []) as DeliveryWorkspace['orderLines'],
-    courses: ((results[4].data ?? []) as DeliveryWorkspace['courses']).map((course) => ({ ...course, webshop_url: webshopUrl.get(course.id) ?? null, assessment_required: assessedCourses.has(course.id) })),
+    courses: ((results[4].data ?? []) as DeliveryWorkspace['courses']).map((course) => ({ ...course, webshop_url: webshopUrl.get(course.id) ?? null, assessment_required: assessedCourses.has(course.id), attendance_rule: ruleOf.get(course.id) })),
     trainers: (results[5].data ?? []) as DeliveryWorkspace['trainers'],
     trainerCourses: (results[6].data ?? []) as DeliveryWorkspace['trainerCourses'],
     venues: (results[7].data ?? []) as DeliveryWorkspace['venues'],
@@ -56,4 +60,12 @@ export async function getDeliveryWorkspace(): Promise<DeliveryWorkspace> {
     certificateDecisions: ((decisions.error ? [] : decisions.data) ?? []) as DeliveryWorkspace['certificateDecisions'],
     decisionRule: !decisions.error,
   }
+}
+
+/** Attendance notes of one session. Null while the database does not hold them yet. */
+export async function getAttendanceDetails(sessionId: string): Promise<Map<string, AttendanceDetail | null> | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('session_attendance_details', { p_session_id: sessionId })
+  if (error) return null
+  return new Map(((data ?? []) as { participant_id: string; attendance_detail: AttendanceDetail | null }[]).map((row) => [row.participant_id, row.attendance_detail]))
 }
