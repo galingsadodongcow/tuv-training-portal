@@ -114,6 +114,10 @@ describe('permissions', () => {
     expect(canManageLead(rep, 'someone-else')).toBe(false)
     expect(canManageLead(rep, null)).toBe(false)
     expect(canManageLead(supervisor, 'rep')).toBe(true)
+    // A cover opens the leads of that one colleague, and only for a sales member.
+    expect(canManageLead({ ...rep, covers: ['away'] }, 'away')).toBe(true)
+    expect(canManageLead({ ...rep, covers: ['away'] }, 'someone-else')).toBe(false)
+    expect(canManageLead({ ...rep, role: 'operations', covers: ['away'] }, 'away')).toBe(false)
   })
 
   it('lets only administrators and sales supervisors assign leads', () => {

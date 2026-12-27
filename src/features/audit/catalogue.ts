@@ -8,7 +8,7 @@ export const AUDIT_MODULES = {
   evaluations: { label: 'Surveys and evaluations', prefixes: ['survey', 'evaluation'] },
   finance: { label: 'Session PnL', prefixes: ['pnl'] },
   marketing: { label: 'Marketing', prefixes: ['marketing_request', 'webshop', 'campaign', 'import'] },
-  access: { label: 'Users and access', prefixes: ['profile'] },
+  access: { label: 'Users and access', prefixes: ['profile', 'delegation'] },
   setup: { label: 'Setup', prefixes: ['venue_rooms', 'trainer_unavailability', 'course', 'course_price', 'trainer', 'trainer_qualification', 'venue'] },
   sample: { label: 'Sample data', prefixes: ['demo'] },
 } as const
@@ -27,7 +27,7 @@ export const AUDIT_ACTIONS = [
   'order.created_from_quotation', 'order.sent_to_operations', 'order.handoff_accepted', 'order.handoff_returned', 'order.fulfillment_started', 'order.completed', 'order.cancelled',
   'participant.registered', 'participant.waitlisted', 'participant.confirmed', 'participant.cancelled', 'participant.waitlist_promoted', 'participant.waitlist_moved_forward', 'participant.transferred', 'participant.outcome_recorded', 'participant.certificate_issued', 'participant.certificate_revoked',
   'participant.partial_certificate_granted', 'participant.partial_certificate_withdrawn',
-  'pnl.revenue_confirmed', 'pnl.costs_confirmed', 'pnl.signed', 'pnl.returned', 'profile.access_changed',
+  'pnl.revenue_confirmed', 'pnl.costs_confirmed', 'pnl.signed', 'pnl.returned', 'profile.access_changed', 'delegation.created', 'delegation.ended',
   'quotation.created', 'quotation.approval_requested', 'quotation.approved', 'quotation.rejected', 'quotation.sent', 'quotation.accepted',
   'session.scheduled', 'session.catalogue_created', 'session.published', 'session.open', 'session.go', 'session.no_go', 'session.cancelled', 'session.in_progress', 'session.completed', 'session.waitlist_closed', 'session.moved', 'session.rescheduled', 'session.schedule_block_added', 'session.schedule_block_removed',
   'session.trainer_assigned', 'session.venue_seats_changed', 'session.certificate_signoff_requested', 'session.certificate_signoff_withdrawn', 'session.certificates_signed',
@@ -39,7 +39,7 @@ export const AUDIT_ACTIONS = [
 
 const ENTITY_LABELS: Record<string, string> = {
   inquiry: 'Lead', quotation: 'Quotation', order: 'Order', bid_request: 'RFQ or RFP', customer: 'Customer', session: 'Session', participant: 'Participant',
-  session_evaluation: 'Evaluation', session_pnl: 'Session PnL', marketing_request: 'Marketing request', course: 'Course', profile: 'User', venue_rooms: 'Room',
+  session_evaluation: 'Evaluation', session_pnl: 'Session PnL', marketing_request: 'Marketing request', course: 'Course', profile: 'User', delegation: 'Absence cover', venue_rooms: 'Room',
   trainer_unavailability: 'Trainer time off', demo_seed: 'Sample data', configuration: 'Configuration',
   contact: 'Contact', course_price: 'Standard price', trainer: 'Trainer', trainer_qualification: 'Trainer qualification', venue: 'Venue', campaign: 'Campaign', import_batch: 'Data import',
 }
@@ -54,7 +54,7 @@ export function entityLabel(type: string): string {
 
 /** "session.venue_seats_changed" reads "Venue seats changed". The record column names the subject. */
 const ACTION_WORDING: Record<string, string> = {
-  'trainer.bulk_assigned': 'Assigned to several sessions',
+  'trainer.bulk_assigned': 'Assigned to several sessions', 'delegation.created': 'Planned', 'delegation.ended': 'Ended early',
   'survey.open': 'Survey opened', 'survey.close': 'Survey closed', 'survey.links_issued': 'Survey links made', 'survey.link_replaced': 'Survey link replaced', 'session.go': 'Go decided', 'session.no_go': 'No-Go decided',
   'session.open': 'Opened for registration', 'session.in_progress': 'Started', 'marketing_request.in_progress': 'Started', 'marketing_request.done': 'Marked done',
   'inquiry.updated': 'Status changed', 'venue_rooms.insert': 'Added', 'venue_rooms.update': 'Changed', 'trainer_unavailability.insert': 'Added', 'trainer_unavailability.update': 'Changed',

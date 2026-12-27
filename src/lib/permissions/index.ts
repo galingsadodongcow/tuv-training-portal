@@ -209,9 +209,9 @@ export function canTakeLeads(profile: Profile): boolean {
   return profile.role === 'sales'
 }
 
-// Every role sees every lead. Only its owner, a Sales Supervisor or an Administrator works on it.
+// Every role sees every lead. Its owner, the colleague who covers for the owner, a Sales Supervisor or an Administrator works on it.
 export function canManageLead(profile: Profile, ownerId: string | null): boolean {
-  return canAssignLeads(profile) || (profile.role === 'sales' && profile.id === ownerId)
+  return canAssignLeads(profile) || (profile.role === 'sales' && ownerId !== null && (profile.id === ownerId || (profile.covers ?? []).includes(ownerId)))
 }
 
 export function canConfirmRevenue(profile: Profile): boolean {
