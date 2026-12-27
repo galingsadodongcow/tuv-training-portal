@@ -29,6 +29,7 @@ rate, access, audit payload, and unnecessary participant/contact fields.
 | RFQ and RFP | Record, prepare, submit | — | Own/team record, prepare, submit, close | Approve or return | Read |
 | Absence cover | Plan for anyone | Plan own | Plan own; Supervisor plans for Sales | Plan own | Read |
 | Records of a covered Sales colleague | — | — | As the owner, on the days of the cover | — | — |
+| Notifications, choices, held emails | Read own | Read own | Read own | Read own | Read own |
 | Approval inbox | — | — | — | Read, decides on each record | — |
 | Search over the portal | Read own scope | Read own scope | Read own scope | Read own scope | Read own scope |
 | Surveys and evaluations | Run and record | Run and record | — | Read | Read |

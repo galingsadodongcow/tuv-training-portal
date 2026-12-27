@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import type { Profile } from '@/types/auth'
 import { navigationGroupsForProfile, type NavigationGroup, type WorkArea } from '@/lib/permissions'
+import { NotificationLink } from '@/features/notifications/NotificationLink'
 import { Button } from './ui/Button'
 import { NavIcon } from './NavIcon'
 import { ScrollRegions } from './ScrollRegions'
@@ -82,11 +83,14 @@ export function AppShell({
           <nav aria-label="Mobile primary navigation">
             <FindForm id="find-menu" value={find} />
             <NavGroups groups={groups} active={active} idPrefix="mobile-nav" />
+            {/* The phone top bar has no room for the name, so the link to the own settings is here. */}
+            <Link className="nav-link" href="/preferences"><span className="nav-text">Your preferences</span></Link>
           </nav>
         </details>
         <div className="topbar-user">
-          <Link href="/preferences" title="Your start page"><span>{profile.full_name}</span></Link>
+          <Link href="/preferences" className="topbar-name" title="Your preferences"><span>{profile.full_name}</span></Link>
           <span className="role-label">{authorityLabel}</span>
+          <NotificationLink />
           <form action="/api/sign-out" method="post">
             <Button className="button-quiet" type="submit">Sign out</Button>
           </form>
