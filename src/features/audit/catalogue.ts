@@ -34,7 +34,7 @@ export const AUDIT_ACTIONS = [
   'customer.created', 'customer.updated', 'contact.created', 'contact.updated', 'inquiry.created', 'inquiry.updated',
   'course.created', 'course.updated', 'course.attendance_rule_changed', 'course_price.created', 'course_price.updated', 'trainer.created', 'trainer.updated',
   'trainer_qualification.created', 'trainer_qualification.updated', 'venue.created', 'venue.updated',
-  'survey.open', 'survey.close', 'trainer_unavailability.insert', 'trainer_unavailability.update', 'venue_rooms.insert', 'venue_rooms.update', 'webshop.product_updated', 'webshop.session_updated',
+  'survey.open', 'survey.close', 'survey.links_issued', 'survey.link_replaced', 'trainer_unavailability.insert', 'trainer_unavailability.update', 'venue_rooms.insert', 'venue_rooms.update', 'webshop.product_updated', 'webshop.session_updated',
 ] as const
 
 const ENTITY_LABELS: Record<string, string> = {
@@ -54,7 +54,7 @@ export function entityLabel(type: string): string {
 
 /** "session.venue_seats_changed" reads "Venue seats changed". The record column names the subject. */
 const ACTION_WORDING: Record<string, string> = {
-  'survey.open': 'Survey opened', 'survey.close': 'Survey closed', 'session.go': 'Go decided', 'session.no_go': 'No-Go decided',
+  'survey.open': 'Survey opened', 'survey.close': 'Survey closed', 'survey.links_issued': 'Survey links made', 'survey.link_replaced': 'Survey link replaced', 'session.go': 'Go decided', 'session.no_go': 'No-Go decided',
   'session.open': 'Opened for registration', 'session.in_progress': 'Started', 'marketing_request.in_progress': 'Started', 'marketing_request.done': 'Marked done',
   'inquiry.updated': 'Status changed', 'venue_rooms.insert': 'Added', 'venue_rooms.update': 'Changed', 'trainer_unavailability.insert': 'Added', 'trainer_unavailability.update': 'Changed',
 }

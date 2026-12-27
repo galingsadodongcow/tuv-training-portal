@@ -394,8 +394,8 @@ export default async function OverviewPage({
           </article>
         </section>
         {satisfaction ? <section className="workspace-section" aria-labelledby="feedback-title">
-          <div className="section-heading"><div><h2 id="feedback-title">Participant feedback</h2><p>Survey answers for the sessions in this scope. Ratings from 1 to 5.</p></div></div>
-          {satisfaction.responses ? <dl className="report-coverage-grid"><div><dt>Survey answers</dt><dd>{satisfaction.responses}</dd></div><div><dt>Sessions with answers</dt><dd>{satisfaction.sessions}</dd></div><div><dt>Course content</dt><dd>{formatRating(satisfaction.course)}</dd></div><div><dt>Trainer</dt><dd>{formatRating(satisfaction.trainer)}</dd></div><div><dt>Materials</dt><dd>{formatRating(satisfaction.materials)}</dd></div><div><dt>Venue or online setup</dt><dd>{formatRating(satisfaction.logistics)}</dd></div><div><dt>Net Promoter Score</dt><dd>{satisfaction.nps}</dd></div></dl> : <EmptyState>No participant has answered a survey yet.</EmptyState>}
+          <div className="section-heading"><div><h2 id="feedback-title">Participant feedback</h2><p>Closed surveys with at least 3 answers, for the sessions in this scope. Ratings from 1 to 5.</p></div></div>
+          {satisfaction.responses ? <dl className="report-coverage-grid"><div><dt>Survey answers</dt><dd>{satisfaction.responses}</dd></div><div><dt>Sessions with answers</dt><dd>{satisfaction.sessions}</dd></div><div><dt>Course content</dt><dd>{formatRating(satisfaction.course)}</dd></div><div><dt>Trainer</dt><dd>{formatRating(satisfaction.trainer)}</dd></div><div><dt>Materials</dt><dd>{formatRating(satisfaction.materials)}</dd></div><div><dt>Venue or online setup</dt><dd>{formatRating(satisfaction.logistics)}</dd></div><div><dt>Net Promoter Score</dt><dd>{satisfaction.nps}</dd></div></dl> : <EmptyState>No closed survey in this scope has 3 answers yet.</EmptyState>}
         </section> : null}
       </> : null}
 

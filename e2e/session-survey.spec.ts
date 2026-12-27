@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from './support/test'
+import { deliveredSession, saved } from './support/deliveredSession'
 
 const PASSWORD = process.env.ACADEMY_DEV_PASSWORD ?? 'portaldev123'
 
@@ -14,67 +15,85 @@ async function signedInPage(browser: Browser, email: string): Promise<Page> {
 
 const inTwoWeeks = () => new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10)
 
-test('a participant answers without an account and only operations and managers read it', async ({ browser }) => {
-  test.setTimeout(90_000)
+// A fresh week for each run, apart from the other tests.
+const week = Math.floor(Date.now() / 60_000) % 2000
+const day = new Date(Date.UTC(2211, 0, 7 + week * 7)).toISOString().slice(0, 10) // 7 Jan 2211 is a Monday
+
+test('each participant answers once with a personal link, and results open after the close', async ({ browser }) => {
+  test.setTimeout(240_000)
   const comment = `Clear examples ${Date.now()}`
   const [operations, manager, rep] = await Promise.all([
-    signedInPage(browser, 'alan.test@tuv-portal.local'),
+    signedInPage(browser, 'alanclifford.filart@tuv.com'),
     signedInPage(browser, 'pinky.test@tuv-portal.local'),
     signedInPage(browser, 'melis.test@tuv-portal.local'),
   ])
+  const names = ['Survey Person One', 'Survey Person Two', 'Survey Person Three']
+  const path = `/evaluations/${await deliveredSession(operations, day, names)}`
 
-  // The sample session needs to have started. A repeat run finds it started already.
-  await operations.goto('/pnl')
-  const href = await operations.getByRole('link', { name: 'SES-00001' }).first().getAttribute('href')
-  const sessionId = href?.split('/').pop()
-  // The session page opens on the tab that fits its status, so name the Plan tab.
-  await operations.goto(`/training/sessions/${sessionId}?tab=plan`)
-  // Pages stream in behind a loading screen, so wait for the controls before reading them.
-  await expect(operations.getByRole('heading', { name: 'Session controls' })).toBeVisible()
-  const start = operations.getByRole('button', { name: 'Start session' })
-  if (await start.count()) {
-    await start.click()
-    await expect(operations.getByRole('button', { name: 'Complete session' })).toBeVisible()
-  }
-
-  const path = `/evaluations/${sessionId}`
   await operations.goto(path)
-  await expect(operations.getByRole('heading', { level: 1 })).toBeVisible()
-  const closeSurvey = operations.getByRole('button', { name: 'Close survey' })
-  if (!await closeSurvey.count()) {
-    await operations.locator('input[name="closes_on"]').fill(inTwoWeeks())
-    await operations.getByRole('button', { name: /(Open|Reopen) survey/ }).click()
-    await expect(operations.getByText('Survey open. Send the link to the participants.')).toBeVisible()
+  await operations.locator('input[name="closes_on"]').fill(inTwoWeeks())
+  await operations.getByRole('button', { name: 'Open survey' }).click()
+  await saved(operations, 'Survey open. Make the links next.')
+  await operations.getByRole('button', { name: 'Make 3 links' }).click()
+  await saved(operations, '3 links made.')
+  const links: string[] = []
+  for (const name of names) {
+    const link = new URL(await operations.getByRole('textbox', { name }).inputValue()).pathname
+    expect(link).toMatch(/^\/survey\/[0-9a-f-]{36}$/)
+    links.push(link)
   }
-  const link = new URL(await operations.getByLabel('Survey link').inputValue()).pathname
-  expect(link).toMatch(/^\/survey\/[0-9a-f-]{36}$/)
+  expect(new Set(links).size).toBe(3)
+
+  // The links show once. A lost one is replaced, and the earlier one stops working.
+  await operations.reload()
+  await expect(operations.getByText('3 of 3 participants have a link.')).toBeVisible()
+  await expect(operations.getByRole('textbox', { name: names[0] })).toHaveCount(0)
+  await operations.locator('summary', { hasText: 'Replace a lost link' }).click()
+  await operations.locator('select[name="participant_id"]').selectOption({ label: names[2] })
+  await operations.getByRole('button', { name: 'Make a new link' }).click()
+  await saved(operations, 'New link made.')
+  const replaced = links[2]
+  links[2] = new URL(await operations.getByRole('textbox', { name: names[2] }).inputValue()).pathname
 
   const participant = await (await browser.newContext()).newPage()
-  await participant.goto(link)
-  await expect(participant.getByRole('heading', { level: 1 })).toBeVisible()
-  for (const name of ['course_rating', 'trainer_rating', 'materials_rating', 'logistics_rating']) {
-    await participant.locator(`input[name="${name}"][value="5"]`).check()
+  await participant.goto(replaced)
+  await expect(participant.getByRole('heading', { name: 'This survey link does not work' })).toBeVisible()
+  const answer = async (link: string, text: string) => {
+    await participant.goto(link)
+    for (const name of ['course_rating', 'trainer_rating', 'materials_rating', 'logistics_rating']) {
+      await participant.locator(`input[name="${name}"][value="5"]`).check()
+    }
+    await participant.locator('input[name="recommend_score"][value="9"]').check()
+    await participant.locator('textarea[name="liked"]').fill(text)
+    await participant.getByRole('button', { name: 'Send answers' }).click()
+    await expect(participant.getByRole('heading', { name: 'Thank you for your feedback' })).toBeVisible()
   }
-  await participant.locator('input[name="recommend_score"][value="9"]').check()
-  await participant.locator('textarea[name="liked"]').fill(comment)
-  await participant.getByRole('button', { name: 'Send answers' }).click()
-  await expect(participant.getByRole('heading', { name: 'Thank you for your feedback' })).toBeVisible()
+  await answer(links[0], comment)
+  await participant.goto(links[0])
+  await expect(participant.getByRole('heading', { name: 'You answered this survey already' })).toBeVisible()
+  await answer(links[1], 'Second answer')
 
   // The link opens the survey and nothing else.
   await participant.goto('/evaluations')
   await expect(participant).toHaveURL(/\/login/)
 
+  // While the survey is open nobody reads an answer.
+  await manager.goto(path)
+  await expect(manager.getByText('2 of 3 answered')).toBeVisible()
+  await expect(manager.getByText('Results show after the survey closes')).toBeVisible()
+  await expect(manager.getByText(comment)).toHaveCount(0)
+  await answer(links[2], 'Third answer')
+
+  await operations.goto(path)
+  await operations.getByRole('button', { name: 'Close survey' }).click()
+  await saved(operations, 'Survey closed.')
+  await expect(operations.getByText('The results are open, so this survey stays closed.')).toBeVisible()
   await manager.goto(path)
   await expect(manager.getByText(comment)).toBeVisible()
+  await expect(manager.getByText('3 of 3 answered')).toBeVisible()
   await expect(manager.getByRole('button', { name: 'Close survey' })).toHaveCount(0)
   await rep.goto(path)
   await expect(rep).not.toHaveURL(/\/evaluations/)
-
-  await operations.goto(path)
-  await closeSurvey.click()
-  await expect(operations.getByText('Survey closed.')).toBeVisible()
-  await participant.goto(link)
-  await expect(participant.getByRole('heading', { name: 'This survey is closed' })).toBeVisible()
 })
 
 test('an unknown survey link shows a plain message', async ({ page }) => {

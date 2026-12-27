@@ -41,7 +41,7 @@ participant, and audit records each viewer contributes to the calculations.
 ## Policy rules
 
 1. Missing or inactive profiles receive no business access.
-2. Anonymous users receive no table access. They execute only `get_survey` and `submit_survey_response`, and both need a survey token.
+2. Anonymous users receive no table access. They execute only `get_survey`, `get_survey_access` and `submit_survey_response`, and each needs a personal survey link.
 3. Manager and Auditor have no ordinary insert, update, or delete policy. A Manager signs session PnL and approves RFQ/RFP responses only through validated functions.
 4. Sales cannot change ownership to escape scope; update policies repeat scope in `WITH CHECK`.
 5. Operations cannot edit commercial snapshot amounts unless an explicit action permits it.

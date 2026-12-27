@@ -7,7 +7,7 @@ import { currentManilaDate } from '@/features/delivery/calendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { displaySessionNumber, formatSessionDate } from '@/features/delivery/rules'
 import { getEvaluations } from '@/features/evaluations/queries'
-import { averageRating, EVALUATION_LABELS, evaluationState, formatRating, netPromoterScore, surveySeats } from '@/features/evaluations/rules'
+import { averageRating, EVALUATION_LABELS, evaluationState, formatRating, netPromoterScore, surveyEligible } from '@/features/evaluations/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canViewEvaluations } from '@/lib/permissions'
 
@@ -16,7 +16,7 @@ export const metadata = { title: 'Evaluations' }
 export default async function EvaluationsPage() {
   const profile = await getCurrentProfile()
   if (!profile?.is_active || !canViewEvaluations(profile.role)) redirect('/')
-  const [delivery, { evaluations, responses }] = await Promise.all([getDeliveryWorkspace(), getEvaluations()])
+  const [delivery, { evaluations, responses, progress }] = await Promise.all([getDeliveryWorkspace(), getEvaluations()])
   const today = currentManilaDate()
   const evaluationBySession = new Map(evaluations.map((item) => [item.session_id, item]))
   const courseName = new Map(delivery.courses.map((item) => [item.id, `${item.code} · ${item.title}`]))
@@ -34,9 +34,9 @@ export default async function EvaluationsPage() {
 
   return (
     <AppShell profile={profile} active="evaluations">
-      <div className="page-heading"><div><p className="eyebrow">Evaluations</p><h1>Participant surveys and evaluations</h1><p>Participants answer without a login. Operations reviews the answers and records the evaluation.</p></div><div className="summary-chip">{pending} to complete</div></div>
+      <div className="page-heading"><div><p className="eyebrow">Evaluations</p><h1>Participant surveys and evaluations</h1><p>Each participant answers once, with a personal link and no login. Results show after a survey closes with at least 3 answers.</p></div><div className="summary-chip">{pending} to complete</div></div>
       <section className="metric-grid" aria-label="Evaluation summary">
-        <MetricCard label="Course rating" value={formatRating(averageRating(responses, 'course_rating'))} detail={`${responses.length} answers`} />
+        <MetricCard label="Course rating" value={formatRating(averageRating(responses, 'course_rating'))} detail={`${responses.length} answers in closed surveys`} />
         <MetricCard label="Trainer rating" value={formatRating(averageRating(responses, 'trainer_rating'))} detail="All surveyed sessions" />
         <MetricCard label="Recommendation score" value={nps === null ? '—' : nps} detail="NPS, from -100 to 100" />
         <MetricCard label="Evaluations" value={rows.filter(({ state }) => state === 'completed').length} detail="Completed" />
@@ -46,7 +46,7 @@ export default async function EvaluationsPage() {
           <td><Link className="code table-link" href={`/evaluations/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td>
           <td><span className="cell-title">{courseName.get(session.course_id)}</span><span className="cell-subtitle">{session.trainer_id ? trainerName.get(session.trainer_id) : 'Trainer to be assigned'}</span></td>
           <td>{formatSessionDate(session.starts_at)}</td>
-          <td>{answers.length} of {surveySeats(delivery.participants, session.id)}</td>
+          <td>{progress?.get(session.id)?.answered ?? 0} of {delivery.participants.filter((item) => item.session_id === session.id && surveyEligible(item)).length}</td>
           <td>{formatRating(averageRating(answers, 'course_rating'))}</td>
           <td>{formatRating(averageRating(answers, 'trainer_rating'))}</td>
           <td><span className={`workflow-status status-${state}`}>{EVALUATION_LABELS[state]}</span></td>

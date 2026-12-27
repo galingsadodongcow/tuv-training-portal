@@ -99,8 +99,10 @@ lost or declined request closes its inquiry. Documents stay in the company file 
 
 ### Participant survey and evaluation
 
-Operations opens a survey once a session starts and sends its link to the participants. The
-link needs no account. Answers carry no name and only a date, and stop at one per held seat.
+Operations opens a survey once a session starts and makes one personal link per eligible participant.
+A link needs no account and works once. A lost link gets a replacement. The use of a link and the
+answers are stored apart: answers carry no name, no link and only a date. Results show after the
+survey closes with at least 3 answers, and the survey then stays closed.
 Operations then records a summary and follow-up, which closes the survey. Operations,
 Managers, and Auditors read results. Sales does not. The portal sends no email itself.
 

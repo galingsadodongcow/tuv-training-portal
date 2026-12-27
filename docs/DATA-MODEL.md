@@ -59,7 +59,8 @@ erDiagram
 | `session_pnl` | Session revenue, four cost groups, and sign-off | Draft/Pending approval/Returned/Signed | one row per session; both teams confirm before sign-off; versioned; RPC-only writes; hidden from sales reps |
 | `bid_requests` | Customer RFQ/RFP, priced response, approval, and outcome | Received/Drafting/Pending approval/Approved/Submitted/Won/Lost/No bid | one per inquiry; owner and customer come from the inquiry; versioned; RPC-only writes |
 | `session_evaluations` | Survey link and Operations evaluation | Survey Open/Closed; completed when evaluated | one per session; RPC-only writes |
-| `survey_responses` | Anonymous participant answers | — | no participant link; at most one per held seat; written only through the token function |
+| `survey_responses` | Anonymous participant answers | — | no participant, no link, only a date; readable after the survey closes with at least 3 answers |
+| `survey_invitations` | One single-use link per eligible participant | Unused, used | stores a hash of the link; no role reads the table; never holds an answer |
 | `course_webshop` | Manual PIMCore product record | Live/Not live | one per course; RPC-only writes |
 | `session_webshop` | Manual Docebo listing record | Live/Not live | one per session; keeps the listed start time to detect reschedules |
 | `marketing_requests` | Sales and Operations requests to Marketing | New/In progress/Done/Declined/Cancelled | versioned; RPC-only writes |
