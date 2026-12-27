@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeProblems, encodeProblems, readOutcomeSheet, sameOutcome, sessionTab } from './outcomeSheet'
+import { decodeProblems, encodeProblems, outcomeMark, readOutcomeSheet, rowDecision, rowMark, sessionTab } from './outcomeSheet'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -44,15 +44,32 @@ describe('attendance sheet', () => {
 
   it('knows when a row repeats the recorded outcome', () => {
     const row = { participantId: A, attendance: 'present' as const, minutes: 480, assessment: 'passed' as const, score: 90 }
-    expect(sameOutcome(row, { attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: 90 })).toBe(true)
-    expect(sameOutcome(row, { attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: null })).toBe(false)
+    expect(rowMark(row) === outcomeMark({ attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: 90 })).toBe(true)
+    expect(rowMark(row) === outcomeMark({ attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: null })).toBe(false)
     // The database keeps two decimals. A longer value in the form is the same score.
-    expect(sameOutcome({ ...row, score: 54.019999999999996 }, { attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: 54.02 })).toBe(true)
-    expect(sameOutcome({ ...row, score: 54.03 }, { attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: 54.02 })).toBe(false)
+    expect(rowMark({ ...row, score: 54.019999999999996 }) === outcomeMark({ attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: 54.02 })).toBe(true)
+    expect(rowMark({ ...row, score: 54.03 }) === outcomeMark({ attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: 54.02 })).toBe(false)
     // A changed attendance note alone is a change.
-    expect(sameOutcome({ ...row, detail: 'late_arrival' }, { attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: 90 }, null)).toBe(false)
-    expect(sameOutcome({ ...row, detail: 'late_arrival' }, { attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: 90 }, 'late_arrival')).toBe(true)
-    expect(sameOutcome(row, { attendance_status: 'pending', attended_minutes: null, assessment_status: 'pending', assessment_score: null })).toBe(false)
+    expect(rowMark({ ...row, detail: 'late_arrival' }) === outcomeMark({ attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: 90 }, null)).toBe(false)
+    expect(rowMark({ ...row, detail: 'late_arrival' }) === outcomeMark({ attendance_status: 'present', attended_minutes: 480, assessment_status: 'passed', assessment_score: 90 }, 'late_arrival')).toBe(true)
+    expect(rowMark(row) === outcomeMark({ attendance_status: 'pending', attended_minutes: null, assessment_status: 'pending', assessment_score: null })).toBe(false)
+  })
+
+  it('saves only rows the person changed, and refuses one a colleague changed meanwhile', () => {
+    const recorded = { attendance_status: 'present' as const, attended_minutes: 480, assessment_status: 'passed' as const, assessment_score: null }
+    const row = { participantId: A, attendance: 'present' as const, minutes: 480, assessment: 'passed' as const, score: null }
+    const seen = outcomeMark(recorded)
+    const byColleague = outcomeMark({ ...recorded, attendance_status: 'partial', attended_minutes: 75 })
+    // Left alone: never written, also when the record moved on.
+    expect(rowDecision(row, seen, seen)).toBe('skip')
+    expect(rowDecision(row, seen, byColleague)).toBe('skip')
+    // Changed: saved on the record the person saw, refused on a newer one.
+    expect(rowDecision({ ...row, minutes: 300 }, seen, seen)).toBe('save')
+    expect(rowDecision({ ...row, minutes: 300 }, seen, byColleague)).toBe('refuse')
+    // Both recorded the same result.
+    expect(rowDecision({ ...row, attendance: 'partial', minutes: 75 }, seen, byColleague)).toBe('skip')
+    // A page opened before the release sends no mark.
+    expect(rowDecision({ ...row, minutes: 300 }, '', byColleague)).toBe('save')
   })
 
   it('carries row problems through the address', () => {

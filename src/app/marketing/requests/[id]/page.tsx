@@ -1,3 +1,4 @@
+import { RecordSelect } from '@/components/ui/RecordSelect'
 import { serviceText } from '@/features/marketing/settings'
 import { getMarketingSettings } from '@/features/marketing/settingsQueries'
 import Link from 'next/link'
@@ -107,8 +108,8 @@ export default async function MarketingRequestPage({ params, searchParams }: { p
 
         {mayManage && open ? <ActionForm name="marketing-request-plan" action={planRequestAction} className="workflow-form" aria-label="Owner, priority and due date">{hidden()}
           <div className="field-grid field-grid-three">
-            <label className="field"><span>Marketing owner</span><select name="assignee" defaultValue={request.assigned_to ?? ''}><option value="">Unassigned</option>{people.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</select></label>
-            <label className="field"><span>Priority</span><select name="priority" defaultValue={request.priority}>{PRIORITY_ORDER.map((key) => <option key={key} value={key}>{PRIORITY_LABELS[key]} · {serviceWords[key]}</option>)}</select></label>
+            <label className="field"><span>Marketing owner</span><RecordSelect name="assignee" defaultValue={request.assigned_to ?? ''}><option value="">Unassigned</option>{people.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</RecordSelect></label>
+            <label className="field"><span>Priority</span><RecordSelect name="priority" defaultValue={request.priority}>{PRIORITY_ORDER.map((key) => <option key={key} value={key}>{PRIORITY_LABELS[key]} · {serviceWords[key]}</option>)}</RecordSelect></label>
             <label className="field"><span>Due date</span><input name="needed_by" type="date" defaultValue={request.needed_by} required /></label>
           </div><SubmitButton className="button-secondary">Save owner, priority and due date</SubmitButton></ActionForm> : null}
       </section>

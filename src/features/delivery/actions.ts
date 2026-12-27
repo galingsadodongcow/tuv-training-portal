@@ -6,7 +6,7 @@ import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageDelivery, canSignCertificates } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 import { getAttendanceDetails } from './queries'
-import { encodeProblems, readOutcomeSheet, sameOutcome, SESSION_TABS, type SessionTab, type SheetProblem } from './outcomeSheet'
+import { encodeProblems, readOutcomeSheet, outcomeMark, rowDecision, SESSION_TABS, type SessionTab, type SheetProblem } from './outcomeSheet'
 import type { Participant } from './types'
 
 type NoticeKind = 'message' | 'error'
@@ -552,7 +552,12 @@ export async function recordOutcomeSheetAction(formData: FormData) {
       refused.push({ participantId: row.participantId, reason: 'This participant is not on this session.' })
       continue
     }
-    if (sameOutcome(row, participant, details?.get(row.participantId) ?? null)) continue
+    const decision = rowDecision(row, value(formData, `seen_${row.participantId}`), outcomeMark(participant, details?.get(row.participantId) ?? null))
+    if (decision === 'skip') continue
+    if (decision === 'refuse') {
+      refused.push({ participantId: row.participantId, reason: `A colleague recorded ${participant.attendance_status}, ${participant.attended_minutes ?? 0} minutes, after you opened this sheet. Check with them, or save again to replace it.` })
+      continue
+    }
     const { error } = await supabase.rpc('record_participant_outcome', {
       p_participant_id: row.participantId,
       p_attendance_status: row.attendance,
