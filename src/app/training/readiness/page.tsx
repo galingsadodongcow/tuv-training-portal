@@ -8,7 +8,7 @@ import { Pager } from '@/components/ui/ListParts'
 import { addCalendarDays, currentManilaDate, formatCalendarDay, isDateKey } from '@/features/delivery/calendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { getWebshopFacts } from '@/features/readiness/queries'
-import { AREA_LABELS, classCounts, inWindow, matchesReadiness, READINESS_CLASSES, READINESS_LABELS, READINESS_WINDOWS, readinessRows, sortReadiness, windowSummary, type ReadinessArea, type ReadinessClass, type ReadinessView } from '@/features/readiness/readiness'
+import { AREA_LABELS, classCounts, inWindow, matchesReadiness, READINESS_CLASSES, READINESS_ONLY, READINESS_LABELS, READINESS_WINDOWS, readinessRows, sortReadiness, windowSummary, type ReadinessArea, type ReadinessClass, type ReadinessView } from '@/features/readiness/readiness'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { listHref, pageRows } from '@/lib/listState'
 import { canViewDelivery } from '@/lib/permissions'
@@ -16,7 +16,7 @@ import { canViewDelivery } from '@/lib/permissions'
 export const metadata = { title: 'Training readiness' }
 
 const PATH = '/training/readiness'
-type Query = Partial<Record<'within' | 'from' | 'to' | 'cls' | 'area' | 'owner' | 'offering' | 'q' | 'page', string>>
+type Query = Partial<Record<'within' | 'from' | 'to' | 'cls' | 'area' | 'owner' | 'offering' | 'only' | 'q' | 'page', string>>
 
 const CLASS_STYLE: Record<ReadinessClass, string> = {
   blocked: 'status-returned', critical: 'status-returned', at_risk: 'status-draft', attention: 'status-draft', awaiting: 'status-draft', ready: 'status-active', not_applicable: 'status-inactive',
@@ -41,15 +41,16 @@ export default async function TrainingReadinessPage({ searchParams }: { searchPa
     owner: OWNERS.includes(query.owner as (typeof OWNERS)[number]) ? query.owner : undefined,
     offering: query.offering && query.offering in OFFERINGS ? query.offering : undefined,
     search: query.q?.trim() || undefined,
+    only: query.only && query.only in READINESS_ONLY ? query.only : undefined,
   }
-  const place: Query = { within: custom || within === 30 ? undefined : String(within), from: view.from, to: view.to, cls: view.cls, area: view.area, owner: view.owner, offering: view.offering, q: view.search }
+  const place: Query = { within: custom || within === 30 ? undefined : String(within), from: view.from, to: view.to, cls: view.cls, area: view.area, owner: view.owner, offering: view.offering, q: view.search, only: view.only }
   const period = all.filter((row) => inWindow(row, view))
   const counts = classCounts(period)
   const listed = sortReadiness(all.filter((row) => matchesReadiness(row, view)))
   const page = pageRows(listed, Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1))
   const summary = windowSummary(all)
   const periodText = custom ? `${view.from ? day(view.from) : 'today'} to ${view.to ? day(view.to) : 'the last scheduled session'}` : `the next ${within} days, to ${day(addCalendarDays(today, within))}`
-  const filtered = Boolean(view.cls || view.area || view.owner || view.offering || view.search)
+  const filtered = Boolean(view.cls || view.area || view.owner || view.offering || view.only || view.search)
 
   return (
     <AppShell profile={profile} active="training">
@@ -87,6 +88,7 @@ export default async function TrainingReadinessPage({ searchParams }: { searchPa
           <label className="field"><span>From <small>optional</small></span><input name="from" type="date" defaultValue={view.from ?? ''} min={today} /></label>
           <label className="field"><span>To <small>optional</small></span><input name="to" type="date" defaultValue={view.to ?? ''} min={today} /></label>
           <label className="field"><span>Reason</span><select name="area" defaultValue={view.area ?? ''}><option value="">All reasons</option>{(Object.keys(AREA_LABELS) as ReadinessArea[]).map((key) => <option key={key} value={key}>{AREA_LABELS[key]}</option>)}</select></label>
+          <label className="field"><span>Show</span><select name="only" defaultValue={view.only ?? ''}><option value="">All sessions</option>{Object.entries(READINESS_ONLY).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
           <label className="field"><span>Who acts</span><select name="owner" defaultValue={view.owner ?? ''}><option value="">Anyone</option>{OWNERS.map((key) => <option key={key} value={key}>{key}</option>)}</select></label>
           <label className="field"><span>Offering</span><select name="offering" defaultValue={view.offering ?? ''}><option value="">All offerings</option>{Object.entries(OFFERINGS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
           {filtered || custom || within !== 30 ? <Link className="button button-secondary" href={PATH}>Reset</Link> : null}

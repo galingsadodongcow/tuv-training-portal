@@ -128,4 +128,19 @@ describe('training readiness', () => {
     expect(rows.filter((row) => matchesReadiness(row, { within: 90, search: 'iso-1' }))).toHaveLength(3)
     expect(sortReadiness([...rows].reverse())[0].cls).toBe('blocked')
   })
+
+  it('opens the same sessions the overview counts', () => {
+    const plain = session('2027-01-20')
+    const few = session('2027-01-21')
+    const undecided = session('2027-01-22', { go_status: 'pending' })
+    const alone = session('2027-01-23', { trainer_id: null })
+    const running = session('2027-01-24', { status: 'in_progress', trainer_id: null })
+    const all = [plain, few, undecided, alone, running]
+    const rows = only(all, {}, Object.fromEntries(all.map((item) => [item.id, item === few ? 4 : 5])))
+    const ids = (value: string) => rows.filter((row) => matchesReadiness(row, { only: value })).map((row) => row.session.id).sort()
+    expect(ids('open')).toEqual([plain.id, few.id, undecided.id, alone.id].sort())
+    expect(ids('minimum')).toEqual([few.id])
+    expect(ids('decision')).toEqual([undecided.id])
+    expect(ids('trainer')).toEqual([alone.id])
+  })
 })

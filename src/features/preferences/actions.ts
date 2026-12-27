@@ -38,5 +38,5 @@ export async function changePasswordAction(formData: FormData) {
   const { error } = await supabase.auth.updateUser({ password: text('password') })
   if (error) finish('error', error.code === 'same_password' ? 'The new password is the same as the current one.' : error.code === 'weak_password' ? 'The new password is too weak. Choose a longer one.' : 'The password could not be changed. The current one still works.')
   await supabase.auth.signOut({ scope: 'others' })
-  finish('message', 'Password changed. Other devices are signed out.')
+  finish('message', 'Password changed. Other devices are signed out within one hour.')
 }

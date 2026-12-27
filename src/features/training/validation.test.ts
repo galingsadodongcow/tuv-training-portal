@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseCourse, parsePrice, parseVenue } from './validation'
+import { parseCourse, parsePrice, parseQualifiedUntil, parseVenue } from './validation'
 
 function form(values: Record<string, string>) {
   const data = new FormData()
@@ -29,5 +29,11 @@ describe('training validation', () => {
   it('requires capacity only for physical venues', () => {
     expect(parseVenue(form({ name: 'Teams', venue_type: 'virtual', capacity: '' })).ok).toBe(true)
     expect(parseVenue(form({ name: 'Room A', venue_type: 'physical', capacity: '' })).ok).toBe(false)
+  })
+
+  it('reads the end of a qualification as a date or as no end', () => {
+    expect(parseQualifiedUntil(form({ qualified_until: '' }))).toEqual({ ok: true, value: null })
+    expect(parseQualifiedUntil(form({ qualified_until: '2027-02-28' }))).toEqual({ ok: true, value: '2027-02-28' })
+    expect(parseQualifiedUntil(form({ qualified_until: '2027-02-30' })).ok).toBe(false)
   })
 })

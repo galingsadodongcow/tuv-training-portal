@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchesActive, matchesText, setupPlace, setupReturnPath } from './setup'
+import { isValidQualification, matchesActive, matchesText, setupPlace, setupReturnPath } from './setup'
 
 describe('Setup place', () => {
   it('opens on the training catalogue and its courses', () => {
@@ -36,5 +36,17 @@ describe('Setup filters', () => {
     expect(matchesActive(false, 'inactive')).toBe(true)
     expect(matchesActive(true, 'inactive')).toBe(false)
     expect(matchesActive(false, 'all')).toBe(true)
+  })
+})
+
+describe('qualification that counts', () => {
+  const active = new Set(['t1'])
+  const row = { trainer_id: 't1', qualified_until: null as string | null, is_active: true }
+  it('counts through the last day and not after', () => {
+    expect(isValidQualification(row, active, '2027-01-10')).toBe(true)
+    expect(isValidQualification({ ...row, qualified_until: '2027-01-10' }, active, '2027-01-10')).toBe(true)
+    expect(isValidQualification({ ...row, qualified_until: '2027-01-09' }, active, '2027-01-10')).toBe(false)
+    expect(isValidQualification({ ...row, trainer_id: 't2' }, active, '2027-01-10')).toBe(false)
+    expect(isValidQualification({ ...row, is_active: false }, active, '2027-01-10')).toBe(false)
   })
 })

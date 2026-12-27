@@ -2,7 +2,7 @@ import { currentManilaDate } from '@/features/delivery/calendar'
 import { canViewCampaigns } from '@/lib/permissions'
 import { fetchAll } from '@/lib/supabase/fetchAll'
 import { createClient } from '@/lib/supabase/server'
-import type { Profile } from '@/types/auth'
+import type { Profile, Role } from '@/types/auth'
 import { getQualityData } from './queries'
 import { currentFindings, type CurrentFindings, type RemediationEvent, type RemediationItem } from './remediation'
 import { assess, sortFindings, visibleAreas, withRoleLimits, type Check, type Finding, type QualityArea } from './rules'
@@ -40,11 +40,11 @@ export async function getRemediationEvents(itemId: string): Promise<RemediationE
   return (data ?? []) as RemediationEvent[]
 }
 
-export interface Person { id: string; full_name: string; role: string; is_active: boolean }
+export interface Person { id: string; full_name: string; role: Role; is_active: boolean; is_marketing: boolean }
 
 export async function getPeople(): Promise<Person[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('profiles').select('id, full_name, role, is_active').order('full_name')
+  const { data, error } = await supabase.from('profiles').select('id, full_name, role, is_active, is_marketing').order('full_name')
   if (error) throw new Error('People could not be loaded.')
   return (data ?? []) as Person[]
 }
@@ -59,5 +59,5 @@ export async function getQualityNow(profile: Profile): Promise<QualityNow> {
   const assessed = assess(read.data, today, withRoleLimits(read.sources, profile.role, canViewCampaigns(profile)))
   const findings = sortFindings(assessed.findings.filter((item) => areas.includes(item.area)))
   const checks = assessed.checks.filter((item) => areas.includes(item.area))
-  return { today, areas, findings, checks, current: currentFindings(findings, checks) }
+  return { today, areas, findings, checks, current: currentFindings(findings, checks, profile.role) }
 }

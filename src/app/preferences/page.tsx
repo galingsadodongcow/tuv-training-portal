@@ -33,7 +33,7 @@ export default async function PreferencesPage({ searchParams }: { searchParams: 
         </ActionForm>
       </section>
       <section className="workspace-section" aria-labelledby="password-title">
-        <div className="section-heading"><div><h2 id="password-title">Password</h2><p>At least 8 characters. Other devices are signed out after the change.</p></div></div>
+        <div className="section-heading"><div><h2 id="password-title">Password</h2><p>At least 8 characters. Other devices are signed out within one hour of the change.</p></div></div>
         {/* A plain form: the portal's own form keeps unsaved entries for later, and a password is never kept. */}
         <form action={changePasswordAction} className="workflow-form" aria-label="Change password">
           <label className="field"><span>Current password</span><input name="current" type="password" autoComplete="current-password" required /></label>
@@ -42,9 +42,9 @@ export default async function PreferencesPage({ searchParams }: { searchParams: 
           <SubmitButton>Change password</SubmitButton>
         </form>
       </section>
-      <section className="workspace-section" aria-labelledby="absence-title">
+      {profile.role !== 'auditor' ? <section className="workspace-section" aria-labelledby="absence-title">
         <div className="section-heading"><div><h2 id="absence-title">Absence and cover</h2><p>Name the colleague who takes over while you are away.</p></div><Link className="button button-secondary" href="/absence">Plan an absence</Link></div>
-      </section>
+      </section> : null}
     </AppShell>
   )
 }

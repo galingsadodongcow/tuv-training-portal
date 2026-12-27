@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { currentFindings, displayItemNumber, filterItems, listItems, queueCounts, sortItems, sourceCheck, standing, statusChoices, trackPayload, validationResults, type RemediationItem } from './remediation'
+import { currentFindings, displayItemNumber, filterItems, listItems, mayOwnItem, queueCounts, sortItems, sourceCheck, standing, statusChoices, trackPayload, validationResults, type RemediationItem } from './remediation'
 import type { Check, Finding } from './rules'
 
 const finding = (key: string, ids: string[]): Finding => ({
@@ -98,5 +98,35 @@ describe('remediation register', () => {
     expect(trackPayload(source, new Set(['sap|a'])).map((row) => row.record_id)).toEqual(['b', 'c'])
     expect(trackPayload(source, new Set(), 'c')).toEqual([expect.objectContaining({ finding_key: 'sap', record_id: 'c', record_ref: 'REF-c', record_href: '/customers/c', department: 'Sales', severity: 'high' })])
     expect(displayItemNumber(7)).toBe('REM-00007')
+  })
+})
+
+describe('roles that read only part of the records', () => {
+  const checks = [check('customer-sap-ordered', 'evaluated'), check('customer-sap-prospect', 'evaluated'), check('session-no-trainer', 'evaluated')]
+  const findings = [finding('customer-sap-ordered', ['a']), finding('customer-sap-prospect', ['b'])]
+
+  it('gives Operations no "corrected" for a customer whose draft order it does not read', () => {
+    // Customer b has a draft order. The Administrator finds b with the ordered customers, Operations with the prospects.
+    const seen = currentFindings(findings, checks, 'operations')
+    expect(sourceCheck({ finding_key: 'customer-sap-ordered', record_id: 'b' }, seen)).toBe('present')
+    expect(standing(item({ finding_key: 'customer-sap-ordered', record_id: 'b', status: 'in_progress' }), seen)).toMatchObject({ drift: false, check: 'present' })
+    expect(sourceCheck({ finding_key: 'customer-sap-prospect', record_id: 'b' }, seen)).toBe('present')
+    // In neither list: the number is on record.
+    expect(sourceCheck({ finding_key: 'customer-sap-ordered', record_id: 'gone' }, seen)).toBe('cleared')
+    expect(sourceCheck({ finding_key: 'session-no-trainer', record_id: 'gone' }, seen)).toBe('cleared')
+  })
+
+  it('gives the Manager no "corrected" for sessions, and the Administrator an answer for everything', () => {
+    expect(sourceCheck({ finding_key: 'session-no-trainer', record_id: 'gone' }, currentFindings(findings, checks, 'manager'))).toBe('unknown')
+    expect(sourceCheck({ finding_key: 'customer-sap-ordered', record_id: 'gone' }, currentFindings(findings, checks, 'administrator'))).toBe('cleared')
+  })
+
+  it('offers an item only to people who open and change the register', () => {
+    expect(mayOwnItem({ role: 'operations', is_active: true }, 'customers')).toBe(true)
+    expect(mayOwnItem({ role: 'operations', is_active: false }, 'customers')).toBe(false)
+    expect(mayOwnItem({ role: 'auditor', is_active: true }, 'customers')).toBe(false)
+    expect(mayOwnItem({ role: 'sales', is_active: true }, 'marketing')).toBe(false)
+    expect(mayOwnItem({ role: 'sales', is_marketing: true, is_active: true }, 'marketing')).toBe(true)
+    expect(mayOwnItem({ role: 'sales', is_marketing: true, is_active: true }, 'customers')).toBe(false)
   })
 })

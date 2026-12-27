@@ -1,3 +1,4 @@
+import { formatCalendarDay } from '@/features/delivery/calendar'
 import Link from 'next/link'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { AutoFilters } from '@/components/ui/AutoFilters'
@@ -61,7 +62,7 @@ export function LeadList({ path, query, keep = {}, data, profile }: {
           {[...(mayTake ? [['desk', 'Mine and unassigned'], ['mine', 'Mine']] : []), ['unassigned', 'Unassigned'], ['all', 'All owners']].map(([key, label]) => <option key={key} value={ownerParam(key) ?? ''}>{label}</option>)}
           {salesProfiles.filter((item) => item.id !== profile.id).map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}
         </select></label>
-        <label className="field"><span>Status</span><select name="status" defaultValue={status}><option value="">Open</option><option value="new">New</option><option value="qualified">Qualified</option><option value="quoted">Quoted</option><option value="won">Won</option><option value="lost">Lost</option><option value="all">All, with won and lost</option></select></label>
+        <label className="field"><span>Status</span><select name="status" defaultValue={status}><option value="">Open</option><option value="overdue">Open, follow-up overdue</option><option value="new">New</option><option value="qualified">Qualified</option><option value="quoted">Quoted</option><option value="won">Won</option><option value="lost">Lost</option><option value="all">All, with won and lost</option></select></label>
         {filtered ? <Link className="button button-secondary" href={listHref(path, { ...keep, sort: query.sort, dir: query.dir })}>Reset</Link> : null}
         {canViewSales(profile.role) ? <ExportLink kind="leads" query={query} total={page.total} /> : null}
       </AutoFilters>
@@ -100,7 +101,7 @@ export function LeadList({ path, query, keep = {}, data, profile }: {
               <td data-label="Lead"><Link className="code table-link" href={`/leads/${inquiry.id}`}>{number}</Link><span className="cell-subtitle">{kind(inquiry)}{inquiry.channel ? ` · ${LEAD_CHANNELS[inquiry.channel]}` : ''}</span></td>
               <td data-label="Customer"><Link className="cell-title table-link" href={`/customers/${inquiry.customer_id}`}>{inquiry.customer_name}</Link><span className="cell-subtitle cell-clip" title={inquiry.requirement_summary}>{interest} · {summaryText}</span></td>
               <td data-label="Sales owner">{inquiry.owner_id ? inquiry.owner_name ?? 'Former sales member' : 'Unassigned'}</td>
-              <td data-label="Follow-up">{inquiry.follow_up_on ?? '—'}{inquiry.next_action ? <span className="cell-subtitle">{inquiry.next_action}</span> : null}</td>
+              <td data-label="Follow-up">{inquiry.follow_up_on ? formatCalendarDay(inquiry.follow_up_on, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}{inquiry.next_action ? <span className="cell-subtitle">{inquiry.next_action}</span> : null}</td>
               <td data-label="Status"><span className={`workflow-status status-${inquiry.status}`}>{inquiry.status}</span></td>
               <td data-label="Next step">{step ?? <span className="muted">—</span>}</td>
             </tr>

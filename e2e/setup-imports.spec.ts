@@ -80,13 +80,18 @@ test('a qualification file is read, previewed, recorded only for the chosen row,
   expect(before.some((row) => row[0] === courseCode && row[3] === trainerName)).toBe(false)
 
   // Recording needs a ticked row and the confirmation.
+  const confirmed = batch.getByRole('checkbox', { name: /^I checked the ticked rows/ })
+  await confirmed.check()
   await batch.getByRole('button', { name: 'Record the ticked rows' }).click()
   await expect(ops.getByText('Tick at least one row.')).toBeVisible()
+  // Without the confirmation the browser stops the save, nothing is recorded, and the tick stays.
+  await confirmed.uncheck()
   await batch.getByRole('checkbox', { name: 'Record row 2' }).check()
   await batch.getByRole('button', { name: 'Record the ticked rows' }).click()
-  await expect(ops.getByText('Confirm that you checked the rows against the source.')).toBeVisible()
-  await batch.getByRole('checkbox', { name: 'Record row 2' }).check()
-  await batch.getByRole('checkbox', { name: /^I checked the ticked rows/ }).check()
+  expect(await confirmed.evaluate((box: HTMLInputElement) => box.validity.valueMissing)).toBe(true)
+  await expect(ops.getByText('1 row recorded.')).toHaveCount(0)
+  await expect(batch.getByRole('checkbox', { name: 'Record row 2' })).toBeChecked()
+  await confirmed.check()
   await batch.getByRole('button', { name: 'Record the ticked rows' }).click()
   await expect(ops.getByText('1 row recorded.')).toBeVisible()
   const after = cells(await (await ops.request.get('/administration/qualifications/export')).text())

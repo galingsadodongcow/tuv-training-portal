@@ -1,9 +1,11 @@
-import { readListState, type ListState } from '@/lib/listState'
+import { currentManilaDate } from '@/features/delivery/calendar'
+import { pageRows, readListState, type ListState } from '@/lib/listState'
 import { readListPage, readWholeList, type ListResult } from '@/lib/supabase/listPage'
 import { createClient } from '@/lib/supabase/server'
 import type { Profile } from '@/types/auth'
 import { LEAD_COLUMNS, LEAD_PAGE_SIZE, ownerView, type LeadColumn, type LeadQuery } from './leadList'
 import { CUSTOMER_COLUMNS, type CustomerColumn } from '@/features/customers/customerList'
+import { isOverdueInquiry } from './rules'
 import type { Inquiry } from './types'
 import { duplicateLeadsSince, OPEN_LEAD_STATUSES, similarLeads, type SimilarLead } from './duplicateLeads'
 import { getCustomerLookup } from './customerLookup'
@@ -21,12 +23,19 @@ const directoryState = (query: Query) => readListState(query, CUSTOMER_COLUMNS, 
 
 // What a view asks the database for. The page on screen and its export use the same values.
 const common = (query: Query, state: ListState<string>) => ({ p_search: query.q?.trim() ?? '', p_sort: state.sort, p_dir: state.dir })
-const leadArgs = (query: Query, profile: Profile) => ({ ...common(query, leadState(query)), p_owner: ownerView(query, profile), p_status: query.status ?? '' })
+const leadArgs = (query: Query, profile: Profile) => ({ ...common(query, leadState(query)), p_owner: ownerView(query, profile), p_status: query.status === OVERDUE ? '' : query.status ?? '' })
 const quotationArgs = (query: Query) => ({ ...common(query, quotationState(query)), p_status: query.status ?? '' })
 const orderArgs = (query: Query) => ({ ...common(query, orderState(query)), p_status: query.status ?? '' })
 const directoryArgs = (query: Query) => ({ ...common(query, directoryState(query)), p_stage: query.stage ?? '', p_industry: query.industry ?? '', p_missing_sap: query.sap === 'missing' })
 
-export const exportLeads = (query: Query, profile: Profile) => readWholeList<LeadRow>('lead_list', leadArgs(query, profile))
+/** Open leads whose follow-up date has passed. The database lists the open ones, the date rule is the one of My Work. */
+const OVERDUE = 'overdue'
+
+export async function exportLeads(query: Query, profile: Profile): Promise<LeadRow[]> {
+  const rows = await readWholeList<LeadRow>('lead_list', leadArgs(query, profile))
+  const today = currentManilaDate()
+  return query.status === OVERDUE ? rows.filter((row) => isOverdueInquiry(row, today)) : rows
+}
 export const exportQuotations = (query: Query) => readWholeList<QuotationRow>('quotation_list', quotationArgs(query))
 export const exportOrders = (query: Query) => readWholeList<OrderRow>('order_list', orderArgs(query))
 export const exportCustomers = (query: Query) => readWholeList<DirectoryRow>('customer_directory', directoryArgs(query))
@@ -41,6 +50,10 @@ export async function getLeadList(query: LeadQuery, profile: Profile): Promise<L
     supabase.from('profiles').select('id, full_name').eq('is_active', true).eq('role', 'sales').order('full_name'),
   ])
   if (people.error) throw new Error('The sales team could not be loaded.')
+  if (query.status === OVERDUE) {
+    const page = pageRows(await exportLeads(query, profile), state.page, LEAD_PAGE_SIZE)
+    return { ...result, page, state, owner, salesProfiles: people.data ?? [] }
+  }
   return { ...result, state, owner, salesProfiles: people.data ?? [] }
 }
 

@@ -10,10 +10,12 @@ import { markAllReadAction, prepareDigestAction, savePreferencesAction } from '@
 import { EMAIL_MODES, kindsForRole, NOTIFICATION_KINDS, preferenceFor } from '@/features/notifications/kinds'
 import { getNotificationChoices, getNotifications, getUnreadCount, NOTIFICATION_LIMIT } from '@/features/notifications/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
+import { hasActionQueue } from '@/lib/permissions'
 
 export const metadata = { title: 'Notifications' }
 
-const moment = (value: string) => new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' }).format(new Date(value))
+// The same day format as the text of the notifications, such as 29 Dec 2026.
+const moment = (value: string) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Manila' }).format(new Date(value))
 const VIEWS = { unread: 'Unread', all: 'All', settings: 'Settings' } as const
 
 export default async function NotificationsPage({ searchParams }: { searchParams: Promise<{ tab?: string; message?: string; error?: string }> }) {
@@ -30,7 +32,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
 
   return (
     <AppShell profile={profile}>
-      <div className="page-heading"><div><p className="eyebrow">For you</p><h1>Notifications</h1><p>What changed for you, newest first. Each line opens its record. My Work holds the full list of open work.</p></div></div>
+      <div className="page-heading"><div><p className="eyebrow">For you</p><h1>Notifications</h1><p>What changed for you, newest first. Each line opens its record.{hasActionQueue(profile.role) ? ' My Work holds the full list of open work.' : null}</p></div></div>
       <Notice message={query.message} error={query.error} />
       <nav className="tabs" aria-label="Notification views">
         {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((key) => <Link key={key} href={key === 'unread' ? '/notifications' : `/notifications?tab=${key}`} className={key === tab ? 'tab tab-active' : 'tab'} aria-current={key === tab ? 'page' : undefined}>{VIEWS[key]}</Link>)}
@@ -42,7 +44,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
             {kinds.length === 0 ? <EmptyState>Your role receives no notifications.</EmptyState> : (
               <ActionForm name="notification-choices" action={savePreferencesAction} aria-label="Notification choices">
                 <div className="table-wrap"><table className="stack-table" aria-label="Notification choices">
-                  <thead><tr><th scope="col">Kind</th><th scope="col">In the portal</th><th scope="col">Email</th></tr></thead>
+                  <thead><tr><th scope="col">Kind</th><th scope="col">In the portal</th><th scope="col">Email <small>not sent yet</small></th></tr></thead>
                   <tbody>{kinds.map((kind) => {
                     const chosen = preferenceFor(kind, choices?.preferences ?? [])
                     const { label, detail } = NOTIFICATION_KINDS[kind]
