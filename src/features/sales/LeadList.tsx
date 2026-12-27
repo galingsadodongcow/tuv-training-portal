@@ -86,9 +86,9 @@ export function LeadList({ path, query, keep = {}, data, profile }: {
             // One step per lead: an owner first, then qualify, then the quotation.
             let step: React.ReactNode = null
             if (unassigned && mayAssign && canReassignInquiry(inquiry)) {
-              step = <span className="row-actions"><select name={`owner_${inquiry.id}`} aria-label={`Sales owner for ${number}`} defaultValue=""><option value="">Choose owner</option>{salesProfiles.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select><SubmitButton name="do" value={`assign:${inquiry.id}`} className="button-small" aria-label={`Assign ${number}`}>Assign</SubmitButton>{mayTake ? <SubmitButton name="do" value={`take:${inquiry.id}`} className="button-quiet button-small" aria-label={`Take ${number}`}>Take</SubmitButton> : null}</span>
+              step = <span className="row-actions"><select name={`owner_${inquiry.id}`} aria-label={`Sales owner for ${number}`} defaultValue=""><option value="">Choose owner</option>{salesProfiles.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select><SubmitButton name="do" value={`assign:${inquiry.id}`} className="button-small" aria-label={`Assign ${number}`}>Assign</SubmitButton>{mayTake ? <SubmitButton name="do" value={`take:${inquiry.id}`} className="button-quiet button-small" aria-label={`Take this lead, ${number}`}>Take</SubmitButton> : null}</span>
             } else if (unassigned && mayTake) {
-              step = <SubmitButton name="do" value={`take:${inquiry.id}`} className="button-small" aria-label={`Take ${number}`}>Take this lead</SubmitButton>
+              step = <SubmitButton name="do" value={`take:${inquiry.id}`} className="button-small" aria-label={`Take this lead, ${number}`}>Take this lead</SubmitButton>
             } else if (canWork && inquiry.status === 'new' && !isOrder) {
               step = <SubmitButton name="do" value={`qualify:${inquiry.id}`} className="button-small" aria-label={`Qualify ${number}`}>Qualify</SubmitButton>
             } else if (canWork && !quotation && (inquiry.status === 'qualified' || (inquiry.status === 'new' && isOrder))) {

@@ -5,7 +5,7 @@ import { ActionForm } from '@/components/ui/ActionForm'
 import { Notice } from '@/components/ui/Notice'
 import { RecordSelect } from '@/components/ui/RecordSelect'
 import { SubmitButton } from '@/components/ui/SubmitButton'
-import { saveStartPageAction } from '@/features/preferences/actions'
+import { changePasswordAction, saveStartPageAction } from '@/features/preferences/actions'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { getChosenStartPage } from '@/lib/auth/startPage'
 import { navigationForProfile, startPath } from '@/lib/permissions'
@@ -31,6 +31,16 @@ export default async function PreferencesPage({ searchParams }: { searchParams: 
           </RecordSelect></label>
           <SubmitButton>Save start page</SubmitButton>
         </ActionForm>
+      </section>
+      <section className="workspace-section" aria-labelledby="password-title">
+        <div className="section-heading"><div><h2 id="password-title">Password</h2><p>At least 8 characters. Other devices are signed out after the change.</p></div></div>
+        {/* A plain form: the portal's own form keeps unsaved entries for later, and a password is never kept. */}
+        <form action={changePasswordAction} className="workflow-form" aria-label="Change password">
+          <label className="field"><span>Current password</span><input name="current" type="password" autoComplete="current-password" required /></label>
+          <label className="field"><span>New password</span><input name="password" type="password" autoComplete="new-password" minLength={8} required /></label>
+          <label className="field"><span>New password again</span><input name="confirmation" type="password" autoComplete="new-password" minLength={8} required /></label>
+          <SubmitButton>Change password</SubmitButton>
+        </form>
       </section>
       <section className="workspace-section" aria-labelledby="absence-title">
         <div className="section-heading"><div><h2 id="absence-title">Absence and cover</h2><p>Name the colleague who takes over while you are away.</p></div><Link className="button button-secondary" href="/absence">Plan an absence</Link></div>

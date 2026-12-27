@@ -20,7 +20,7 @@ export function LeadOwner({ inquiry, profile, salesProfiles, returnTo }: {
   const assign = <ActionForm name="sales-leadowner-1" action={assignInquiryAction} className="row-actions">{hidden}<RecordSelect name="owner_id" aria-label={`${inquiry.owner_id ? 'New owner' : 'Sales owner'} for ${number}`} required defaultValue={inquiry.owner_id ?? ''}><option value="" disabled>Choose owner</option>{salesProfiles.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</RecordSelect><SubmitButton className="button-quiet button-small">{inquiry.owner_id ? 'Save owner' : 'Assign'}</SubmitButton></ActionForm>
   return <>
     {inquiry.owner_id ? owner?.full_name ?? 'Former sales member' : 'Unassigned'}
-    {isUnassignedLead(inquiry) && canTakeLeads(profile) ? <ActionForm name="sales-leadowner-2" action={claimInquiryAction}>{hidden}<SubmitButton className="button-small" aria-label={`Take ${number}`}>Take this lead</SubmitButton></ActionForm> : null}
+    {isUnassignedLead(inquiry) && canTakeLeads(profile) ? <ActionForm name="sales-leadowner-2" action={claimInquiryAction}>{hidden}<SubmitButton className="button-small" aria-label={`Take this lead, ${number}`}>Take this lead</SubmitButton></ActionForm> : null}
     {canAssignLeads(profile) && canReassignInquiry(inquiry) ? inquiry.owner_id ? <details><summary>Reassign</summary>{assign}</details> : assign : null}
   </>
 }

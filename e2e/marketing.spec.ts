@@ -32,7 +32,7 @@ test('sales asks marketing for support and marketing answers', async ({ browser 
   await expect(rep.getByRole('button', { name: 'Send request' })).toHaveCount(0)
   await expect(rep.getByRole('row').filter({ hasText: title })).toHaveCount(1)
   await rep.goto('/marketing?tab=webshop')
-  await expect(rep.getByRole('link', { name: /^Record Docebo listing/ })).toHaveCount(0)
+  await expect(rep.getByRole('link', { name: /Docebo listing for/ })).toHaveCount(0)
 
   // Each requester follows only their own requests.
   await operations.goto('/marketing?tab=queue&view=all')
@@ -66,8 +66,8 @@ test('marketing marks a public session live once its product and listing exist',
   const products = `/marketing?tab=products&q=${encodeURIComponent(title)}`
   const listingForm = marketing.getByRole('form', { name: 'Record Docebo listing' })
   const productForm = marketing.getByRole('form', { name: 'Record PIMCore product' })
-  const openListing = () => row.getByRole('link', { name: 'Record Docebo listing for SES-00003' }).click()
-  const openProduct = () => marketing.getByRole('row').filter({ hasText: title }).getByRole('link', { name: /^Record PIMCore product/ }).click()
+  const openListing = () => row.getByRole('link', { name: 'Docebo listing for SES-00003' }).click()
+  const openProduct = () => marketing.getByRole('row').filter({ hasText: title }).getByRole('link', { name: /PIMCore product for/ }).click()
 
   // A repeat run starts with both records live.
   await openListing()

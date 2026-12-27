@@ -154,7 +154,7 @@ test('the attendance rule of a course is set in Setup with the name of its appro
   // A course no other test uses. Set a rule and put it back.
   const setRule = async (percent: string, allowed: string, note: string) => {
     await admin.goto('/administration?tab=catalogue&q=ESG-FOUND')
-    await admin.getByRole('link', { name: /^Set attendance rule for/ }).first().click()
+    await admin.getByRole('link', { name: /attendance rule for/ }).first().click()
     const form = admin.getByRole('form', { name: 'Set attendance rule' })
     await form.locator('input[name="minimum_percent"]').fill(percent)
     await form.locator('select[name="override_allowed"]').selectOption(allowed)
@@ -163,7 +163,7 @@ test('the attendance rule of a course is set in Setup with the name of its appro
     await saved(admin, 'Attendance rule saved.')
   }
   await setRule('100', 'false', 'Browser test of the rule form')
-  await expect(admin.getByRole('link', { name: /^Set attendance rule for/ }).first()).toHaveText('100%, no override')
+  await expect(admin.getByRole('link', { name: /attendance rule for/ }).first()).toHaveText('100%, no override')
   await setRule('', 'true', 'Browser test put the rule back')
-  await expect(admin.getByRole('link', { name: /^Set attendance rule for/ }).first()).toHaveText('Not set')
+  await expect(admin.getByRole('link', { name: /attendance rule for/ }).first()).toHaveText('Not set')
 })
