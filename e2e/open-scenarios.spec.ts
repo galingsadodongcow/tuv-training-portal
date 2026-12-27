@@ -201,7 +201,11 @@ test('a Sales list exports every row of the view on screen, and only for a role 
     expect(text.replace('\uFEFF', '').startsWith(`${column},`)).toBe(true)
     // Requirements hold line breaks inside quotes, so records are counted by their number at the line start.
     const lines = text.trim().split('\r\n').length - 1
-    expect(lines, kind).toBe(total)
+    // Other tests write records at the same time. The file holds every row counted before it, and none beyond the count after it.
+    await rep.reload()
+    const after = Number((await link.innerText()).match(/\d+/)?.[0])
+    expect(lines, kind).toBeGreaterThanOrEqual(Math.min(total, after))
+    expect(lines, kind).toBeLessThanOrEqual(Math.max(total, after))
   }
   expect((await request.get('/api/exports/leads', { maxRedirects: 0 })).status()).not.toBe(200)
 })

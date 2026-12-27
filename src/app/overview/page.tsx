@@ -13,6 +13,7 @@ import { isOpenRequest } from '@/features/marketing/rules'
 import { marketingRows } from '@/features/marketing/workspace'
 import { operationsReadiness } from '@/features/workspaces/derive'
 import { deliverySection, financeSection, salesSection, withAllowedLinks, type OverviewSection } from '@/features/workspaces/overview'
+import { certificatesForSignOff, missedTimeForDecision } from '@/features/approvals/inbox'
 import { getBidRequests } from '@/features/bids/queries'
 import { getEvaluations } from '@/features/evaluations/queries'
 import { formatRating } from '@/features/evaluations/rules'
@@ -132,25 +133,8 @@ export default async function OverviewPage({
   }
   const overview = withAllowedLinks(sections, allowedPaths)
   const pnlsForSignOff = canSignPnl(profile) ? pnls.filter((item) => item.status === 'pending_approval').length : 0
-  const certificatesForSignOff = canSignCertificates(profile) ? delivery.certificateSignoffs.filter((item) => !item.signed_at).flatMap((item) => {
-    const session = delivery.sessions.find((candidate) => candidate.id === item.session_id)
-    const ready = delivery.participants.filter((participant) => participant.session_id === item.session_id && participant.certificate_status === 'eligible').length
-    return session && ready ? [{ session, ready, requestedAt: item.requested_at }] : []
-  }) : []
-  const missedTimeCutoff = new Date().getTime() - 60 * 86_400_000
-  // The same test as on the session page: completed, partial attendance, assessment in order, no certificate yet.
-  const noOverride = new Set(delivery.courses.filter((course) => course.attendance_rule?.overrideAllowed === false).map((course) => course.id))
-  const missedTimeForDecision = canSignCertificates(profile) && delivery.decisionRule ? delivery.sessions.flatMap((session) => {
-    // A course under an accreditation requirement takes no management decision.
-    if (noOverride.has(session.course_id)) return []
-    if (session.status !== 'in_progress' && session.status !== 'completed') return []
-    // A row left without a decision drops off the list 60 days after the training.
-    if (new Date(session.ends_at).getTime() < missedTimeCutoff) return []
-    const names = delivery.participants.filter((participant) => participant.session_id === session.id && participant.status === 'completed'
-      && participant.attendance_status === 'partial' && participant.certificate_status === 'not_eligible'
-      && (participant.assessment_status === 'passed' || participant.assessment_status === 'not_required')).map((participant) => participant.full_name)
-    return names.length ? [{ session, names }] : []
-  }) : []
+  const certificatesWaiting = canSignCertificates(profile) ? certificatesForSignOff(delivery) : []
+  const missedTimeWaiting = canSignCertificates(profile) ? missedTimeForDecision(delivery, new Date()) : []
   const discountsForApproval = canApproveDiscount(profile) ? commercial.quotations.filter((item) => item.approval_status === 'pending') : []
   const bidsForApproval = bids.filter((item) => item.status === 'pending_approval').length
   const mode: ReportingMode = query.mode === 'simulation' ? 'simulation' : 'live'
@@ -234,17 +218,17 @@ export default async function OverviewPage({
       {pnlsForSignOff ? <div className="alert" role="status"><Link className="table-link" href="/pnl">{pnlsForSignOff} session PnL {pnlsForSignOff === 1 ? 'waits' : 'wait'} for your sign-off</Link></div> : null}
       {bidsForApproval ? <div className="alert" role="status"><Link className="table-link" href="/rfq">{bidsForApproval} RFQ or RFP {bidsForApproval === 1 ? 'response waits' : 'responses wait'} for your approval</Link></div> : null}
 
-      {certificatesForSignOff.length ? (
+      {certificatesWaiting.length ? (
         <section className="workspace-section" aria-labelledby="certificate-signoff-title">
           <div className="section-heading"><div><h2 id="certificate-signoff-title">Certificates waiting for your sign-off</h2><p>Operations prepared these certificates. Open the session, check the results and sign.</p></div></div>
-          <div className="table-wrap"><table><thead><tr><th>Session</th><th>Course</th><th>Certificates</th><th>Asked</th></tr></thead><tbody>{certificatesForSignOff.map((item) => <tr key={item.session.id}><td><Link className="code table-link" href={`/training/sessions/${item.session.id}?tab=attendance`}>{displaySessionNumber(item.session.session_number)}</Link></td><td>{delivery.courses.find((course) => course.id === item.session.course_id)?.title ?? '—'}</td><td>{item.ready}</td><td>{formatSessionDate(item.requestedAt)}</td></tr>)}</tbody></table></div>
+          <div className="table-wrap"><table><thead><tr><th>Session</th><th>Course</th><th>Certificates</th><th>Asked</th></tr></thead><tbody>{certificatesWaiting.map((item) => <tr key={item.session.id}><td><Link className="code table-link" href={`/training/sessions/${item.session.id}?tab=attendance`}>{displaySessionNumber(item.session.session_number)}</Link></td><td>{delivery.courses.find((course) => course.id === item.session.course_id)?.title ?? '—'}</td><td>{item.ready}</td><td>{formatSessionDate(item.requestedAt)}</td></tr>)}</tbody></table></div>
         </section>
       ) : null}
 
-      {missedTimeForDecision.length ? (
+      {missedTimeWaiting.length ? (
         <section className="workspace-section" aria-labelledby="missed-time-title">
           <div className="section-heading"><div><h2 id="missed-time-title">Missed time: your decision</h2><p>These participants missed part of the training. Open the session and grant a certificate, or leave the row. A row drops off 60 days after the training.</p></div></div>
-          <div className="table-wrap"><table><thead><tr><th>Session</th><th>Course</th><th>Participants</th></tr></thead><tbody>{missedTimeForDecision.map((item) => <tr key={item.session.id}><td><Link className="code table-link" href={`/training/sessions/${item.session.id}?tab=attendance`}>{displaySessionNumber(item.session.session_number)}</Link></td><td>{delivery.courses.find((course) => course.id === item.session.course_id)?.title ?? '—'}</td><td>{item.names.join(', ')}</td></tr>)}</tbody></table></div>
+          <div className="table-wrap"><table><thead><tr><th>Session</th><th>Course</th><th>Participants</th></tr></thead><tbody>{missedTimeWaiting.map((item) => <tr key={item.session.id}><td><Link className="code table-link" href={`/training/sessions/${item.session.id}?tab=attendance`}>{displaySessionNumber(item.session.session_number)}</Link></td><td>{delivery.courses.find((course) => course.id === item.session.course_id)?.title ?? '—'}</td><td>{item.names.join(', ')}</td></tr>)}</tbody></table></div>
         </section>
       ) : null}
 

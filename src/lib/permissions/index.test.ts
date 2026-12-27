@@ -125,6 +125,16 @@ describe('permissions', () => {
     expect(canAssignLeads(profile('manager'))).toBe(false)
   })
 
+  it('opens the approval inbox for the manager role only', () => {
+    const profile = (role: Profile['role'], is_sales_supervisor = false): Profile => ({ id: role, full_name: role, role, is_active: true, is_sales_supervisor })
+    for (const who of [profile('administrator'), profile('operations'), profile('sales'), profile('sales', true), profile('auditor')]) {
+      expect(access.canViewApprovals(who)).toBe(false)
+      expect(navigationForProfile(who).some((item) => item.area === 'approvals')).toBe(false)
+    }
+    expect(access.canViewApprovals(profile('manager'))).toBe(true)
+    expect(navigationForProfile(profile('manager')).map((item) => item.href)).toContain('/approvals')
+  })
+
   it('separates PnL confirmation from sign-off and hides margin from sales reps', () => {
     const profile = (role: Profile['role'], is_sales_supervisor = false): Profile => ({ id: role, full_name: role, role, is_active: true, is_sales_supervisor })
     expect(canSignPnl(profile('manager'))).toBe(true)
