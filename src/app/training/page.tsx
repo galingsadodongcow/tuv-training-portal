@@ -1,3 +1,4 @@
+import { RoomFit } from '@/features/delivery/RoomFit'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import Link from 'next/link'
@@ -102,11 +103,12 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
               <label className="field"><span>Room <small>optional; physical only</small></span><select name="room_id" defaultValue=""><option value="">Venue-wide booking</option>{workspace.rooms.map((item) => <option value={item.id} key={item.id}>{workspace.venues.find((venue) => venue.id === item.venue_id)?.name} · {item.name} · max {item.capacity}</option>)}</select></label>
               <label className="field"><span>Capacity</span><input name="capacity" type="number" min="1" required /></label>
               <label className="field"><span>Minimum participants</span><input name="minimum_participants" type="number" min="1" defaultValue="8" required /></label>
+              <RoomFit venues={workspace.venues} rooms={workspace.rooms} />
               <label className="field"><span>Starts (Manila time)</span><input name="starts_at" type="datetime-local" required /></label>
               <label className="field"><span>Ends (Manila time)</span><input name="ends_at" type="datetime-local" required /></label>
               <label className="field field-wide"><span>Delivery notes</span><textarea name="notes" rows={3} maxLength={2000} placeholder="Session purpose, joining instructions, or internal brief" /></label>
             </div>
-            <p className="form-help">The database checks qualification, trainer availability, room/venue capacity, and overlapping schedule blocks before saving.</p>
+            <p className="form-help">The database checks qualification, trainer availability and overlapping schedule blocks before saving. Seats above the room save as a draft with a warning.</p>
             <SubmitButton>Create draft session</SubmitButton>
           </ActionForm>
         </section>
@@ -124,11 +126,12 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
                 <label className="field"><span>Qualified trainer</span><select name="trainer_id" required defaultValue=""><option value="" disabled>Select trainer</option>{workspace.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
                 <label className="field"><span>Venue</span><select name="venue_id" required defaultValue=""><option value="" disabled>Select venue</option>{workspace.venues.map((item) => <option value={item.id} key={item.id}>{item.name} · {item.venue_type}{item.capacity ? ` · max ${item.capacity}` : ''}</option>)}</select></label>
                 <label className="field"><span>Capacity</span><input name="capacity" type="number" min="1" required /></label>
+                <RoomFit venues={workspace.venues} rooms={workspace.rooms} />
                 <label className="field"><span>Starts (Manila time)</span><input name="starts_at" type="datetime-local" required /></label>
                 <label className="field"><span>Ends (Manila time)</span><input name="ends_at" type="datetime-local" required /></label>
                 <label className="field field-wide"><span>Delivery notes</span><textarea name="notes" rows={3} maxLength={2000} placeholder="Trainer brief, room instructions, or joining details" /></label>
               </div>
-              <p className="form-help">The database verifies trainer qualification, venue type and capacity, ordered headcount, and overlapping bookings before saving.</p>
+              <p className="form-help">The database verifies trainer qualification, venue type, ordered headcount, and overlapping bookings before saving. Seats above the room save as a draft with a warning.</p>
               <SubmitButton>Schedule session</SubmitButton>
             </ActionForm>
           )}

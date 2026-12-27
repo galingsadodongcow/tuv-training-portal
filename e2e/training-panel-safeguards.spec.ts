@@ -210,9 +210,9 @@ test('seats above the usual limit get a warning and still save', async ({ browse
 
   await expect(seatsForm(page)).toContainText('Usual limit: 20 seats for public trainings.')
   await seatsForm(page).locator('input[name="capacity"]').fill('25')
-  await expect(seatsForm(page).getByRole('status')).toContainText('25 seats is above the usual 20 for public trainings. You can still save.')
+  await expect(seatsForm(page).getByRole('status')).toContainText('25 seats is above the usual 20 for public trainings. This limit is advice only.')
   await seatsForm(page).locator('input[name="capacity"]').fill('20')
-  await expect(seatsForm(page).getByText('You can still save.')).toHaveCount(0)
+  await expect(seatsForm(page).getByText('This limit is advice only.')).toHaveCount(0)
 
   await seatsForm(page).locator('input[name="capacity"]').fill('25')
   await seatsForm(page).getByRole('button', { name: 'Save venue and seats' }).click()
