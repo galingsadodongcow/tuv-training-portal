@@ -56,7 +56,7 @@ test('Operations corrects a course and gives a qualification an end date', async
   await expect(row(page, code)).not.toContainText('Ended')
 })
 
-test('the auditor finds a category change and downloads the entries of the view', async ({ browser }) => {
+test('the auditor finds a category change and downloads the entries of the view', async ({ browser, browserName }) => {
   test.setTimeout(60_000)
   const [operations, auditor] = await Promise.all([signedIn(browser, OPERATIONS), signedIn(browser, AUDITOR)])
   const name = `Audit category ${Date.now()}`
@@ -68,10 +68,17 @@ test('the auditor finds a category change and downloads the entries of the view'
 
   await auditor.goto('/audit?module=setup')
   await expect(row(auditor, name).first()).toBeVisible()
-  const download = auditor.waitForEvent('download')
-  await auditor.getByRole('link', { name: /^Download \d+ entr(y|ies) \(CSV\)$/ }).click()
-  const file = await readFile((await (await download).path())!, 'utf8')
-  expect(file).toContain(name)
+  const link = auditor.getByRole('link', { name: /^Download \d+ entr(y|ies) \(CSV\)$/ })
+  const answer = await auditor.request.get((await link.getAttribute('href'))!)
+  expect(answer.status()).toBe(200)
+  expect(answer.headers()['content-disposition']).toMatch(/^attachment; filename="audit-trail-\d{4}-\d{2}-\d{2}\.csv"$/)
+  expect(await answer.text()).toContain(name)
+  // WebKit under Playwright on Linux receives the file (200, attachment) and raises no download event, so the click is checked on the other engines.
+  if (browserName !== 'webkit') {
+    const download = auditor.waitForEvent('download')
+    await link.click()
+    expect(await readFile((await (await download).path())!, 'utf8')).toContain(name)
+  }
 })
 
 test('the audit file is closed to a role without the audit trail', async ({ browser }) => {
