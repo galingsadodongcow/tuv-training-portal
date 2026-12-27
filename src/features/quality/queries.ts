@@ -36,7 +36,7 @@ export async function getQualityData(): Promise<QualityRead> {
     read('prices', () => fetchAll<QualityData['prices'][number]>((from, to) => supabase.from('course_prices').select('course_id, is_active').order('id').range(from, to))),
     read('trainers', () => fetchAll<QualityData['trainers'][number]>((from, to) => supabase.from('trainers').select('id, name, is_active').order('name').order('id').range(from, to))),
     read('qualifications', () => fetchAll<QualityData['qualifications'][number]>((from, to) => supabase.from('trainer_courses').select('trainer_id, course_id, qualified_until, is_active').order('id').range(from, to))),
-    read('sessions', () => fetchAll<{ id: string; session_number: number; course_id: string; trainer_id: string | null; status: string; offering_type: string; publication_status: string; starts_at: string }>((from, to) => supabase.from('sessions').select('id, session_number, course_id, trainer_id, status, offering_type, publication_status, starts_at').order('starts_at').order('id').range(from, to))),
+    read('sessions', () => fetchAll<{ id: string; session_number: number; course_id: string; trainer_id: string | null; status: string; offering_type: string; publication_status: string; starts_at: string; ends_at: string }>((from, to) => supabase.from('sessions').select('id, session_number, course_id, trainer_id, status, offering_type, publication_status, starts_at, ends_at').order('starts_at').order('id').range(from, to))),
     read('blocks', () => fetchAll<QualityData['blocks'][number]>((from, to) => supabase.from('session_schedule_blocks').select('session_id, trainer_id, starts_at, ends_at').not('trainer_id', 'is', null).order('starts_at').order('id').range(from, to))),
     read('customers', () => fetchAll<QualityData['customers'][number]>((from, to) => supabase.from('customers').select('id, name, status, sap_customer_number').order('name').order('id').range(from, to))),
     read('contacts', () => fetchAll<QualityData['contacts'][number]>((from, to) => supabase.from('contacts').select('id, customer_id, full_name, email, phone, is_active').order('id').range(from, to))),
@@ -50,7 +50,7 @@ export async function getQualityData(): Promise<QualityRead> {
   ])
   const data: QualityData = {
     courses, categories, prices, trainers, qualifications,
-    sessions: sessions.map((session) => ({ ...session, session_number: displaySessionNumber(session.session_number), starts_on: sessionDateKey(session) })),
+    sessions: sessions.map((session) => ({ ...session, session_number: displaySessionNumber(session.session_number), starts_on: sessionDateKey(session), ends_on: manilaDateKey(session.ends_at) })),
     blocks: blocks.map((block) => ({ ...block, starts_on: manilaDateKey(block.starts_at) })),
     customers, contacts,
     leads: leads.map((lead) => ({ ...lead, inquiry_number: displayNumber('INQ', lead.inquiry_number) })),
