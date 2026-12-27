@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 
-/** A person released by a cancelled session, with who must hear about it. */
+/** A person released by a cancelled session, or left on the waitlist of a completed one, with who must hear about it. */
 export interface CancellationFollowup {
   participant_id: string
   participant_number: number

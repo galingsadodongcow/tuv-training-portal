@@ -8,8 +8,8 @@ import { AppShell } from '@/components/AppShell'
 import { LeadList } from '@/features/sales/LeadList'
 import { OrderList, QuotationList } from '@/features/sales/SalesLists'
 import { createInquiryAction } from '@/features/sales/actions'
-import { getInquiryFormOptions, getLeadList, getOrderList, getQuotationList, getSalesCounts } from '@/features/sales/listQueries'
-import { LEAD_CHANNELS } from '@/features/sales/rules'
+import { getInquiryFormOptions, getLeadList, getOrderList, getQuotationList, getSalesCounts, getSimilarLeads } from '@/features/sales/listQueries'
+import { displayNumber, LEAD_CHANNELS } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canAssignLeads, canViewSales, canWriteSales } from '@/lib/permissions'
 
@@ -21,14 +21,14 @@ const TABS = [
   { key: 'orders', label: 'Orders', note: 'The order status shows who holds the order.' },
 ] as const
 
-type Search = { message?: string; error?: string; tab?: string; new?: string; customer?: string; q?: string; owner?: string; status?: string; sort?: string; dir?: string; page?: string }
+type Search = { message?: string; error?: string; tab?: string; new?: string; customer?: string; course?: string; check?: string; q?: string; owner?: string; status?: string; sort?: string; dir?: string; page?: string }
 
 export default async function SalesPage({ searchParams }: { searchParams: Promise<Search> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
   if (!canViewSales(profile.role)) redirect('/')
 
-  const { message, error, tab: askedTab, new: askedNew, customer: askedCustomer, ...query } = await searchParams
+  const { message, error, tab: askedTab, new: askedNew, customer: askedCustomer, course: askedCourse, check, ...query } = await searchParams
   const tab = TABS.find((item) => item.key === askedTab) ?? TABS[0]
   const mayWrite = canWriteSales(profile)
   const showNew = mayWrite && askedNew === '1'
@@ -42,6 +42,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   ])
   // "New inquiry" on a customer page opens the form with that customer chosen.
   const forCustomer = form?.customers.find((item) => item.id === askedCustomer)
+  const similar = forCustomer && check === '1' ? await getSimilarLeads(forCustomer.id, askedCourse ?? null) : []
+  const ownerNames = new Map((form?.salesProfiles ?? []).map((item) => [item.id, item.full_name]))
   const keep = { tab: tab.key === 'pipeline' ? undefined : tab.key }
 
   return (
@@ -56,6 +58,12 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       {showNew ? (
         <section className="workspace-section" aria-labelledby="new-inquiry">
           <div className="section-heading"><div><h2 id="new-inquiry">New inquiry</h2><p>Search the customer directory before creating another company.</p></div><div className="heading-actions"><Link className="table-link" href="/customers">Open customers</Link><Link className="button button-secondary button-small" href="/sales">Close</Link></div></div>
+          {similar.length ? (
+            <div className="next-action" role="group" aria-labelledby="similar-leads-title"><div>
+              <strong id="similar-leads-title">{similar.length === 1 ? 'One open lead looks the same' : `${similar.length} open leads look the same`}</strong>
+              <ul className="plain-list">{similar.slice(0, 5).map((lead) => <li key={lead.id}><Link className="table-link" href={`/leads/${lead.id}`}>{displayNumber('INQ', lead.inquiry_number)}</Link> · {lead.owner_id ? ownerNames.get(lead.owner_id) ?? 'Another colleague' : 'No owner yet'} · {lead.requirement_summary.slice(0, 120)}</li>)}</ul>
+            </div></div>
+          ) : null}
           <ActionForm name="sales-1" action={createInquiryAction} className="workflow-form">
             <div className="field-grid field-grid-three">
               <label className="field"><span>Channel</span><select name="channel" required defaultValue=""><option value="" disabled>Choose channel</option>{Object.entries(LEAD_CHANNELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
@@ -71,6 +79,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
               <label className="field"><span>Follow-up date</span><input name="follow_up_on" type="date" /></label>
               {canAssignLeads(profile) ? <label className="field"><span>Sales owner</span><select name="owner_id" defaultValue=""><option value="">Assign later</option>{(form?.salesProfiles ?? []).map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></label> : null}
             </div>
+            {similar.length ? <label className="check-field"><input type="checkbox" name="confirm_duplicate" value="yes" /> <span>This is a new requirement, not a repeat</span></label> : null}
             <SubmitButton disabled={!form?.customers.length}>Record inquiry</SubmitButton>
           </ActionForm>
         </section>

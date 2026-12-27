@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { startTransition, useActionState, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { LEARNING_TYPE_LABELS } from '@/features/training/types'
@@ -72,6 +73,11 @@ function Check({ preview, courses, customers, pending, onSave }: {
     <section className="workspace-section" aria-labelledby="check-title">
       <div className="section-heading"><div><h2 id="check-title">2. Check the {isOrder ? 'webshop order' : 'online enquiry'}</h2><p>{preview.subject}</p></div><span className="summary-chip">{isOrder ? 'Webshop order' : 'Online enquiry'}</span></div>
       {email.warnings.length ? <div className="alert alert-error" role="status">{email.warnings.map((warning) => <div key={warning}>{warning}</div>)}</div> : null}
+
+      {preview.similar.length ? <div className="next-action" role="group" aria-label="Open leads that look the same"><div>
+        <strong>This customer has {preview.similar.length === 1 ? 'an open lead' : 'open leads'} from the last 30 days. Save only when this email is a new requirement.</strong>
+        <ul className="plain-list">{preview.similar.map((lead) => <li key={lead.id}><Link className="table-link" href={`/leads/${lead.id}`} target="_blank">{lead.label}</Link></li>)}</ul>
+      </div></div> : null}
 
       <h3>Customer and contact</h3>
       <div className="field-grid field-grid-three">

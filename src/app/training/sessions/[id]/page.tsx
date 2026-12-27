@@ -65,7 +65,7 @@ export default async function SessionDetailPage({
   const [{ id }, notice, workspace] = await Promise.all([params, searchParams, getDeliveryWorkspace()])
   const session = workspace.sessions.find((item) => item.id === id)
   if (!session) notFound()
-  const released = session.status === 'cancelled' ? ((await getCancellationFollowups()) ?? []).filter((item) => item.session_id === session.id) : []
+  const released = ['cancelled', 'completed'].includes(session.status) ? ((await getCancellationFollowups()) ?? []).filter((item) => item.session_id === session.id) : []
 
   const canManage = canManageDelivery(profile.role)
   // A fixed order, so that rows stay in place after a save.
@@ -198,7 +198,7 @@ export default async function SessionDetailPage({
       </div>
       ) : null}
 
-      {released.length ? <CancellationFollowups rows={released} sessionId={session.id} tab={tab} canManage={canManage} salesNames={new Map(workspace.profiles.map((item) => [item.id, item.full_name]))} /> : null}
+      {released.length ? <CancellationFollowups rows={released} sessionId={session.id} tab={tab} canManage={canManage} completed={session.status === 'completed'} salesNames={new Map(workspace.profiles.map((item) => [item.id, item.full_name]))} /> : null}
 
       {tab === 'participants' ? (
         <>

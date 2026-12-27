@@ -5,6 +5,7 @@ import type { Profile } from '@/types/auth'
 import { LEAD_COLUMNS, LEAD_PAGE_SIZE, ownerView, type LeadColumn, type LeadQuery } from './leadList'
 import { CUSTOMER_COLUMNS, type CustomerColumn } from '@/features/customers/customerList'
 import type { Inquiry } from './types'
+import { duplicateLeadsSince, OPEN_LEAD_STATUSES, similarLeads, type SimilarLead } from './duplicateLeads'
 
 type Query = Record<string, string | undefined>
 
@@ -68,6 +69,15 @@ export async function getInquiryFormOptions() {
     courses: (courses.data ?? []) as { id: string; code: string; title: string }[],
     salesProfiles: people.data ?? [],
   }
+}
+
+/** Open leads of the last 30 days that a new inquiry of this customer possibly repeats, newest first. */
+export async function getSimilarLeads(customerId: string, courseId: string | null): Promise<SimilarLead[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('inquiries').select('id, inquiry_number, course_id, owner_id, status, requirement_summary, created_at')
+    .eq('customer_id', customerId).in('status', [...OPEN_LEAD_STATUSES]).gte('created_at', duplicateLeadsSince(new Date())).order('created_at', { ascending: false }).limit(200)
+  if (error) throw new Error('The open leads of this customer could not be read.')
+  return similarLeads((data ?? []) as SimilarLead[], courseId)
 }
 
 export interface DirectoryRow { id: string; name: string; email_domain: string | null; industry: string | null; address: string | null; sap_customer_number: string | null; status: string; active_contacts: number; first_contact: string | null; open_leads: number; first_open_lead: string | null; orders: number; stage: 'prospect' | 'customer' | 'archived' }

@@ -1,3 +1,5 @@
+import { tidyName } from '../../lib/text'
+
 export const PARTICIPANT_IMPORT_HEADERS = ['full_name', 'email', 'phone', 'employee_reference'] as const
 
 export interface ParticipantImportRow {
@@ -64,7 +66,7 @@ export function parseParticipantCsv(csv: string): { rows: ParticipantImportRow[]
     const get = (name: string) => index(name) < 0 ? '' : (cells[index(name)] ?? '').trim()
     const row: ParticipantImportRow = {
       line: offset + 2,
-      full_name: get('full_name'),
+      full_name: tidyName(get('full_name')),
       email: get('email'),
       phone: get('phone'),
       employee_reference: get('employee_reference'),
