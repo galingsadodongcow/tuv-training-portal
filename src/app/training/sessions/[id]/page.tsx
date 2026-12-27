@@ -30,6 +30,8 @@ import {
 import { sessionDateKey } from '@/features/delivery/calendar'
 import { OutcomeSheetTools, RowProblem } from '@/features/delivery/OutcomeSheetTools'
 import { decodeProblems, sessionTab } from '@/features/delivery/outcomeSheet'
+import { CancellationFollowups } from '@/features/delivery/CancellationFollowups'
+import { getCancellationFollowups } from '@/features/delivery/followups'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { displayParticipantNumber, displaySessionNumber, formatSessionDate, formatSessionTime, sessionSeatSummary } from '@/features/delivery/rules'
 import { displayNumber } from '@/features/sales/rules'
@@ -60,6 +62,7 @@ export default async function SessionDetailPage({
   const [{ id }, notice, workspace] = await Promise.all([params, searchParams, getDeliveryWorkspace()])
   const session = workspace.sessions.find((item) => item.id === id)
   if (!session) notFound()
+  const released = session.status === 'cancelled' ? ((await getCancellationFollowups()) ?? []).filter((item) => item.session_id === session.id) : []
 
   const canManage = canManageDelivery(profile.role)
   // A fixed order, so that rows stay in place after a save.
@@ -186,6 +189,8 @@ export default async function SessionDetailPage({
         ) : <aside className="action-panel"><h2>Read-only view</h2><p className="action-note">Your role can inspect delivery and participant evidence but cannot change it.</p></aside>}
       </div>
       ) : null}
+
+      {released.length ? <CancellationFollowups rows={released} sessionId={session.id} tab={tab} canManage={canManage} salesNames={new Map(workspace.profiles.map((item) => [item.id, item.full_name]))} /> : null}
 
       {tab === 'participants' ? (
         <>

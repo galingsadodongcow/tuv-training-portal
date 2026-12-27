@@ -5,16 +5,8 @@ import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageDelivery } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
-import { parseParticipantCsv, type ParticipantImportRow } from './participantCsv'
-
-export interface ParticipantImportState {
-  status: 'idle' | 'preview' | 'success' | 'error'
-  message: string
-  rows: ParticipantImportRow[]
-  fileErrors: string[]
-}
-
-export const initialParticipantImportState: ParticipantImportState = { status: 'idle', message: '', rows: [], fileErrors: [] }
+import { parseParticipantCsv } from './participantCsv'
+import type { ParticipantImportState } from './participantImportState'
 
 export async function participantImportAction(_state: ParticipantImportState, formData: FormData): Promise<ParticipantImportState> {
   const sessionId = String(formData.get('session_id') ?? '')
@@ -28,6 +20,8 @@ export async function participantImportAction(_state: ParticipantImportState, fo
   const session = workspace.sessions.find((item) => item.id === sessionId)
   if (!session || !['scheduled', 'open'].includes(session.status)) return { status: 'error', message: 'This session is not open for participant imports.', rows: [], fileErrors: [] }
   const result = parseParticipantCsv(csv)
+  // Every participant belongs to a customer. Without one the database refuses each row, so say it at the preview.
+  if (!customerId && !(orderLineId ?? session.order_line_id)) result.fileErrors.push('Choose the customer or a seat allocation for these participants.')
   const currentRoster = workspace.participants.filter((item) => item.session_id === sessionId)
   const existingEmails = new Set(currentRoster.map((item) => item.email?.trim().toLowerCase()).filter(Boolean))
   const existingReferences = new Set(currentRoster.map((item) => item.employee_reference?.trim().toLowerCase()).filter(Boolean))
@@ -57,7 +51,10 @@ export async function participantImportAction(_state: ParticipantImportState, fo
       p_phone: row.phone || null,
       p_employee_reference: row.employee_reference || null,
     })
-    if (error) return { status: 'error', message: `${imported} records were imported before the database rejected line ${row.line}. Review the roster before retrying.`, rows: result.rows, fileErrors: [] }
+    if (error) {
+      const reason = ['23514', '23505', '23503', 'P0002'].includes(error.code ?? '') ? ` Reason: ${error.message.split('\n')[0]}.` : ''
+      return { status: 'error', message: `${imported} records were imported before the database rejected line ${row.line}.${reason} Review the roster before retrying.`, rows: result.rows, fileErrors: [] }
+    }
     imported += 1
   }
   revalidatePath('/participants')

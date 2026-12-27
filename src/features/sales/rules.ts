@@ -1,4 +1,4 @@
-import type { Inquiry, LeadChannel, OrderLine, Quotation, QuotationLine, SalesOrder } from './types'
+import type { ApprovalBasis, Inquiry, LeadChannel, OrderLine, Quotation, QuotationLine, SalesOrder } from './types'
 
 export const LEAD_CHANNELS: Record<LeadChannel, string> = {
   webshop: 'Webshop',
@@ -30,6 +30,46 @@ export function quotationTotals(lines: QuotationLine[], discountPercent: number)
   return { subtotal, discount, total: subtotal - discount }
 }
 
+/** The limit a Sales user may grant alone. Above it the Manager decides. The database enforces the same value. */
+export const DISCOUNT_LIMIT_PERCENT = 10
+
+const cents = (amount: number) => Math.round(amount * 100) / 100
+
+/** What the customer pays per seat: the unit price less the quotation discount. */
+export function netUnitPrice(unitPrice: number, discountPercent: number): number {
+  return cents(Number(unitPrice) * (1 - Number(discountPercent) / 100))
+}
+
+/** How far a line sells below its approved list price, in percent. Null when the line has no approved list price. */
+export function lineDiscount(line: Pick<QuotationLine, 'unit_price' | 'list_price'>, discountPercent: number): number | null {
+  if (line.list_price === null || line.list_price === undefined) return null
+  const list = Number(line.list_price)
+  if (list === 0) return 0
+  return cents((1 - netUnitPrice(line.unit_price, discountPercent) / list) * 100)
+}
+
+export interface QuotationPricing { effective: number; missingReference: boolean; complimentary: boolean; basis: ApprovalBasis }
+
+/** The same price facts the database computes: a price cut and a percent discount count once, as one net price. */
+export function quotationPricing(lines: Pick<QuotationLine, 'unit_price' | 'list_price'>[], discountPercent: number): QuotationPricing {
+  const discounts = lines.map((line) => lineDiscount(line, discountPercent))
+  const known = discounts.filter((value): value is number => value !== null)
+  const effective = Math.max(0, ...known)
+  // Decided on the exact amounts: one cent under 90% of the list price is already above the limit.
+  const aboveLimit = lines.some((line) => Number(line.list_price ?? 0) > 0 && Math.round(netUnitPrice(line.unit_price, discountPercent) * 100) * 100 < Math.round(Number(line.list_price) * 100) * (100 - DISCOUNT_LIMIT_PERCENT))
+  const missingReference = discounts.some((value) => value === null)
+  const complimentary = lines.some((line) => netUnitPrice(line.unit_price, discountPercent) === 0 && Number(line.list_price ?? 1) > 0)
+  const basis: ApprovalBasis = complimentary ? 'complimentary' : aboveLimit ? 'discount_above_limit' : missingReference ? 'no_list_price' : 'within_limit'
+  return { effective, missingReference, complimentary, basis }
+}
+
+export const APPROVAL_BASIS_TEXT: Record<ApprovalBasis, string> = {
+  within_limit: 'Within the 10% limit. No approval is needed.',
+  discount_above_limit: 'The net price is more than 10% below the approved list price. The Manager decides.',
+  no_list_price: 'A line has no approved list price. The Manager decides.',
+  complimentary: 'Complimentary training (zero price). The Manager decides, with the stated reason.',
+}
+
 export function orderTotal(lines: OrderLine[]) {
   return lines.reduce((sum, line) => sum + Number(line.unit_price) * line.participant_count, 0)
 }
@@ -59,10 +99,10 @@ export function leadNextStep(inquiry: Pick<Inquiry, 'status' | 'owner_id'>, fact
 }
 
 export function quotationNextStep(quotation: Pick<Quotation, 'status' | 'approval_status'>, facts: { lineCount: number; hasOrder: boolean }): NextStep {
-  if (quotation.approval_status === 'pending') return { text: 'Decide the discount above 10%.', holder: 'Business Owner' }
+  if (quotation.approval_status === 'pending') return { text: 'Decide the price below the approved list price.', holder: 'Business Owner' }
   if (quotation.status === 'draft') {
     if (facts.lineCount === 0) return { text: 'Add at least one course line.', holder: 'Sales' }
-    if (quotation.approval_status === 'rejected') return { text: 'Lower the discount, then submit again.', holder: 'Sales' }
+    if (quotation.approval_status === 'rejected') return { text: 'Raise the net price to within 10% of the list price, then submit again.', holder: 'Sales' }
     return { text: 'Submit the quotation.', holder: 'Sales' }
   }
   if (quotation.status === 'sent') return { text: 'Wait for the customer, then record the acceptance.', holder: 'Customer' }

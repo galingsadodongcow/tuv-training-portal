@@ -13,7 +13,7 @@ async function signedInPage(browser: Browser, email: string): Promise<Page> {
   return page
 }
 
-/** A sales rep raises a quotation with a 12.5% discount, so each run brings its own pending approval. */
+/** A sales rep raises a quotation at the approved list price with a 12.5% discount, so each run brings its own pending approval. */
 async function pendingDiscountQuote(rep: Page): Promise<string> {
   const requirement = `Discount approval check ${Date.now()}`
   await rep.goto('/sales?new=1')
@@ -35,7 +35,7 @@ async function pendingDiscountQuote(rep: Page): Promise<string> {
   await course.selectOption(await course.locator('option').filter({ hasText: 'ISO-9001-IA ' }).first().getAttribute('value'))
   await line.locator('select[name="learning_type"]').selectOption('virtual')
   await line.locator('input[name="participant_count"]').fill('10')
-  await line.locator('input[name="unit_price"]').fill('22000')
+  await line.locator('input[name="unit_price"]').fill('12500')
   await line.getByRole('button', { name: 'Add line' }).click()
   await expect(rep.getByText('Quotation line added.')).toBeVisible()
 

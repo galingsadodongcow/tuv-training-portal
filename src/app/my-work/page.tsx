@@ -10,6 +10,7 @@ import { displayBidNumber, dueLabel, salesNextStep } from '@/features/bids/rules
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber, isOverdueInquiry, isUnassignedLead, LEAD_CHANNELS } from '@/features/sales/rules'
 import { getTrainingCatalogue } from '@/features/training/queries'
+import { getCancellationFollowups } from '@/features/delivery/followups'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { displaySessionNumber, formatSessionDate, hasIncompleteOutcome } from '@/features/delivery/rules'
 import { getEvaluations } from '@/features/evaluations/queries'
@@ -86,6 +87,27 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const items: WorkItem[] = []
   const add = (item: Omit<WorkItem, 'waiting'> & { waiting?: boolean }) => items.push({ waiting: false, ...item })
 
+  // People released by a cancelled session. Operations rebooks or closes. The Sales owner of the order follows.
+  const openFollowups = ((await getCancellationFollowups()) ?? []).filter((item) => item.followup_status === 'open')
+  const followupsBySession = new Map<string, typeof openFollowups>()
+  for (const item of openFollowups) followupsBySession.set(item.session_id, [...(followupsBySession.get(item.session_id) ?? []), item])
+  for (const [sessionId, rows] of followupsBySession) {
+    const first = rows[0]
+    const label = { what: displaySessionNumber(first.session_number), context: `${first.course_name} · ${formatSessionDate(first.starts_at)} · cancelled` }
+    const customers = [...new Set(rows.map((row) => row.customer_name).filter(Boolean))].slice(0, 3).join(', ')
+    if (isOperations) add({
+      id: `cancel-followup-${sessionId}`, queue: 'delivery', ...label, owner: 'Operations', due: null,
+      why: `${groupedLine(rows.length, 'released person needs', 'released people need')} a rebooking or a closing note${customers ? ` (${customers})` : ''}.`,
+      action: 'Open follow-up', href: `/training/sessions/${sessionId}?tab=participants`,
+    })
+    const mine = rows.filter((row) => row.sales_owner_id === profile.id && row.order_id)
+    if (profile.role === 'sales' && mine.length) add({
+      id: `cancel-order-${sessionId}`, queue: 'sales', ...label, owner: 'Operations', due: null, waiting: true,
+      why: `The session was cancelled. ${groupedLine(mine.length, 'participant of your order was', 'participants of your order were')} released. Operations rebooks. Tell the customer and review the order.`,
+      action: 'Open the order', href: `/sales/orders/${mine[0].order_id}`,
+    })
+  }
+
   for (const inquiry of unassignedLeads) add({
     id: `lead-${inquiry.id}`, queue: 'leads', what: displayNumber('INQ', inquiry.inquiry_number),
     context: `${customerName.get(inquiry.customer_id) ?? 'Customer'} · ${inquiry.channel ? LEAD_CHANNELS[inquiry.channel] : 'Channel not recorded'}`,
@@ -156,7 +178,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   // Work that is with someone else. The person follows it and does nothing yet.
   for (const quotation of waitingDiscounts) add({
     id: `discount-${quotation.id}`, queue: 'approvals', what: displayNumber('Q', quotation.quotation_number), context: customerName.get(quotation.customer_id) ?? null,
-    why: `A discount of ${quotation.discount_percent}% waits for approval.`, owner: 'Business Owner', due: quotation.valid_until, action: 'Open the quotation', href: `/sales/quotes/${quotation.id}`, waiting: true,
+    why: quotation.approval_basis === 'complimentary' ? 'Complimentary training waits for approval.' : quotation.approval_basis === 'no_list_price' ? 'A price without an approved list price waits for approval.' : `An effective discount of ${Number(quotation.effective_discount_percent ?? quotation.discount_percent)}% waits for approval.`, owner: 'Business Owner', due: quotation.valid_until, action: 'Open the quotation', href: `/sales/quotes/${quotation.id}`, waiting: true,
   })
   for (const order of activeDelivery) add({
     id: `active-${order.id}`, queue: 'fulfillment', what: displayNumber('ORD', order.order_number), context: `${customerName.get(order.customer_id) ?? 'Customer'} · requested start ${order.requested_start_date ?? 'not set'}`,

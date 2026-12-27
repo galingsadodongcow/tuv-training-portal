@@ -296,7 +296,8 @@ export async function addQuotationLineAction(formData: FormData) {
   })
   if (error) finish(returnPath, 'error', databaseMessage(error.code, error.message))
   revalidatePath(returnPath)
-  finish(returnPath, 'message', 'Quotation line added.')
+  const { data: after } = await supabase.from('quotations').select('approval_status').eq('id', quotationId).maybeSingle()
+  finish(returnPath, 'message', after?.approval_status === 'pending' ? 'Quotation line added. The price needs the Business Owner. See the effective discount under the lines.' : 'Quotation line added.')
 }
 
 export async function removeQuotationLineAction(formData: FormData) {
@@ -320,14 +321,28 @@ export async function updateQuotationDiscountAction(formData: FormData) {
   const { error } = await supabase.from('quotations').update({ discount_percent: discount }).eq('id', quotationId)
   if (error) finish(returnPath, 'error', databaseMessage(error.code))
   revalidatePath(returnPath)
-  finish(returnPath, 'message', discount > 10 ? 'Discount saved; the Business Owner approves discounts above 10%.' : 'Discount saved.')
+  const { data: after } = await supabase.from('quotations').select('approval_status').eq('id', quotationId).maybeSingle()
+  finish(returnPath, 'message', after?.approval_status === 'pending' ? 'Discount saved; the Business Owner approves discounts above 10%. The net price counts against the approved list price.' : 'Discount saved.')
+}
+
+export async function updateComplimentaryReasonAction(formData: FormData) {
+  const quotationId = value(formData, 'quotation_id')
+  const returnPath = `/sales/quotes/${quotationId}`
+  await requireCommercialWriter(returnPath)
+  const reason = value(formData, 'complimentary_reason').trim()
+  if (reason && (reason.length < 10 || reason.length > 500)) finish(returnPath, 'error', 'Write the reason in 10 to 500 characters.')
+  const supabase = await createClient()
+  const { error } = await supabase.from('quotations').update({ complimentary_reason: reason || null }).eq('id', quotationId)
+  if (error) finish(returnPath, 'error', databaseMessage(error.code, error.message))
+  revalidatePath(returnPath)
+  finish(returnPath, 'message', reason ? 'Reason saved. The Manager sees it with the request.' : 'Reason removed.')
 }
 
 export async function transitionQuotationAction(formData: FormData) {
   const quotationId = value(formData, 'quotation_id')
   const returnPath = `/sales/quotes/${quotationId}`
   const action = value(formData, 'transition')
-  // A Manager decides discounts above 10%; every other step belongs to Sales.
+  // A Manager decides a net price more than 10% below the list price; every other step belongs to Sales.
   if (['approve', 'reject'].includes(action)) {
     const approver = await getCurrentProfile()
     if (!approver?.is_active || !canApproveDiscount(approver)) finish(returnPath, 'error', 'Manager approval is required.')
@@ -340,12 +355,12 @@ export async function transitionQuotationAction(formData: FormData) {
     p_action: action,
     p_reason: optional(formData, 'reason'),
   })
-  if (error) finish(returnPath, 'error', databaseMessage(error.code))
+  if (error) finish(returnPath, 'error', databaseMessage(error.code, error.message))
   revalidatePath('/sales')
   revalidatePath('/my-work')
   revalidatePath('/overview')
   revalidatePath(returnPath)
-  const message = action === 'submit' ? 'Quotation submitted.' : action === 'approve' ? 'Discount approved and quotation issued.' : action === 'reject' ? 'Discount rejected.' : 'Quotation marked accepted.'
+  const message = action === 'submit' ? 'Quotation submitted.' : action === 'approve' ? 'Discount approved and quotation issued.' : action === 'reject' ? 'Discount rejected. Sales sees your reason.' : 'Quotation marked accepted.'
   finish(returnPath, 'message', message)
 }
 
@@ -355,7 +370,7 @@ export async function convertQuotationAction(formData: FormData) {
   await requireCommercialWriter(returnPath)
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('convert_quotation_to_order', { p_quotation_id: quotationId })
-  if (error || !data) finish(returnPath, 'error', databaseMessage(error?.code))
+  if (error || !data) finish(returnPath, 'error', databaseMessage(error?.code, error?.message))
   revalidatePath('/sales')
   finish(`/sales/orders/${String(data)}`, 'message', 'Order created with customer, course, quantity, price, and owner prefilled.')
 }

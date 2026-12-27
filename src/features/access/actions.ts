@@ -25,8 +25,9 @@ export async function updateProfileAccessAction(formData: FormData) {
   const isActive = String(formData.get('status') ?? '') === 'active'
   const isSalesSupervisor = role === 'sales' && String(formData.get('sales_scope') ?? '') === 'supervisor'
   if (!id || !isRole(role)) finish('error', 'The requested access change is invalid.')
+  // The database holds the same two rules. These messages reach the person sooner.
   if (id === current.id && (!isActive || role !== 'administrator')) {
-    finish('error', 'You cannot remove your own administrator access.')
+    finish('error', 'You cannot change your own role or switch your own account off. Ask another Administrator.')
   }
 
   // The form holds this field only when the database has the Marketing capability. An auditor never holds it.
@@ -36,6 +37,8 @@ export async function updateProfileAccessAction(formData: FormData) {
     .from('profiles')
     .update({ role, is_active: isActive, is_sales_supervisor: isSalesSupervisor, ...marketing })
     .eq('id', id)
+  if (error?.code === '42501' && /own role/.test(error.message)) finish('error', 'You cannot change your own role or switch your own account off. Ask another Administrator.')
+  if (error?.code === '23514' && /one active Administrator/.test(error.message)) finish('error', 'The portal needs one active Administrator. Appoint a second Administrator first.')
   if (error) finish('error', 'The access change could not be saved.')
 
   revalidatePath('/administration')
