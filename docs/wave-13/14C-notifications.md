@@ -3,6 +3,7 @@
 ## What changed
 
 A bell in the top bar shows the number of unread notifications. `/notifications` lists them, and each line opens its record.
+The browser reads the number after the page is there, from `/api/notifications/count`, and again on every address. No page waits for it.
 
 | Kind | Who gets it | When it closes by itself |
 |---|---|---|
