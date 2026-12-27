@@ -9,6 +9,7 @@
 | Discount approval with the keyboard alone | `e2e/discount-approval.spec.ts` |
 | Damaged Docebo file: each unusable row names its fault, nothing is recorded | `e2e/final-scenarios.spec.ts` |
 | Password change needs the current password (W13-045) | `e2e/final-scenarios.spec.ts` |
+| Survey: an answer without a rating stays on the page, the day after the closing date refuses, axe without a finding | `e2e/session-survey.spec.ts`, `supabase/tests/0017_survey_links.sql` |
 | Spoken names hold the visible words, table links are 24 by 24 pixels on a phone | `e2e/accessible-names.spec.ts` |
 
 ## Password change
