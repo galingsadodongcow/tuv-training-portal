@@ -1,5 +1,5 @@
 import { sessionDateKey } from './calendar'
-import { displaySessionNumber, sessionSeatSummary } from './rules'
+import { displaySessionNumber, sessionRoomLimit, sessionSeatSummary } from './rules'
 import type { DeliveryCourse, DeliveryScheduleBlock, DeliverySession, DeliveryWorkspace } from './types'
 
 /** Everything the calendar, list and side panel show about one session, worked out once. */
@@ -111,6 +111,8 @@ export function buildSessionViews(workspace: DeliveryWorkspace, sessions: Delive
     }
     const limit = usualSeatLimit(session.offering_type, course, categoryName.get(course?.category_id ?? ''))
     if (isOpenForPlanning(session) && limit && session.capacity > limit.seats) issues.push(`Seats above the usual ${limit.seats} for ${limit.label}: ${session.capacity}`)
+    const placeLimit = sessionRoomLimit(blocks, workspace.venues, workspace.rooms)
+    if (isOpenForPlanning(session) && placeLimit !== null && session.capacity > placeLimit) issues.push(`Seats above the room: ${session.capacity} planned, ${placeLimit} fit`)
     if (seats.waitlisted) issues.push(`${seats.waitlisted} on the waitlist`)
     return {
       session,

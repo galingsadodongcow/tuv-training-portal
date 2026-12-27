@@ -5,8 +5,9 @@ import { Notice } from '@/components/ui/Notice'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { assignTrainerAction, moveSessionAction, setVenueSeatsAction } from './actions'
 import { formatCalendarDay } from './calendar'
+import { RoomFit } from './RoomFit'
 import { SeatFields } from './SeatFields'
-import { formatSessionTime } from './rules'
+import { formatSessionTime, isConfirmedSession } from './rules'
 import { blocksMovedTo, bookedAtSameTime, kindLabel, seminarNumber, statusLabel, trainerClashes, webshopLink, type SameTimeBooking, type SessionView } from './sessionView'
 import type { DeliveryWorkspace } from './types'
 
@@ -170,8 +171,9 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
             </label>
             {refusal('place')}
             <SeatFields key={session.updated_at} capacity={session.capacity} minimum={session.minimum_participants} occupied={view.seats.occupied} limit={view.seatLimit} />
+            <RoomFit venues={workspace.venues} rooms={workspace.rooms} confirmed={isConfirmedSession(session)} />
             {severalPlaces ? <p className="td-clash" role="note">The days of this session use different venues today. A save here sets one venue for every day.</p> : null}
-            <p className="td-help">Applies to every day of this session. Dates, times, trainer and Go/No-Go stay.{view.seats.occupied ? ` ${view.seats.occupied} seats are taken, so seats cannot go below ${view.seats.occupied}.` : ''} The database checks venue size and clashes when you save.{session.offering_type === 'public' && session.publication_status === 'published' ? ' Marketing gets a work item to update the webshop.' : ''}</p>
+            <p className="td-help">Applies to every day of this session. Dates, times, trainer and Go/No-Go stay.{view.seats.occupied ? ` ${view.seats.occupied} seats are taken, so seats cannot go below ${view.seats.occupied}.` : ''} The database checks clashes when you save.{session.offering_type === 'public' && session.publication_status === 'published' ? ' Marketing gets a work item to update the webshop.' : ''}</p>
             <SubmitButton className="button-secondary">Save venue and seats</SubmitButton>
           </ActionForm>
         </>

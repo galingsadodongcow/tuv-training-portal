@@ -134,12 +134,36 @@ test('a new venue takes a room, and a session there respects the room capacity',
   await page.goto(`/administration?tab=venues&q=${encodeURIComponent(venue)}`)
   await expect(row(page, venue).getByRole('link', { name: '1 room' })).toBeVisible()
 
-  // Eleven seats do not fit a room of ten. Ten do.
-  const session = { course: 'ISO-9001-IA ', type: 'classroom', venue, room: roomName, date: farDate(5) }
-  await createDraft(page, { ...session, seats: '11' })
-  await expect(page.getByRole('alert').filter({ hasText: /capacity/i })).toBeVisible()
-  await createDraft(page, { ...session, seats: '10' })
+  // Eleven seats do not fit a room of ten. The form says so while a person types, and the draft still saves.
+  await page.goto('/training')
+  const draft = page.locator('form', { hasText: 'Create draft session' })
+  await choose(page, 'Create draft session', 'venue_id', venue)
+  await choose(page, 'Create draft session', 'room_id', roomName)
+  await draft.locator('input[name="capacity"]').fill('11')
+  await expect(draft.getByText('11 seats do not fit. The place holds 10.')).toBeVisible()
+  await draft.locator('input[name="capacity"]').fill('10')
+  await expect(draft.getByText('seats do not fit')).toHaveCount(0)
+
+  await createDraft(page, { course: 'ISO-9001-IA ', type: 'classroom', venue, room: roomName, date: farDate(5), seats: '11' })
   await created(page)
+  await expect(page.getByText('11 seats are planned and the place holds 10.')).toBeVisible()
+
+  // Publication is refused with the way out. After the correction it goes through.
+  await page.getByRole('button', { name: 'Publish for Sales' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'This session plans 11 seats and the room holds 10. Choose a larger room' })).toBeVisible()
+  await page.getByText('Replace schedule', { exact: true }).click()
+  const replace = page.locator('form', { hasText: 'Validate and replace' })
+  await replace.locator('input[name="capacity"]').fill('10')
+  await replace.getByRole('button', { name: 'Validate and replace' }).click()
+  await expect(page.getByText('11 seats are planned')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Publish for Sales' }).click()
+  await saved(page, 'Public session is now available to Sales.')
+
+  // A published session does not grow above its room.
+  await page.getByText('Replace schedule', { exact: true }).click()
+  await replace.locator('input[name="capacity"]').fill('12')
+  await replace.getByRole('button', { name: 'Validate and replace' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'This session plans 12 seats and the room holds 10.' })).toBeVisible()
 })
 
 test('a blocked trainer is refused for that day, and another qualified trainer is accepted', async ({ browser }) => {

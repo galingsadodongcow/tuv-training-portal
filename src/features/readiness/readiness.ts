@@ -1,5 +1,5 @@
 import { sessionDateKey } from '../delivery/calendar'
-import { displaySessionNumber } from '../delivery/rules'
+import { displaySessionNumber, roomLimit } from '../delivery/rules'
 import type { DeliverySession, DeliveryWorkspace } from '../delivery/types'
 import { DEFAULT_THRESHOLDS, promotionIndicators, URGENCY_LABELS, type PromotionThresholds } from '../marketing/priority'
 import type { MarketingWorkspace } from '../marketing/types'
@@ -135,8 +135,8 @@ export function readinessRows(delivery: DeliveryWorkspace, marketing: WebshopFac
     if (!place) add('venue', byDays(days, thresholds), 'The venue is not active or not set.')
     else if (place.venue_type === 'physical') {
       const space = session.room_id ? room.get(session.room_id) : undefined
-      const limit = space?.capacity ?? place.capacity
-      if (limit && session.capacity > limit) add('venue', 'attention', `${session.capacity} seats planned, the ${space ? 'room' : 'venue'} holds ${limit}.`)
+      const limit = roomLimit(place, space)
+      if (limit !== null && session.capacity > limit) add('venue', 'attention', `${session.capacity} seats planned, the ${space ? 'room' : 'venue'} holds ${limit}. Publication and Go are refused until the seats fit.`)
     }
 
     // Enrollment, with the approved promotion bands. A private session follows its order, not a minimum.

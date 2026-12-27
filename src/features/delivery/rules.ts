@@ -39,3 +39,24 @@ export function formatSessionTime(value: string): string {
     minute: '2-digit',
   }).format(new Date(value))
 }
+
+export interface VenueSpace { id: string; venue_type: string; capacity: number | null }
+export interface RoomSpace { id: string; capacity: number }
+
+/** The seats a place holds: the smaller of venue and room. Virtual venues have no limit. */
+export function roomLimit(venue: VenueSpace | undefined, room?: RoomSpace): number | null {
+  if (!venue || venue.venue_type !== 'physical') return null
+  const limits = [venue.capacity, room?.capacity].filter((value): value is number => typeof value === 'number')
+  return limits.length ? Math.min(...limits) : null
+}
+
+/** The smallest place over all days of a session. */
+export function sessionRoomLimit(blocks: { venue_id: string; room_id: string | null }[], venues: VenueSpace[], rooms: RoomSpace[]): number | null {
+  const limits = blocks.map((block) => roomLimit(venues.find((venue) => venue.id === block.venue_id), rooms.find((room) => room.id === block.room_id))).filter((value): value is number => value !== null)
+  return limits.length ? Math.min(...limits) : null
+}
+
+/** Published, Go recorded or open for registration: from here the seats must fit the room. */
+export function isConfirmedSession(session: Pick<DeliverySession, 'publication_status' | 'go_status' | 'status'>): boolean {
+  return session.publication_status === 'published' || session.go_status === 'go' || session.status === 'open'
+}

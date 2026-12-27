@@ -22,7 +22,7 @@ export function SeatFields({ capacity, minimum, occupied, limit }: {
       </div>
       {limit ? (
         <p id="td-seat-limit" className={over ? 'td-warn' : 'td-help'} role={over ? 'status' : undefined}>
-          {over ? `${seats} seats is above the usual ${limit.seats} for ${limit.label}. You can still save.` : `Usual limit: ${limit.seats} seats for ${limit.label}.`}
+          {over ? `${seats} seats is above the usual ${limit.seats} for ${limit.label}. This limit is advice only.` : `Usual limit: ${limit.seats} seats for ${limit.label}.`}
         </p>
       ) : null}
     </>
