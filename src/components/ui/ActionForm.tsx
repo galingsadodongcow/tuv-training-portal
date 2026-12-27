@@ -86,6 +86,18 @@ export function ActionForm({
 
   const query = useSearchParams().toString()
 
+  // A field that React adds to an open page keeps its first value when the record behind it
+  // changes: the browser counts it as typed. So a field the person left alone gets the new value here.
+  const shown = useRef(new WeakMap<Element, string>())
+  useLayoutEffect(() => {
+    for (const control of Array.from(form.current?.elements ?? [])) {
+      if (!(control instanceof HTMLTextAreaElement || (control instanceof HTMLInputElement && !['hidden', 'submit', 'button', 'file', 'checkbox', 'radio'].includes(control.type)))) continue
+      const before = shown.current.get(control)
+      if (before !== undefined && before !== control.defaultValue && control.value === before) control.value = control.defaultValue
+      shown.current.set(control, control.defaultValue)
+    }
+  })
+
   const markDirty = useCallback(() => {
     const element = form.current
     if (!element) return

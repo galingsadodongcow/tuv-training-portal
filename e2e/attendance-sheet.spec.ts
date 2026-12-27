@@ -107,6 +107,8 @@ test('one save records attendance for the roster, and a refused row keeps its re
   // An open sheet without entries of its own follows the record when the tab is opened again.
   await colleague.goto(`${path}?tab=attendance`)
   await expect(field(theirs, 'attendance')).toHaveValue('partial')
+  // A field that joins an open page counts as typed for the browser, although nobody typed. Same here.
+  await field(theirs, 'minutes').evaluate((control: HTMLInputElement) => { control.value = String(control.value) })
   await field(second, 'attendance').selectOption('present')
   await field(second, 'minutes').fill(full)
   await save.click()
