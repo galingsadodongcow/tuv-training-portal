@@ -1,3 +1,5 @@
+import { serviceText } from '@/features/marketing/settings'
+import { getMarketingSettings } from '@/features/marketing/settingsQueries'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ActionForm } from '@/components/ui/ActionForm'
@@ -9,7 +11,7 @@ import { planRequestAction, stepRequestAction } from '@/features/marketing/opsAc
 import { getCampaignOptions, getMarketingPeople, getRequest, hasMarketingOps } from '@/features/marketing/opsQueries'
 import { OPS_OPEN, OPS_STATUS_CLASS, OPS_STATUS_LABELS, ORIGIN_LABELS, type RequestActivity } from '@/features/marketing/opsTypes'
 import { displayRequestNumber, MARKETING_KINDS } from '@/features/marketing/rules'
-import { dueGroup, PRIORITY_LABELS, PRIORITY_ORDER, SERVICE_TEXT } from '@/features/marketing/sla'
+import { dueGroup, PRIORITY_LABELS, PRIORITY_ORDER } from '@/features/marketing/sla'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageMarketingAs } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
@@ -50,6 +52,8 @@ export default async function MarketingRequestPage({ params, searchParams }: { p
   const names = new Map<string, string>([...people.map((person) => [person.id, person.full_name] as [string, string]), ...((actors.data ?? []) as { id: string; full_name: string }[]).map((item) => [item.id, item.full_name] as [string, string])])
   const who = (value: string | null) => value ? names.get(value) ?? 'A colleague' : 'The portal'
   const mayManage = canManageMarketingAs(profile)
+  const serviceDays = (await getMarketingSettings()).serviceDays
+  const serviceWords = Object.fromEntries(PRIORITY_ORDER.map((key) => [key, serviceText(serviceDays[key])])) as Record<(typeof PRIORITY_ORDER)[number], string>
   const isRequester = request.requested_by === profile.id && request.origin === 'person'
   const open = OPS_OPEN.includes(request.status)
   const today = currentManilaDate()
@@ -81,7 +85,7 @@ export default async function MarketingRequestPage({ params, searchParams }: { p
           </div></div>
         <dl className="detail-grid">
           <div><dt>Status</dt><dd><span className={`workflow-status status-${OPS_STATUS_CLASS[request.status]}`}>{OPS_STATUS_LABELS[request.status]}</span></dd></div>
-          <div><dt>Priority</dt><dd>{PRIORITY_LABELS[request.priority]} <span className="muted">· {SERVICE_TEXT[request.priority]}</span></dd></div>
+          <div><dt>Priority</dt><dd>{PRIORITY_LABELS[request.priority]} <span className="muted">· {serviceWords[request.priority]}</span></dd></div>
           <div><dt>Marketing owner</dt><dd>{request.assigned_to ? who(request.assigned_to) : <span className="cell-urgent">Unassigned</span>}</dd></div>
           <div><dt>Due</dt><dd>{day(request.needed_by)}{group === 'overdue' ? <span className="cell-urgent"> · Overdue</span> : group === 'today' ? <span className="cell-urgent"> · Due today</span> : null} <span className="muted">· {request.due_agreed ? 'agreed date' : 'from the service level'}</span></dd></div>
           {session.data ? <div><dt>Session</dt><dd><Link className="code table-link" href={`/training/sessions/${(session.data as { id: string }).id}`}>{displaySessionNumber((session.data as { session_number: number }).session_number)}</Link></dd></div> : null}
@@ -104,7 +108,7 @@ export default async function MarketingRequestPage({ params, searchParams }: { p
         {mayManage && open ? <ActionForm name="marketing-request-plan" action={planRequestAction} className="workflow-form" aria-label="Owner, priority and due date">{hidden()}
           <div className="field-grid field-grid-three">
             <label className="field"><span>Marketing owner</span><select name="assignee" defaultValue={request.assigned_to ?? ''}><option value="">Unassigned</option>{people.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</select></label>
-            <label className="field"><span>Priority</span><select name="priority" defaultValue={request.priority}>{PRIORITY_ORDER.map((key) => <option key={key} value={key}>{PRIORITY_LABELS[key]} · {SERVICE_TEXT[key]}</option>)}</select></label>
+            <label className="field"><span>Priority</span><select name="priority" defaultValue={request.priority}>{PRIORITY_ORDER.map((key) => <option key={key} value={key}>{PRIORITY_LABELS[key]} · {serviceWords[key]}</option>)}</select></label>
             <label className="field"><span>Due date</span><input name="needed_by" type="date" defaultValue={request.needed_by} required /></label>
           </div><SubmitButton className="button-secondary">Save owner, priority and due date</SubmitButton></ActionForm> : null}
       </section>

@@ -1,3 +1,5 @@
+import { activeLists } from '@/features/marketing/settings'
+import { getListValues } from '@/features/marketing/settingsQueries'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AutoFilters } from '@/components/ui/AutoFilters'
@@ -98,7 +100,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
     <MarketingFrame profile={profile} active="campaigns" ops title="Campaigns" lead="One record per campaign, with its owner, dates, budget and tracking values, and the leads and orders linked to it." message={query.message} error={query.error}
       actions={mayManage && query.new !== '1' ? <Link className="button" href={listHref(PATH, { new: '1' })}>New campaign</Link> : null}>
       {mayManage && query.new === '1' ? <section className="workspace-section" aria-labelledby="new-campaign"><div className="section-heading"><h2 id="new-campaign">New campaign</h2><Link className="button button-quiet button-small" href={PATH}>Cancel</Link></div>
-        <CampaignForm people={people} returnTo={listHref(PATH, { new: '1' })} me={profile.id} /></section> : null}
+        <CampaignForm people={people} returnTo={listHref(PATH, { new: '1' })} me={profile.id} lists={activeLists(await getListValues())} /></section> : null}
 
       {view === 'tracking' ? tracking : null}
 

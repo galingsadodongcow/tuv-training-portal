@@ -1,6 +1,6 @@
 import Link from 'next/link'
 
-export type MarketingSection = 'overview' | 'queue' | 'webshop' | 'products' | 'enrollment' | 'plan' | 'campaigns' | 'verification' | 'reconciliation'
+export type MarketingSection = 'overview' | 'queue' | 'webshop' | 'products' | 'enrollment' | 'plan' | 'campaigns' | 'verification' | 'reconciliation' | 'settings'
 
 const SECTIONS: { key: MarketingSection; label: string; href: string }[] = [
   { key: 'overview', label: 'Overview', href: '/marketing' },
@@ -12,6 +12,7 @@ const SECTIONS: { key: MarketingSection; label: string; href: string }[] = [
   { key: 'campaigns', label: 'Campaigns', href: '/marketing/campaigns' },
   { key: 'verification', label: 'Verification', href: '/marketing/verification' },
   { key: 'reconciliation', label: 'Reconciliation', href: '/marketing/reconciliation' },
+  { key: 'settings', label: 'Settings', href: '/marketing/settings' },
 ]
 
 /**

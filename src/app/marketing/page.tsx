@@ -15,6 +15,7 @@ import { modeLabel } from '@/features/delivery/sessionView'
 import { createRequestAction, requestRowAction, saveListingAction, saveProductAction, transitionRequestAction } from '@/features/marketing/actions'
 import { MarketingNav } from '@/features/marketing/MarketingNav'
 import { getCampaigns, hasMarketingOps } from '@/features/marketing/opsQueries'
+import { getMarketingSettings } from '@/features/marketing/settingsQueries'
 import { CAPACITY_LABELS, PROMOTION_QUEUE, URGENCY_LABELS, URGENCY_ORDER, type CapacityStatus, type PromotionUrgency } from '@/features/marketing/priority'
 import { getMarketingWorkspace } from '@/features/marketing/queries'
 import { displayRequestNumber, isOpenRequest, MARKETING_KINDS, MARKETING_STATUS_LABELS, WEBSHOP_GAP_LABELS, type WebshopGap } from '@/features/marketing/rules'
@@ -59,7 +60,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
   const mayRequest = canRequestMarketing(profile.role)
   const today = currentManilaDate()
   const tab = marketingTab(query.tab)
-  const rows = marketingRows(delivery, marketing, new Date(), today)
+  const rows = marketingRows(delivery, marketing, new Date(), today, (await getMarketingSettings()).thresholds)
   const selling = rows.filter((row) => row.sellable)
   const names = new Map(delivery.profiles.map((item) => [item.id, item.full_name]))
   const sessionNumber = new Map(delivery.sessions.map((item) => [item.id, item.session_number]))

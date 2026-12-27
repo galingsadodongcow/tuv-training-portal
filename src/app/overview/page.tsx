@@ -1,3 +1,4 @@
+import { getMarketingSettings } from '@/features/marketing/settingsQueries'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
@@ -94,6 +95,7 @@ export default async function OverviewPage({
   const today = currentManilaDate()
   const wantsMarketing = tab === 'overview' || query.report === 'marketing'
   const marketing = wantsMarketing && query.mode !== 'simulation' && allowedPaths.includes('/marketing') && (profile.role === 'administrator' || profile.role === 'manager') ? await getMarketingWorkspace() : null
+  const thresholds = marketing ? (await getMarketingSettings()).thresholds : undefined
   const sections: OverviewSection[] = []
   if (tab === 'overview') {
     const isSalesSide = profile.role !== 'operations'
@@ -102,7 +104,7 @@ export default async function OverviewPage({
     if (isDeliverySide) sections.push(deliverySection(delivery, today))
     if (canViewPnl(profile)) sections.push(financeSection(delivery, pnls))
     if (marketing) {
-      const rows = marketingRows(delivery, marketing, new Date(), today)
+      const rows = marketingRows(delivery, marketing, new Date(), today, thresholds)
       const open = marketing.requests.filter(isOpenRequest)
       sections.push({ key: 'marketing', title: 'Marketing', note: 'Public sessions against the webshop records Marketing keeps in the portal.', items: [
         { label: 'public sessions on sale', value: rows.filter((row) => row.sellable).length, href: '/marketing?tab=webshop' },
@@ -181,7 +183,7 @@ export default async function OverviewPage({
   const shownCourses = query.all === 'courses' ? report.courses : report.courses.slice(0, 15)
   const countTable = (first: string, second: string, points: CountPoint[]) => <div className="table-wrap"><table><thead><tr><th scope="col">{first}</th><th scope="col">{second}</th></tr></thead><tbody>{points.map((point) => <tr key={point.key}><td className="cell-strong">{point.label}</td><td>{point.count}</td></tr>)}</tbody></table></div>
   const marketingFigures = marketing && tab === 'reports' ? (() => {
-    const rows = marketingRows(delivery, marketing, new Date(), today)
+    const rows = marketingRows(delivery, marketing, new Date(), today, thresholds)
     const selling = rows.filter((row) => row.sellable)
     const open = marketing.requests.filter(isOpenRequest)
     return {

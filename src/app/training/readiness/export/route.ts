@@ -1,3 +1,4 @@
+import { getMarketingSettings } from '@/features/marketing/settingsQueries'
 import { currentManilaDate, isDateKey } from '@/features/delivery/calendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { toCsv } from '@/features/exports/csv'
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
   const [delivery, webshop] = await Promise.all([getDeliveryWorkspace(), getWebshopFacts()])
   const today = currentManilaDate()
   const within = READINESS_WINDOWS.includes(Number(text('within')) as (typeof READINESS_WINDOWS)[number]) ? Number(text('within')) : 30
-  const rows = sortReadiness(readinessRows(delivery, webshop.facts, today, undefined, webshop.known).filter((row) => matchesReadiness(row, {
+  const rows = sortReadiness(readinessRows(delivery, webshop.facts, today, (await getMarketingSettings()).thresholds, webshop.known).filter((row) => matchesReadiness(row, {
     within, from: isDateKey(text('from')) ? text('from') : undefined, to: isDateKey(text('to')) ? text('to') : undefined,
     cls: text('cls'), area: text('area'), owner: text('owner'), offering: text('offering'), search: text('q'),
   })))
