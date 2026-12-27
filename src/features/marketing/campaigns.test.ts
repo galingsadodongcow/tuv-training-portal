@@ -45,6 +45,25 @@ describe('campaign attribution', () => {
   })
 })
 
+describe('lead-to-customer conversion and orders per lead', () => {
+  it('counts a lead with several orders once in the conversion, and every order in orders per lead', () => {
+    const report = attribution([{ id: 'Z' }], [{ inquiry_id: 'z1', campaign_id: 'Z', touch_type: 'primary', note: null, created_at: '2027-01-01T00:00:00Z' }, { inquiry_id: 'z2', campaign_id: 'Z', touch_type: 'primary', note: null, created_at: '2027-01-01T00:00:00Z' }],
+      [{ id: 'z1', status: 'won' }, { id: 'z2', status: 'new' }] as never,
+      [], [{ id: 'o1', inquiry_id: 'z1', status: 'fulfillment' }, { id: 'o2', inquiry_id: 'z1', status: 'completed' }, { id: 'o3', inquiry_id: 'z1', status: 'with_operations' }, { id: 'o4', inquiry_id: 'z2', status: 'cancelled' }] as never, [])
+    const result = report.byCampaign.get('Z')!
+    expect(result).toMatchObject({ leads: 2, orders: 3, convertedLeads: 1 })
+    const ratios = campaignRatios({ actual_spend: null, currency: 'PHP' }, result)
+    expect(ratios.conversion.value).toBe(0.5)
+    expect(ratios.ordersPerLead.value).toBe(1.5)
+  })
+
+  it('gives a reason in place of a figure when the campaign has no lead', () => {
+    const ratios = campaignRatios({ actual_spend: null, currency: 'PHP' }, { campaignId: 'Z', leads: 0, qualifiedLeads: 0, quotations: 0, orders: 0, convertedLeads: 0, bookingValue: {}, influencedLeads: 0, influencedOrders: 0 })
+    expect(ratios.conversion).toEqual({ value: null, reason: 'No lead is linked to this campaign.' })
+    expect(ratios.ordersPerLead.value).toBeNull()
+  })
+})
+
 describe('cost and return', () => {
   const result = attribution(campaigns, touches, leads, quotations, orders, lines).byCampaign.get('A')!
   it('needs spend on record', () => {

@@ -139,14 +139,15 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
         {filters}
         {page.total === 0 ? empty : <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
           <SortHeader {...sortProps} column="campaign">Campaign</SortHeader><SortHeader {...sortProps} column="leads">Leads</SortHeader><th scope="col">Qualified</th><th scope="col">Quotations</th><SortHeader {...sortProps} column="orders">Orders</SortHeader>
-          <th scope="col">Booking value</th><th scope="col">Lead to order</th><th scope="col">Cost per lead</th><th scope="col">Cost per order</th><th scope="col">Booking value per spend</th>
+          <th scope="col">Booking value</th><th scope="col">Lead-to-customer conversion</th><th scope="col">Orders per lead</th><th scope="col">Cost per lead</th><th scope="col">Cost per order</th><th scope="col">Booking value per spend</th>
         </tr></thead><tbody>{page.rows.map((campaign) => { const row = result(campaign); const ratios = campaignRatios(campaign, row); return <tr key={campaign.id}>
           <td data-label="Campaign">{nameCell(campaign)}</td>
           <td data-label="Leads">{row.leads}{row.influencedLeads ? <span className="cell-subtitle">also reached {row.influencedLeads} of another campaign</span> : null}</td>
           <td data-label="Qualified">{row.qualifiedLeads}</td><td data-label="Quotations">{row.quotations}</td>
           <td data-label="Orders">{row.orders}{row.influencedOrders ? <span className="cell-subtitle">influenced {row.influencedOrders} more, not counted</span> : null}</td>
           <td data-label="Booking value">{values(row.bookingValue) ?? <span className="muted">None</span>}</td>
-          <td data-label="Lead to order"><RatioCell ratio={ratios.conversion} format={(value) => `${Math.round(value * 100)}%`} /></td>
+          <td data-label="Lead-to-customer conversion"><RatioCell ratio={ratios.conversion} format={(value) => `${Math.round(value * 100)}%`} /></td>
+          <td data-label="Orders per lead"><RatioCell ratio={ratios.ordersPerLead} format={(value) => value.toFixed(2)} /></td>
           <td data-label="Cost per lead"><RatioCell ratio={ratios.costPerLead} format={(value) => amount(value, campaign.currency)} /></td>
           <td data-label="Cost per order"><RatioCell ratio={ratios.costPerOrder} format={(value) => amount(value, campaign.currency)} /></td>
           <td data-label="Booking value per spend"><RatioCell ratio={ratios.bookingReturn} format={(value) => `${value.toFixed(2)} to 1`} /></td>

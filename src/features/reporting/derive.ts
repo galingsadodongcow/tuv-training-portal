@@ -101,16 +101,22 @@ export function buildManagementReport(
   const sessionHasCustomer = (session: DeliverySession, customerId: string) =>
     [...(sessionOrders.get(session.id) ?? [])].some((orderId) => orderCustomer.get(orderId) === customerId)
     || (participantsOf.get(session.id) ?? []).some((participant) => participant.customer_id === customerId)
-  const sessionHasTrainer = (session: DeliverySession, trainerId: string) =>
-    session.trainer_id === trainerId || (blocksOf.get(session.id) ?? []).some((block) => block.trainer_id === trainerId)
-  const sessionHasVenue = (session: DeliverySession, venueId: string) =>
-    session.venue_id === venueId || (blocksOf.get(session.id) ?? []).some((block) => block.venue_id === venueId)
+  // Trainer and venue are read block by block. A block without its own trainer takes the session's trainer.
+  // With both filters set, one and the same block must have that trainer and that venue:
+  // day 1 with trainer A in venue 1 and day 2 with trainer B in venue 2 is no match for "trainer A in venue 2".
+  interface ResourceUnit { trainerId: string | null; venueId: string | null; block: DeliveryScheduleBlock | null }
+  const unitsOf = (session: DeliverySession): ResourceUnit[] => {
+    const blocks = blocksOf.get(session.id) ?? []
+    return blocks.length ? blocks.map((block) => ({ trainerId: block.trainer_id ?? session.trainer_id, venueId: block.venue_id ?? session.venue_id, block }))
+      : [{ trainerId: session.trainer_id, venueId: session.venue_id, block: null }]
+  }
+  const unitInScope = (unit: ResourceUnit) => (!filters.trainerId || unit.trainerId === filters.trainerId) && (!filters.venueId || unit.venueId === filters.venueId)
+  const scopedUnits = (session: DeliverySession) => unitsOf(session).filter(unitInScope)
 
   const sessions = delivery.sessions.filter((session) => inDateRange(sessionDateKey(session), filters.from, filters.to)
     && (!filters.customerId || sessionHasCustomer(session, filters.customerId))
     && (!filters.courseId || session.course_id === filters.courseId)
-    && (!filters.trainerId || sessionHasTrainer(session, filters.trainerId))
-    && (!filters.venueId || sessionHasVenue(session, filters.venueId)))
+    && ((!filters.trainerId && !filters.venueId) || scopedUnits(session).length > 0))
   const sessionIds = new Set(sessions.map((session) => session.id))
   // With a customer filter, only that customer's people count. Other companies in a public session stay out.
   const participants = delivery.participants.filter((participant) => sessionIds.has(participant.session_id)
@@ -204,14 +210,16 @@ export function buildManagementReport(
   const hours = (startsAt: string, endsAt: string) => Math.max(0, new Date(endsAt).getTime() - new Date(startsAt).getTime()) / 3_600_000
   const courseMinutes = new Map(delivery.courses.map((course) => [course.id, course.duration_minutes]))
   const trainers: TrainerPerformanceRow[] = delivery.trainers.map((trainer) => {
-    const trainerSessions = sessions.filter((session) => session.status !== 'cancelled' && sessionHasTrainer(session, trainer.id))
+    // A trainer counts for a session through the blocks that are inside the trainer and venue filters.
+    const unitsFor = (session: DeliverySession) => scopedUnits(session).filter((unit) => unit.trainerId === trainer.id)
+    const trainerSessions = sessions.filter((session) => session.status !== 'cancelled' && unitsFor(session).length > 0)
     const trainerSessionIds = new Set(trainerSessions.map((session) => session.id))
     const trainerParticipants = participants.filter((participant) => trainerSessionIds.has(participant.session_id))
     // Scheduled hours come from the schedule blocks, each counted for the trainer of that block.
     // Nights and gaps between training days are not delivery time.
     const deliveryHours = trainerSessions.reduce((total, session) => {
-      const blocks = blocksOf.get(session.id) ?? []
-      if (blocks.length) return total + blocks.filter((block) => (block.trainer_id ?? session.trainer_id) === trainer.id).reduce((sum, block) => sum + hours(block.starts_at, block.ends_at), 0)
+      const units = unitsFor(session)
+      if (units.some((unit) => unit.block)) return total + units.reduce((sum, unit) => sum + (unit.block ? hours(unit.block.starts_at, unit.block.ends_at) : 0), 0)
       // No block on record: a session inside one day counts as scheduled, a longer one by the course duration.
       const elapsed = hours(session.starts_at, session.ends_at)
       return total + (elapsed <= 24 ? elapsed : (courseMinutes.get(session.course_id) ?? 0) / 60)

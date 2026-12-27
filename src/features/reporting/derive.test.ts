@@ -51,6 +51,47 @@ describe('management reporting', () => {
     expect(buildManagementReport(commercial, delivery, { ...filters, trainerId: 'another-trainer' }).sourceCounts.sessions).toBe(0)
   })
 
+  // Day 1: trainer A in venue 1. Day 2: trainer B in venue 2. Eight hours each day.
+  describe('trainer and venue filters on a session with two schedule blocks', () => {
+    const twoDays = {
+      ...delivery,
+      sessions: [{ ...delivery.sessions[0], trainer_id: 'trainer-a', venue_id: 'venue-1', starts_at: '2026-09-07T01:00:00Z', ends_at: '2026-09-08T09:00:00Z' }],
+      scheduleBlocks: [
+        { id: 'block-1', session_id: 'session-1', block_number: 1, trainer_id: 'trainer-a', venue_id: 'venue-1', room_id: null, starts_at: '2026-09-07T01:00:00Z', ends_at: '2026-09-07T09:00:00Z' },
+        { id: 'block-2', session_id: 'session-1', block_number: 2, trainer_id: 'trainer-b', venue_id: 'venue-2', room_id: null, starts_at: '2026-09-08T01:00:00Z', ends_at: '2026-09-08T09:00:00Z' },
+      ],
+      trainers: [{ id: 'trainer-a', name: 'Trainer A', is_active: true }, { id: 'trainer-b', name: 'Trainer B', is_active: true }],
+    } as unknown as DeliveryWorkspace
+    const hoursFor = (trainerId: string, venueId: string) => {
+      const report = buildManagementReport(commercial, twoDays, { ...filters, trainerId, venueId })
+      return { sessions: report.sourceCounts.sessions, hours: Object.fromEntries(report.trainers.map((row) => [row.id, row.deliveryHours])) }
+    }
+
+    it('counts 16 hours without a filter, 8 for each trainer', () => {
+      expect(hoursFor('', '')).toEqual({ sessions: 1, hours: { 'trainer-a': 8, 'trainer-b': 8 } })
+    })
+
+    it('counts the block where the trainer and the venue meet', () => {
+      expect(hoursFor('trainer-a', 'venue-1')).toEqual({ sessions: 1, hours: { 'trainer-a': 8 } })
+      expect(hoursFor('trainer-b', 'venue-2')).toEqual({ sessions: 1, hours: { 'trainer-b': 8 } })
+    })
+
+    it('finds nothing for a trainer and a venue that never met in one block', () => {
+      expect(hoursFor('trainer-a', 'venue-2')).toEqual({ sessions: 0, hours: {} })
+      expect(hoursFor('trainer-b', 'venue-1')).toEqual({ sessions: 0, hours: {} })
+    })
+
+    it('counts only the blocks of the chosen venue, and only the trainer who taught there', () => {
+      expect(hoursFor('', 'venue-2')).toEqual({ sessions: 1, hours: { 'trainer-b': 8 } })
+      expect(hoursFor('trainer-a', '')).toEqual({ sessions: 1, hours: { 'trainer-a': 8 } })
+    })
+
+    it('counts the committed value of the order once, however many blocks the session has', () => {
+      expect(buildManagementReport(commercial, twoDays, filters).metrics[0].value).toBe(20_000)
+      expect(buildManagementReport(commercial, twoDays, { ...filters, venueId: 'venue-2' }).metrics[0].value).toBe(20_000)
+    })
+  })
+
   it('keeps the simulation explicitly isolated from live calculations', () => {
     const report = buildSimulationReport()
     expect(report.mode).toBe('simulation')
