@@ -127,8 +127,8 @@ export const KPIS: Kpi[] = [
   },
   {
     key: 'outcome_completion', name: 'Outcome completion', views: ['summary', 'training'],
-    definition: 'Share of enrolled participants whose attendance and assessment are both recorded.', formula: 'Participants with a final outcome ÷ enrolled participants.', numerator: 'Enrolled participants with attendance and assessment recorded', denominator: 'Enrolled participants',
-    source: 'Participants', includes: 'Enrolled participants as in seat utilization.', excludes: 'Waitlisted, cancelled and transferred participants.',
+    definition: 'Share of enrolled participants of started sessions whose attendance and assessment are both recorded.', formula: 'Participants with a final outcome ÷ enrolled participants of sessions in progress or completed.', numerator: 'Enrolled participants with attendance and assessment recorded', denominator: 'Enrolled participants of started sessions',
+    source: 'Participants', includes: 'Sessions in progress and completed sessions.', excludes: 'Sessions that have not started. Waitlisted, cancelled and transferred participants.',
     dateBasis: 'Session start date in Asia/Manila', currency: 'Not a money figure.', refresh: LIVE, permissions: ROLE, owner: OWNER_OPEN, validation: 'Compare with the attendance sheets of the sessions in scope.',
   },
   {

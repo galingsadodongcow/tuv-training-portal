@@ -87,6 +87,8 @@ export interface ManagementReport {
   courses: CoursePerformanceRow[]
   trainers: TrainerPerformanceRow[]
   followUps: DeliveryFollowUp[]
+  /** All sessions to follow up, also the ones past the first ten. */
+  followUpTotal?: number
   /** Live reports only. Counts of the records in the same filter scope as the metrics above. */
   funnel?: CountPoint[]
   quotes?: CountPoint[]

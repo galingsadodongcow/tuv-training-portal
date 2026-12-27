@@ -22,9 +22,12 @@ import {
   createTrainerUnavailabilityAction,
   createVenueAction,
   setCourseAttendanceRuleAction,
+  updateCourseAction,
+  updateQualificationAction,
 } from '@/features/training/actions'
+import { currentManilaDate, formatCalendarDay } from '@/features/delivery/calendar'
 import { getTrainingCatalogue } from '@/features/training/queries'
-import { SETUP_TABS, matchesActive, matchesText, setupPlace } from '@/features/training/setup'
+import { SETUP_TABS, isValidQualification, matchesActive, matchesText, setupPlace } from '@/features/training/setup'
 import { SetupList } from '@/features/training/SetupList'
 import { LEARNING_TYPES, LEARNING_TYPE_LABELS } from '@/features/training/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
@@ -39,6 +42,7 @@ const PATH = '/administration'
 const money = (amount: number, currency: string) =>
   new Intl.NumberFormat('en-PH', { style: 'currency', currency, maximumFractionDigits: 2 }).format(Number(amount))
 const manilaTime = (value: string) => new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' }).format(new Date(value))
+const day = (dateKey: string) => formatCalendarDay(dateKey, { day: 'numeric', month: 'short', year: 'numeric' })
 const count = (value: number, one: string, many: string) => `${value} ${value === 1 ? one : many}`
 
 type Query = { tab?: string; view?: string; q?: string; status?: string; sort?: string; dir?: string; page?: string; add?: string; edit?: string; course?: string; trainer?: string; venue?: string; message?: string; error?: string }
@@ -70,7 +74,10 @@ export default async function AdministrationPage({ searchParams }: { searchParam
   const venueName = new Map(catalogue.venues.map((item) => [item.id, item.name]))
   const hasAssessmentSetting = catalogue.courses.some((item) => item.assessment_required !== undefined)
   const hasAttendanceRule = catalogue.courses.some((item) => item.attendance_rule !== undefined)
-  const ruleCourse = catalogue.courses.find((item) => item.id === query.course && item.attendance_rule)
+  const ruleCourse = isAdministrator ? catalogue.courses.find((item) => item.id === query.course && item.attendance_rule) : undefined
+  const editCourse = catalogue.courses.find((item) => item.id === query.course)
+  const editQualification = catalogue.trainerCourses.find((item) => item.id === query.edit)
+  const today = currentManilaDate()
   const roots = catalogue.categories.filter((item) => !item.parent_id && item.is_active)
   const activeCategories = catalogue.categories.filter((item) => item.is_active)
   const activeCourses = catalogue.courses.filter((item) => item.is_active)
@@ -81,14 +88,16 @@ export default async function AdministrationPage({ searchParams }: { searchParam
   const tally = <Row,>(rows: Row[], key: (row: Row) => string | null) => { const map = new Map<string, number>(); for (const row of rows) { const id = key(row); if (id) map.set(id, (map.get(id) ?? 0) + 1) } return map }
   const activePrices = catalogue.prices.filter((item) => item.is_active)
   const activeQualifications = catalogue.trainerCourses.filter((item) => item.is_active)
+  const activeTrainerIds = new Set(activeTrainers.map((item) => item.id))
+  const validQualifications = catalogue.trainerCourses.filter((item) => isValidQualification(item, activeTrainerIds, today))
   const pricesOfCourse = tally(activePrices, (item) => item.course_id)
-  const trainersOfCourse = tally(activeQualifications, (item) => item.course_id)
+  const trainersOfCourse = tally(validQualifications, (item) => item.course_id)
   const coursesOfCategory = tally(catalogue.courses, (item) => item.category_id)
   const childrenOfCategory = tally(catalogue.categories, (item) => item.parent_id)
   const roomsOfVenue = tally(catalogue.rooms.filter((item) => item.is_active), (item) => item.venue_id)
   const timeOffOfTrainer = tally(catalogue.trainerUnavailability.filter((item) => item.is_active), (item) => item.trainer_id)
   const qualifiedCourses = new Map<string, string[]>()
-  for (const item of activeQualifications) qualifiedCourses.set(item.trainer_id, [...(qualifiedCourses.get(item.trainer_id) ?? []), courseOf.get(item.course_id)?.code ?? 'Course'])
+  for (const item of activeQualifications.filter((row) => !row.qualified_until || row.qualified_until >= today)) qualifiedCourses.set(item.trainer_id, [...(qualifiedCourses.get(item.trainer_id) ?? []), courseOf.get(item.course_id)?.code ?? 'Course'])
 
   const place = placeOf(tab, view, { course: query.course, trainer: query.trainer, venue: query.venue })
   const here = listHref(PATH, { ...place, q: query.q, status: query.status, sort: query.sort, dir: query.dir, page: query.page })
@@ -140,13 +149,22 @@ export default async function AdministrationPage({ searchParams }: { searchParam
         {query.add === 'category' && view === 'categories' ? formShell('New category', <ActionForm name="administration-new-1" action={createCategoryAction} className="workflow-form" aria-label="Create category">{hidden}<div className="field-grid field-grid-three"><label className="field"><span>Name</span><input name="name" maxLength={100} required /></label><label className="field"><span>Parent <small>optional</small></span><select name="parent_id" defaultValue=""><option value="">Top level</option>{roots.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label></div><SubmitButton>Create category</SubmitButton></ActionForm>) : null}
 
         {query.add === 'course' && view === 'courses' ? formShell('New course', <ActionForm name="administration-new-2" action={createCourseAction} className="workflow-form" aria-label="Create course">{hidden}<div className="field-grid field-grid-three">
-          <label className="field"><span>Code</span><input name="code" maxLength={30} placeholder="ISO-9001" required /></label>
+          <label className="field"><span>Code</span><input name="code" maxLength={60} placeholder="ISO-9001" required /></label>
           <label className="field"><span>Category</span><select name="category_id" required defaultValue=""><option value="" disabled>Choose category</option>{activeCategories.map((category) => <option key={category.id} value={category.id}>{category.parent_id ? `${categoryName.get(category.parent_id)} / ` : ''}{category.name}</option>)}</select></label>
           <label className="field field-wide"><span>Title</span><input name="title" maxLength={160} required /></label>
           <label className="field"><span>Duration (hours)</span><input name="duration_hours" type="number" min="0.5" max="1000" step="0.5" defaultValue="8" required /></label>
           <label className="field"><span>Default capacity</span><input name="default_capacity" type="number" min="1" step="1" defaultValue="20" required /></label>
           <label className="field"><span>Default minimum participants</span><input name="default_min_participants" type="number" min="1" step="1" defaultValue="8" required /></label>
         </div><SubmitButton disabled={activeCategories.length === 0}>Create course</SubmitButton></ActionForm>) : null}
+
+        {query.add === 'edit-course' && view === 'courses' && editCourse ? formShell(`Edit ${editCourse.code}`, <ActionForm name={`administration-edit-course-${editCourse.id}`} action={updateCourseAction} className="workflow-form" aria-label="Edit course">{hidden}<input type="hidden" name="course_id" value={editCourse.id} /><div className="field-grid field-grid-three">
+          <label className="field"><span>Code</span><input name="code" maxLength={60} defaultValue={editCourse.code} required /></label>
+          <label className="field"><span>Category</span><RecordSelect name="category_id" required defaultValue={activeCategories.some((item) => item.id === editCourse.category_id) ? editCourse.category_id : ''}><option value="" disabled>Choose category</option>{activeCategories.map((category) => <option key={category.id} value={category.id}>{category.parent_id ? `${categoryName.get(category.parent_id)} / ` : ''}{category.name}</option>)}</RecordSelect></label>
+          <label className="field field-wide"><span>Title</span><input name="title" maxLength={160} defaultValue={editCourse.title} required /></label>
+          <label className="field"><span>Duration (hours)</span><input name="duration_hours" type="number" min="0.5" max="1000" step="any" defaultValue={editCourse.duration_minutes / 60} required /></label>
+          <label className="field"><span>Default capacity</span><input name="default_capacity" type="number" min="1" step="1" defaultValue={editCourse.default_capacity} required /></label>
+          <label className="field"><span>Default minimum participants</span><input name="default_min_participants" type="number" min="1" step="1" defaultValue={editCourse.default_min_participants} required /></label>
+        </div><p className="muted">Sessions, quotations and orders on record keep their figures. The change is in the audit trail.</p><SubmitButton>Save course</SubmitButton></ActionForm>) : null}
 
         {query.add === 'attendance' && view === 'courses' && ruleCourse?.attendance_rule ? formShell(`Attendance rule of ${ruleCourse.code}`, <ActionForm name="administration-attendance-rule" action={setCourseAttendanceRuleAction} className="workflow-form" aria-label="Set attendance rule">{hidden}<input type="hidden" name="course_id" value={ruleCourse.id} /><div className="field-grid field-grid-three">
           <label className="field"><span>Required attendance in percent <small>optional</small></span><input name="minimum_percent" type="number" min="1" max="100" step="1" defaultValue={ruleCourse.attendance_rule.minimumPercent ?? ''} /><small>Empty: no approved course rule. A certificate then needs the full time, and less waits for a Manager.</small></label>
@@ -166,7 +184,12 @@ export default async function AdministrationPage({ searchParams }: { searchParam
         {query.add === 'qualification' && (view === 'trainers' || view === 'qualifications') ? formShell('Add qualification', <ActionForm name="administration-new-5" action={createQualificationAction} className="workflow-form" aria-label="Add trainer qualification">{hidden}<div className="field-grid field-grid-three">
           <label className="field"><span>Trainer</span><select name="trainer_id" required defaultValue={query.trainer && trainerName.has(query.trainer) ? query.trainer : ''}><option value="" disabled>Choose trainer</option>{activeTrainers.map((trainer) => <option key={trainer.id} value={trainer.id}>{trainer.name}</option>)}</select></label>
           <label className="field field-wide"><span>Course</span><select name="course_id" required defaultValue={query.course && courseOf.get(query.course)?.is_active ? query.course : ''}><option value="" disabled>Choose course</option>{activeCourses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.title}</option>)}</select></label>
+          <label className="field"><span>Qualified until <small>optional</small></span><input name="qualified_until" type="date" /></label>
         </div><SubmitButton disabled={!activeTrainers.length || !activeCourses.length}>Add qualification</SubmitButton></ActionForm>) : null}
+
+        {query.add === 'end-date' && view === 'qualifications' && editQualification ? formShell(`End date: ${trainerName.get(editQualification.trainer_id) ?? 'Trainer'} for ${courseOf.get(editQualification.course_id)?.code ?? 'course'}`, <ActionForm name={`administration-end-date-${editQualification.id}`} action={updateQualificationAction} className="workflow-form" aria-label="Change qualification end date">{hidden}<input type="hidden" name="qualification_id" value={editQualification.id} /><div className="field-grid field-grid-three">
+          <label className="field"><span>Qualified until <small>optional</small></span><input name="qualified_until" type="date" defaultValue={editQualification.qualified_until ?? ''} /><small>The last day the qualification holds. Empty: no end date on record.</small></label>
+        </div><SubmitButton>Save end date</SubmitButton></ActionForm>) : null}
 
         {query.add === 'timeoff' && view === 'timeoff' ? formShell('Block trainer time', <ActionForm name="administration-2" action={createTrainerUnavailabilityAction} className="workflow-form">{hidden}<div className="field-grid field-grid-three">
           <label className="field"><span>Trainer</span><select name="trainer_id" required defaultValue={query.trainer && trainerName.has(query.trainer) ? query.trainer : ''}><option value="" disabled>Choose trainer</option>{activeTrainers.map((trainer) => <option value={trainer.id} key={trainer.id}>{trainer.name}</option>)}</select></label>
@@ -198,9 +221,9 @@ export default async function AdministrationPage({ searchParams }: { searchParam
             { key: 'prices', label: 'Prices', value: (row) => pricesOfCourse.get(row.id) ?? 0, cell: (row) => pricesOfCourse.get(row.id) ? <Link className="table-link" href={href('catalogue', 'prices', { course: row.id })}>{count(pricesOfCourse.get(row.id)!, 'price', 'prices')}</Link> : <Link className="table-link cell-warning" href={href('catalogue', 'prices', { course: row.id, add: 'price' })}>Add a price</Link> },
             { key: 'trainers', label: 'Trainers', value: (row) => trainersOfCourse.get(row.id) ?? 0, cell: (row) => trainersOfCourse.get(row.id) ? <Link className="table-link" href={href('trainers', 'qualifications', { course: row.id })}>{count(trainersOfCourse.get(row.id)!, 'trainer', 'trainers')}</Link> : <Link className="table-link" href={href('trainers', 'qualifications', { course: row.id, add: 'qualification' })}>None yet</Link> },
             ...(hasAssessmentSetting ? [{ key: 'assessment', label: 'Assessment', value: (row: typeof catalogue.courses[number]) => row.assessment_required ? 'Yes' : 'No' }] : []),
-            ...(hasAttendanceRule ? [{ key: 'attendance', label: 'Attendance rule', value: (row: typeof catalogue.courses[number]) => row.attendance_rule?.minimumPercent ?? 0, cell: (row: typeof catalogue.courses[number]) => { const rule = row.attendance_rule?.minimumPercent ? `${row.attendance_rule.minimumPercent}%${row.attendance_rule.overrideAllowed ? '' : ', no override'}` : row.attendance_rule?.overrideAllowed === false ? 'Full time, no override' : 'Not set'; return <Link className="table-link" aria-label={`${rule}: attendance rule for ${row.title}`} href={addHref('attendance', { course: row.id })}>{rule}</Link> } }] : []),
+            ...(hasAttendanceRule ? [{ key: 'attendance', label: 'Attendance rule', value: (row: typeof catalogue.courses[number]) => row.attendance_rule?.minimumPercent ?? 0, cell: (row: typeof catalogue.courses[number]) => { const rule = row.attendance_rule?.minimumPercent ? `${row.attendance_rule.minimumPercent}%${row.attendance_rule.overrideAllowed ? '' : ', no override'}` : row.attendance_rule?.overrideAllowed === false ? 'Full time, no override' : 'Not set'; return !isAdministrator ? rule : <Link className="table-link" aria-label={`${rule}: attendance rule for ${row.title}`} href={addHref('attendance', { course: row.id })}>{rule}</Link> } }] : []),
           ]}
-          actions={hasAssessmentSetting ? (row) => <SubmitButton name="do" value={`${row.assessment_required ? 'assess-off' : 'assess-on'}:${row.id}`} className="button-quiet button-small" aria-label={`${row.assessment_required ? 'Assessment off' : 'Assessment on'} for ${row.title}`}>{row.assessment_required ? 'Assessment off' : 'Assessment on'}</SubmitButton> : undefined}
+          actions={(row) => <><Link className="button button-secondary button-small" href={addHref('edit-course', { course: row.id })} aria-label={`Edit ${row.title}`}>Edit</Link>{hasAssessmentSetting ? <SubmitButton name="do" value={`${row.assessment_required ? 'assess-off' : 'assess-on'}:${row.id}`} className="button-quiet button-small" aria-label={`${row.assessment_required ? 'Assessment off' : 'Assessment on'} for ${row.title}`}>{row.assessment_required ? 'Assessment off' : 'Assessment on'}</SubmitButton> : null}</>}
         /> : null}
 
         {view === 'prices' ? <SetupList {...listProps} rows={catalogue.prices.filter((row) => !query.course || row.course_id === query.course)} entity="course_prices" noun="prices" placeholder="Course or learning type" name={(row) => `price of ${courseOf.get(row.course_id)?.code ?? 'course'}`}
@@ -209,7 +232,7 @@ export default async function AdministrationPage({ searchParams }: { searchParam
             { key: 'course', label: 'Course', value: (row) => courseLabel(row.course_id) },
             { key: 'type', label: 'Learning type', value: (row) => LEARNING_TYPE_LABELS[row.learning_type] },
             { key: 'amount', label: 'Price', value: (row) => Number(row.amount), cell: (row) => money(row.amount, row.currency) },
-            { key: 'from', label: 'Effective', value: (row) => row.effective_from },
+            { key: 'from', label: 'Effective', value: (row) => row.effective_from, cell: (row) => day(row.effective_from) },
           ]} /> : null}
 
         {view === 'categories' ? <SetupList {...listProps} rows={catalogue.categories} entity="categories" noun="categories" placeholder="Category name" name={(row) => row.name}
@@ -234,7 +257,9 @@ export default async function AdministrationPage({ searchParams }: { searchParam
           columns={[
             { key: 'trainer', label: 'Trainer', value: (row) => trainerName.get(row.trainer_id) },
             { key: 'course', label: 'Course', value: (row) => courseLabel(row.course_id) },
-          ]} /> : null}
+            { key: 'until', label: 'Qualified until', value: (row) => row.qualified_until, cell: (row) => !row.qualified_until ? <span className="muted">No end date</span> : row.qualified_until < today ? <span className="cell-warning">Ended {day(row.qualified_until)}</span> : day(row.qualified_until) },
+          ]}
+          actions={(row) => <Link className="button button-secondary button-small" href={addHref('end-date', { edit: row.id })} aria-label={`Change end date of ${trainerName.get(row.trainer_id) ?? 'trainer'} for ${courseOf.get(row.course_id)?.code ?? 'course'}`}>Change end date</Link>} /> : null}
 
         {view === 'timeoff' ? <SetupList {...listProps} rows={catalogue.trainerUnavailability.filter((row) => !query.trainer || row.trainer_id === query.trainer)} entity="trainer_unavailability" noun="periods" placeholder="Trainer or reason" name={(row) => `time off of ${trainerName.get(row.trainer_id) ?? 'trainer'}`}
           filterNote={query.trainer && trainerName.has(query.trainer) ? narrowed(`Time off of ${trainerName.get(query.trainer)}.`) : null}

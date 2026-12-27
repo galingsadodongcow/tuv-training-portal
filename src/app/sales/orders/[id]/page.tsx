@@ -18,7 +18,7 @@ import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
 import { getMailboxImport } from '@/features/mailbox/queries'
 import { LEARNING_TYPE_LABELS } from '@/features/training/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canWriteSales } from '@/lib/permissions'
+import { canViewSales, canWriteSales } from '@/lib/permissions'
 
 export const metadata = { title: 'Order' }
 
@@ -57,7 +57,7 @@ export default async function OrderPage({
 
   return (
     <AppShell profile={profile} active={activeArea}>
-      <div className="breadcrumb"><BackToList href={profile.role === 'operations' ? '/my-work' : '/sales?tab=orders'}>{profile.role === 'operations' ? 'My Work' : 'Orders'}</BackToList><span>/</span><span>{displayNumber('ORD', order.order_number)}</span></div>
+      <div className="breadcrumb">{profile.role === 'operations' ? <BackToList href="/my-work">My Work</BackToList> : canViewSales(profile.role) ? <BackToList href="/sales?tab=orders">Orders</BackToList> : <span>Orders</span>}<span>/</span><span>{displayNumber('ORD', order.order_number)}</span></div>
       <BackToCustomer customerId={order.customer_id} />
       <div className="page-heading"><div><p className="eyebrow">Order</p><h1>{displayNumber('ORD', order.order_number)} · {customer?.name}</h1><p>Sales owner: {salesOwner?.full_name ?? '—'} · Operations owner: {operationsOwner?.full_name ?? 'Not accepted'}</p></div><span className={`workflow-status status-${order.status}`}>{order.status.replaceAll('_', ' ')}</span></div>
       <Notice message={notice.message} error={notice.error} />

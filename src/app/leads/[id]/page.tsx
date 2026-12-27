@@ -14,7 +14,7 @@ import { LeadOwner } from '@/features/sales/LeadOwner'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { NextStepBar } from '@/features/sales/RecordParts'
 import { displayNumber, LEAD_CHANNELS, leadNextStep } from '@/features/sales/rules'
-import { currentManilaDate } from '@/features/delivery/calendar'
+import { currentManilaDate, formatCalendarDay } from '@/features/delivery/calendar'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { LeadCampaigns } from '@/features/marketing/LeadCampaigns'
 import { canManageLead, canManageMarketingAs } from '@/lib/permissions'
@@ -58,7 +58,7 @@ export default async function LeadPage({ params, searchParams }: {
           <div><dt>Course</dt><dd>{course ? `${course.code} · ${course.title}` : isOrder ? 'See the webshop order' : 'To confirm'}</dd></div>
           <div><dt>Participants</dt><dd>{inquiry.participant_estimate ?? (isOrder ? 'See the webshop order' : 'Not recorded')}</dd></div>
           <div><dt>Next action</dt><dd>{inquiry.next_action ?? 'Not recorded'}</dd></div>
-          <div><dt>Follow-up date</dt><dd>{inquiry.follow_up_on ?? 'Not recorded'}</dd></div>
+          <div><dt>Follow-up date</dt><dd>{inquiry.follow_up_on ? formatCalendarDay(inquiry.follow_up_on, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not recorded'}</dd></div>
           {record ? null : <div className="detail-wide"><dt>Requirement</dt><dd>{inquiry.requirement_summary}</dd></div>}
         </dl>
       </section>

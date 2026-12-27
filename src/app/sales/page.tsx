@@ -73,9 +73,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
               />
               <label className="field"><span>Primary course <small>optional</small></span><select name="course_id" defaultValue=""><option value="">To be confirmed</option>{(form?.courses ?? []).map((item) => <option key={item.id} value={item.id}>{item.code} · {item.title}</option>)}</select></label>
               <label className="field field-wide"><span>Training requirement</span><textarea name="requirement_summary" rows={3} minLength={5} maxLength={1000} required /></label>
-              <label className="field"><span>Participant estimate</span><input name="participant_estimate" type="number" min="1" step="1" /></label>
-              <label className="field"><span>Next action</span><input name="next_action" maxLength={300} placeholder="Call to confirm dates" /></label>
-              <label className="field"><span>Follow-up date</span><input name="follow_up_on" type="date" /></label>
+              <label className="field"><span>Participant estimate <small>optional</small></span><input name="participant_estimate" type="number" min="1" step="1" /></label>
+              <label className="field"><span>Next action <small>optional</small></span><input name="next_action" maxLength={300} placeholder="Call to confirm dates" /></label>
+              <label className="field"><span>Follow-up date <small>optional</small></span><input name="follow_up_on" type="date" /></label>
               {canAssignLeads(profile) ? <label className="field"><span>Sales owner</span><select name="owner_id" defaultValue=""><option value="">Assign later</option>{(form?.salesProfiles ?? []).map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></label> : null}
             </div>
             {similar.length ? <label className="check-field"><input type="checkbox" name="confirm_duplicate" value="yes" /> <span>This is a new requirement, not a repeat</span></label> : null}

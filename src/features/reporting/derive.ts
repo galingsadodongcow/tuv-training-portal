@@ -178,7 +178,10 @@ export function buildManagementReport(
   const quotations = commercial.quotations.filter((quotation) => inDateRange(quotation.created_at, filters.from, filters.to) && (!filters.customerId || quotation.customer_id === filters.customerId)
     && (!filters.courseId || quotationIdsForCourse.has(quotation.id)))
   const enrolledParticipants = participants.filter(participantIsEnrolled)
-  const completedOutcomes = participants.filter(participantOutcomeIsComplete)
+  // An outcome is due once the training has started. A session of next month is not behind. An outcome on record always counts.
+  const startedSessionIds = new Set(sessions.filter((session) => session.status === 'in_progress' || session.status === 'completed').map((session) => session.id))
+  const outcomesDue = enrolledParticipants.filter((participant) => startedSessionIds.has(participant.session_id) || participantOutcomeIsComplete(participant))
+  const completedOutcomes = outcomesDue.filter(participantOutcomeIsComplete)
   const waitlisted = participants.filter((participant) => participant.status === 'waitlisted').length
   const capacity = sessions.filter((session) => session.status !== 'cancelled').reduce((total, session) => total + seatsInScope(session), 0)
   const closedInquiries = inquiries.filter((inquiry) => ['won', 'lost'].includes(inquiry.status))
@@ -191,7 +194,7 @@ export function buildManagementReport(
   const runningSessionIds = new Set(sessions.filter((session) => session.status !== 'cancelled').map((session) => session.id))
   const seatedParticipants = enrolledParticipants.filter((participant) => runningSessionIds.has(participant.session_id)).length
   const seatUtilization = asPercent(seatedParticipants, capacity)
-  const outcomeCompletion = asPercent(completedOutcomes.length, enrolledParticipants.length)
+  const outcomeCompletion = asPercent(completedOutcomes.length, outcomesDue.length)
   const conversionRate = asPercent(wonInquiries, closedInquiries.length)
 
   const pipeline: PipelinePoint[] = ORDER_STATUS_ORDER.map((status) => {
@@ -251,7 +254,7 @@ export function buildManagementReport(
   }).filter((row) => row.sessions > 0).sort((a, b) => b.deliveryHours - a.deliveryHours)
 
   const courseName = new Map(delivery.courses.map((course) => [course.id, course.title]))
-  const followUps = sessions.filter((session) => session.status !== 'cancelled').map((session) => {
+  const toFollowUp = sessions.filter((session) => session.status !== 'cancelled').map((session) => {
     const roster = rosterOf(session)
     return {
       id: session.id,
@@ -262,33 +265,35 @@ export function buildManagementReport(
       enrolled: roster.filter(participantIsEnrolled).length,
       capacity: seatsInScope(session),
       waitlisted: roster.filter((participant) => participant.status === 'waitlisted').length,
-      pendingOutcomes: roster.filter((participant) => participantIsEnrolled(participant) && !participantOutcomeIsComplete(participant)).length,
+      pendingOutcomes: !startedSessionIds.has(session.id) ? 0 : roster.filter((participant) => participantIsEnrolled(participant) && !participantOutcomeIsComplete(participant)).length,
     }
-  }).filter((item) => item.waitlisted > 0 || item.pendingOutcomes > 0 || item.enrolled >= item.capacity).sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()).slice(0, 10)
+  }).filter((item) => item.waitlisted > 0 || item.pendingOutcomes > 0 || item.enrolled >= item.capacity).sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
+  const followUps = toFollowUp.slice(0, 10)
 
   return {
     mode: 'live',
     currency,
     availableCurrencies,
     metrics: [
-      { label: 'Committed value', value: committedValue, detail: `${currency} · accepted and delivered orders`, format: 'currency' },
+      { label: 'Committed value', value: committedValue, detail: `${currency} · orders sent to Operations, accepted or delivered`, format: 'currency' },
       { label: 'Active orders', value: activeOrders, detail: `${orders.length} orders in the selected scope`, format: 'number' },
       { label: 'Active sessions', value: activeSessions, detail: `${sessions.length} sessions in the selected scope`, format: 'number' },
       { label: 'Seat utilization', value: seatUtilization ?? '—', detail: `${seatedParticipants} enrolled / ${capacity} seats`, format: 'percent' },
-      { label: 'Outcome completion', value: outcomeCompletion ?? '—', detail: `${completedOutcomes.length} of ${enrolledParticipants.length} outcomes finalized`, format: 'percent' },
+      { label: 'Outcome completion', value: outcomeCompletion ?? '—', detail: `${completedOutcomes.length} of ${outcomesDue.length} outcomes finalized in started sessions`, format: 'percent' },
       { label: 'Inquiry conversion', value: conversionRate ?? '—', detail: `${wonInquiries} won / ${closedInquiries.length} closed inquiries`, format: 'percent' },
     ],
     monthlyDelivery: buildMonthlyDelivery(sessions, participants, seatsInScope),
     pipeline,
     outcomes: [
       { key: 'completed', label: 'Outcomes complete', count: completedOutcomes.length },
-      { key: 'pending', label: 'Outcomes pending', count: enrolledParticipants.length - completedOutcomes.length },
+      { key: 'pending', label: 'Outcomes pending', count: outcomesDue.length - completedOutcomes.length },
       { key: 'waitlisted', label: 'Waitlisted', count: waitlisted },
       { key: 'certificates', label: 'Certificates issued', count: participants.filter((participant) => participant.certificate_status === 'issued').length },
     ],
     courses,
     trainers,
     followUps,
+    followUpTotal: toFollowUp.length,
     funnel: (['new', 'qualified', 'quoted', 'won', 'lost'] as const).map((key) => ({ key, label: key.charAt(0).toUpperCase() + key.slice(1), count: inquiries.filter((inquiry) => inquiry.status === key).length })),
     quotes: (['draft', 'sent', 'accepted', 'declined', 'expired'] as const).map((key) => ({ key, label: key.charAt(0).toUpperCase() + key.slice(1), count: quotations.filter((quotation) => quotation.status === key).length })),
     sessionStatus: (['scheduled', 'open', 'in_progress', 'completed', 'cancelled'] as const).map((key) => ({ key, label: (key.charAt(0).toUpperCase() + key.slice(1)).replaceAll('_', ' '), count: sessions.filter((session) => session.status === key).length })),
@@ -318,7 +323,7 @@ export function buildSimulationReport(): ManagementReport {
     currency: 'PHP',
     availableCurrencies: ['PHP'],
     metrics: [
-      { label: 'Committed value', value: 2_486_000, detail: 'PHP · simulated accepted and delivered orders', format: 'currency' },
+      { label: 'Committed value', value: 2_486_000, detail: 'PHP · simulated orders sent to Operations, accepted or delivered', format: 'currency' },
       { label: 'Active orders', value: 18, detail: '32 simulated orders in scope', format: 'number' },
       { label: 'Active sessions', value: 11, detail: '26 simulated sessions in scope', format: 'number' },
       { label: 'Seat utilization', value: 0.82, detail: '318 enrolled / 386 seats', format: 'percent' },

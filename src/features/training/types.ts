@@ -50,6 +50,8 @@ export interface TrainerCourse {
   id: string
   trainer_id: string
   course_id: string
+  /** Last day the qualification holds. Null: no end date on record. */
+  qualified_until: string | null
   is_active: boolean
 }
 

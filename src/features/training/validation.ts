@@ -1,3 +1,4 @@
+import { isDateKey } from '../delivery/calendar'
 import { parseAmount } from '../pnl/rules'
 import { LEARNING_TYPES, type LearningType } from './types'
 
@@ -66,12 +67,19 @@ export function parseTrainer(formData: FormData): ValidationResult<{ name: strin
     : { ok: false, message: 'Trainer name must be 2–120 characters.' }
 }
 
-export function parseQualification(formData: FormData): ValidationResult<{ trainer_id: string; course_id: string }> {
+export function parseQualification(formData: FormData): ValidationResult<{ trainer_id: string; course_id: string; qualified_until: string | null }> {
   const trainer_id = text(formData.get('trainer_id'))
   const course_id = text(formData.get('course_id'))
-  return trainer_id && course_id
-    ? { ok: true, value: { trainer_id, course_id } }
-    : { ok: false, message: 'Choose both a trainer and a course.' }
+  if (!trainer_id || !course_id) return { ok: false, message: 'Choose both a trainer and a course.' }
+  const until = parseQualifiedUntil(formData)
+  return until.ok ? { ok: true, value: { trainer_id, course_id, qualified_until: until.value } } : until
+}
+
+/** The last day a qualification holds. Empty: no end date on record. */
+export function parseQualifiedUntil(formData: FormData): ValidationResult<string | null> {
+  const until = text(formData.get('qualified_until'))
+  if (until && !isDateKey(until)) return { ok: false, message: 'Enter the end of the qualification as a date, or leave the field empty.' }
+  return { ok: true, value: until || null }
 }
 
 export function parseVenue(formData: FormData): ValidationResult<{

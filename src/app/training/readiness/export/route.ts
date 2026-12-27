@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   const within = READINESS_WINDOWS.includes(Number(text('within')) as (typeof READINESS_WINDOWS)[number]) ? Number(text('within')) : 30
   const rows = sortReadiness(readinessRows(delivery, webshop.facts, today, (await getMarketingSettings()).thresholds, webshop.known).filter((row) => matchesReadiness(row, {
     within, from: isDateKey(text('from')) ? text('from') : undefined, to: isDateKey(text('to')) ? text('to') : undefined,
-    cls: text('cls'), area: text('area'), owner: text('owner'), offering: text('offering'), search: text('q'),
+    cls: text('cls'), area: text('area'), owner: text('owner'), offering: text('offering'), search: text('q'), only: text('only'),
   })))
   const area = (row: (typeof rows)[number], key: ReadinessArea) => row.reasons.filter((reason) => reason.area === key).map((reason) => `${READINESS_LABELS[reason.level]}: ${reason.text}`).join(' ')
   const csv = toCsv(rows, [

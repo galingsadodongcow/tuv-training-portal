@@ -11,6 +11,7 @@ import {
   parseCourse,
   parsePrice,
   parseQualification,
+  parseQualifiedUntil,
   parseTrainer,
   parseVenue,
   type ValidationResult,
@@ -41,7 +42,7 @@ function valid<T>(result: ValidationResult<T>, back: Back): T {
 }
 
 function databaseMessage(code?: string): string {
-  if (code === '23505') return 'That record already exists.'
+  if (code === '23505') return 'That record already exists. A switched-off record keeps its name and code: set Status to All to find it, then activate or edit it.'
   if (code === '23503') return 'The selected related record is no longer available.'
   if (code === '23514') return 'One or more values break a catalogue rule.'
   return 'The change could not be saved.'
@@ -52,11 +53,11 @@ function found(tab: string, view: string, name: string): string {
   return `/administration?tab=${tab}&view=${view}&q=${encodeURIComponent(name)}`
 }
 
-async function insert(entity: Entity, values: Record<string, unknown>, success: string, back: Back, donePath = back.done) {
+async function insert(entity: Entity, values: Record<string, unknown>, success: string, back: Back, donePath = back.done, duplicate?: string) {
   await requireWriter(back)
   const supabase = await createClient()
   const { error } = await supabase.from(entity).insert(values)
-  if (error) finish(back.open, 'error', databaseMessage(error.code))
+  if (error) finish(back.open, 'error', error.code === '23505' && duplicate ? duplicate : databaseMessage(error.code))
   revalidatePath('/administration')
   finish(donePath, 'message', success)
 }
@@ -73,6 +74,20 @@ export async function createCourseAction(formData: FormData) {
   await insert('courses', values, 'Course created. Add its standard price next.', back, found('catalogue', 'courses', values.code))
 }
 
+/** Corrects the facts of a course. Sessions, quotations and orders on record keep their own figures. */
+export async function updateCourseAction(formData: FormData) {
+  const back = backOf(formData)
+  await requireWriter(back)
+  const values = valid(parseCourse(formData), back)
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('courses').update(values).eq('id', String(formData.get('course_id') ?? '')).select('id')
+  if (error) finish(back.open, 'error', error.code === '23505' ? 'Another course holds this code. Set Status to All to find it.' : databaseMessage(error.code))
+  if (!data?.length) finish(back.done, 'error', 'The course was not found. Nothing was saved.')
+  revalidatePath('/administration')
+  revalidatePath('/training')
+  finish(found('catalogue', 'courses', values.code) + '&status=all', 'message', 'Course saved. Sessions and quotations on record keep their figures.')
+}
+
 export async function createPriceAction(formData: FormData) {
   const back = backOf(formData)
   await insert('course_prices', valid(parsePrice(formData), back), 'Standard price added.', back)
@@ -86,7 +101,21 @@ export async function createTrainerAction(formData: FormData) {
 
 export async function createQualificationAction(formData: FormData) {
   const back = backOf(formData)
-  await insert('trainer_courses', valid(parseQualification(formData), back), 'Trainer qualification added.', back)
+  await insert('trainer_courses', valid(parseQualification(formData), back), 'Trainer qualification added.', back, back.done, 'This trainer holds the qualification already. Find the line under Qualifications, with Status set to All, and change its end date or activate it.')
+}
+
+/** Records the renewed end date of a qualification. */
+export async function updateQualificationAction(formData: FormData) {
+  const back = backOf(formData)
+  await requireWriter(back)
+  const until = valid(parseQualifiedUntil(formData), back)
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('trainer_courses').update({ qualified_until: until }).eq('id', String(formData.get('qualification_id') ?? '')).select('id')
+  if (error) finish(back.open, 'error', databaseMessage(error.code))
+  if (!data?.length) finish(back.done, 'error', 'The qualification was not found. Nothing was saved.')
+  revalidatePath('/administration')
+  revalidatePath('/training')
+  finish(back.done, 'message', until ? 'End date of the qualification saved.' : 'Qualification saved without an end date.')
 }
 
 export async function createVenueAction(formData: FormData) {
@@ -119,6 +148,7 @@ export async function createTrainerUnavailabilityAction(formData: FormData) {
     || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(ends) || reason.length < 3) {
     finish(back.open, 'error', 'Trainer, start, end, and a short unavailability reason are required.')
   }
+  if (ends <= starts) finish(back.open, 'error', 'The end must be after the start.')
   await insert('trainer_unavailability', {
     trainer_id: trainerId,
     starts_at: `${starts}:00+08:00`,
@@ -147,6 +177,7 @@ export async function setCourseAssessmentAction(formData: FormData) {
 export async function setCourseAttendanceRuleAction(formData: FormData) {
   const back = backOf(formData)
   await requireWriter(back)
+  if ((await getCurrentProfile())?.role !== 'administrator') finish(back.done, 'error', 'Only the Administrator sets the attendance rule of a course.')
   const raw = String(formData.get('minimum_percent') ?? '').trim()
   const percent = raw === '' ? null : Number(raw)
   if (percent !== null && (!Number.isInteger(percent) || percent < 1 || percent > 100)) finish(back.open, 'error', 'Enter the attendance requirement as a whole percentage from 1 to 100, or leave the field empty.')

@@ -60,7 +60,7 @@ begin
   -- 2. Prices. The earlier price is kept as history and comes back on rollback.
   insert into academy_v2.course_prices(course_id, learning_type, amount, currency) values (course_a, 'e_learning', 1000, 'PHP') returning id into old_price;
   batch := academy_v2.create_setup_import('course_prices', 'rule-check.csv', repeat('d', 64), jsonb_build_array(
-    jsonb_build_object('row_number', 2, 'status', 'change', 'target', jsonb_build_object('course_id', course_a, 'learning_type', 'e_learning', 'currency', 'PHP'), 'value', jsonb_build_object('amount', 1250.5, 'effective_from', '2027-02-01'))));
+    jsonb_build_object('row_number', 2, 'status', 'change', 'target', jsonb_build_object('course_id', course_a, 'learning_type', 'e_learning', 'currency', 'PHP'), 'value', jsonb_build_object('amount', 1250.5, 'effective_from', academy_v2_private.manila_today()))));
   select array_agg(id) into ids from academy_v2.setup_import_rows where batch_id = batch;
   result := academy_v2.apply_setup_import(batch, ids);
   assert (result ->> 'applied')::int = 1, 'the price is recorded';

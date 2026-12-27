@@ -1,4 +1,6 @@
-import type { Check, Finding, QualityArea, Severity } from './rules'
+import { canManageRemediation } from '../../lib/permissions'
+import type { Role } from '../../types/auth'
+import { visibleAreas, type Check, type Finding, type QualityArea, type Severity } from './rules'
 
 // The remediation register holds what people decide and do about a finding. The finding itself stays read only and is
 // worked out from the records on every visit. This file compares the two.
@@ -79,19 +81,45 @@ export interface CurrentFindings {
   present: Map<string, Set<string>>
   /** Finding keys whose check gave an answer. */
   answered: Set<string>
+  /** Finding keys for which this role reads only part of the records. */
+  partlyRead: Set<string>
 }
 
-export function currentFindings(findings: Finding[], checks: Check[]): CurrentFindings {
+/**
+ * Findings that need records a role reads only in part. A Manager and Marketing read no unpublished public session and
+ * no switched-off trainer. For them "not in the list" does not mean "corrected".
+ */
+export function partlyReadKeys(role: Role): string[] {
+  if (role === 'administrator' || role === 'operations') return []
+  return ['session-inactive-trainer', 'session-no-trainer', 'session-trainer-unqualified', 'trainer-conflict']
+}
+
+/** Both say that a customer has no SAP number. Which one applies depends on the orders. */
+const SAP_KEYS = ['customer-sap-ordered', 'customer-sap-prospect']
+
+/** An item goes to a person who opens the register, reads its area and is able to change it. */
+export function mayOwnItem(person: { role: Role; is_marketing?: boolean; is_active?: boolean }, area: QualityArea): boolean {
+  return person.is_active !== false && canManageRemediation(person) && visibleAreas(person.role).includes(area)
+}
+
+export function currentFindings(findings: Finding[], checks: Check[], role: Role = 'administrator'): CurrentFindings {
   const present = new Map<string, Set<string>>()
   for (const finding of findings) present.set(finding.key, new Set(finding.records.map((record) => record.id)))
+  // Operations and Sales do not read every order, so a customer with a draft order stands with the prospects for them.
+  // The defect is the same missing number, so for these roles a customer in either list still has the defect.
+  if (role === 'operations' || role === 'sales') {
+    const withoutNumber = new Set(SAP_KEYS.flatMap((key) => [...(present.get(key) ?? [])]))
+    for (const key of SAP_KEYS) present.set(key, withoutNumber)
+  }
   // A partial check has every record and lacks only some names, so it is an answer.
   const answered = new Set(checks.filter((check) => check.state !== 'unable').map((check) => check.key))
-  return { present, answered }
+  return { present, answered, partlyRead: new Set(partlyReadKeys(role)) }
 }
 
 export function sourceCheck(item: Pick<RemediationItem, 'finding_key' | 'record_id'>, current: CurrentFindings): SourceCheck {
   if (!current.answered.has(item.finding_key)) return 'unknown'
-  return current.present.get(item.finding_key)?.has(item.record_id) ? 'present' : 'cleared'
+  if (current.present.get(item.finding_key)?.has(item.record_id)) return 'present'
+  return current.partlyRead.has(item.finding_key) ? 'unknown' : 'cleared'
 }
 
 export interface Standing {
@@ -106,7 +134,7 @@ export interface Standing {
 export function standing(item: Pick<RemediationItem, 'status' | 'finding_key' | 'record_id'>, current: CurrentFindings): Standing {
   const check = sourceCheck(item, current)
   if (item.status === 'approved_exception') return { status: item.status, check, drift: false, note: check === 'cleared' ? 'The record no longer shows the defect. The exception is no longer needed.' : null }
-  if (check === 'unknown') return { status: item.status, check, drift: false, note: 'The check has no answer now, so the record state is unknown.' }
+  if (check === 'unknown') return { status: item.status, check, drift: false, note: current.partlyRead.has(item.finding_key) ? 'Your role reads only part of the records behind this finding, so it gives no answer here. The Administrator validates this item.' : 'The check has no answer now, so the record state is unknown.' }
   if (item.status === 'resolved' && check === 'present') return { status: 'reopened', check, drift: true, note: 'The defect is in the source record again.' }
   if (item.status === 'pending_validation' && check === 'present') return { status: item.status, check, drift: true, note: 'The source record still shows the defect.' }
   if (isWork(item.status) && check === 'cleared') return { status: item.status, check, drift: true, note: 'The source record no longer shows the defect. A validation resolves this item.' }

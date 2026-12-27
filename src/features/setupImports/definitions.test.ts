@@ -59,7 +59,7 @@ describe('course price file', () => {
     'ISO-9001-IA,classroom,"18,500.00",PHP,2027-01-01', 'ISO-9001-IA,Classroom,18000,,', 'ISO-9001-IA,online,15500,php,', 'ISO-9001-IA,virtual,15000,PHP,', 'ISO-14001-LA,hybrid,100,PHP,',
     'ISO-14001-LA,onsite,abc,PHP,', 'ISO-14001-LA,onsite,0,PHP,', 'UNKNOWN,onsite,100,PHP,', 'ISO-14001-LA,onsite,100,PESO,', 'ISO-14001-LA,onsite,100,PHP,2027-13-01'].join('\n')
   const { rows, columns } = read('course_prices', file)
-  const result = matchPrices(rows, columns.columns, courses, prices)
+  const result = matchPrices(rows, columns.columns, courses, prices, '2027-01-04')
 
   it('classes every row and keeps a doubtful amount out', () => {
     expect(result.map((row) => row.status)).toEqual(['change', 'duplicate', 'new', 'duplicate', 'invalid', 'invalid', 'review', 'unmatched', 'invalid', 'invalid'])
@@ -70,7 +70,15 @@ describe('course price file', () => {
   })
 
   it('reads an equal amount as unchanged', () => {
-    expect(matchPrices([['ISO-9001-IA', 'classroom', '18000.00', '', '']], columns.columns, courses, prices)[0].status).toBe('unchanged')
+    expect(matchPrices([['ISO-9001-IA', 'classroom', '18000.00', '', '']], columns.columns, courses, prices, '2027-01-04')[0].status).toBe('unchanged')
+  })
+
+  it('never records a price before its start date', () => {
+    const later = (from: string) => matchPrices([['ISO-9001-IA', 'classroom', '18500', 'PHP', from]], columns.columns, courses, prices, '2027-01-04')[0]
+    expect(later('2027-01-05')).toMatchObject({ status: 'review' })
+    expect(later('2027-01-05').message).toContain('starts on 2027-01-05')
+    expect(later('2027-01-04').status).toBe('change')
+    expect(matchPrices([['ISO-14001-LA', 'classroom', '100', 'PHP', '2027-02-01']], columns.columns, courses, prices, '2027-01-04')[0].status).toBe('review')
   })
 })
 
