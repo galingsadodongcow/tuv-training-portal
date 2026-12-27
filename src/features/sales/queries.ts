@@ -95,6 +95,13 @@ export async function getCustomerNames(): Promise<Customer[]> {
   return (data ?? []) as Customer[]
 }
 
+/** The moment of the last change of a quotation. A Manager's decision carries it back. */
+export async function getQuotationMoment(quotationId: string): Promise<string | null> {
+  const supabase = await createClient()
+  const { data } = await supabase.from('quotations').select('updated_at').eq('id', quotationId).maybeSingle()
+  return data?.updated_at ?? null
+}
+
 export interface QuotationRejection { reason: string; decidedAt: string; decidedBy: string | null; discountPercent: number | null }
 
 /**

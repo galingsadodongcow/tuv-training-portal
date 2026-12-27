@@ -12,8 +12,8 @@ describe('next step of a sales record', () => {
     expect(leadNextStep({ status: 'lost', owner_id: null }, facts).holder).toBeNull()
   })
 
-  it('names the Business Owner while a discount waits', () => {
-    expect(quotationNextStep({ status: 'draft', approval_status: 'pending' }, { lineCount: 2, hasOrder: false }).holder).toBe('Business Owner')
+  it('names the Manager while a discount waits', () => {
+    expect(quotationNextStep({ status: 'draft', approval_status: 'pending' }, { lineCount: 2, hasOrder: false }).holder).toBe('Manager')
     expect(quotationNextStep({ status: 'draft', approval_status: 'not_required' }, { lineCount: 0, hasOrder: false }).text).toBe('Add at least one course line.')
     expect(quotationNextStep({ status: 'draft', approval_status: 'rejected' }, { lineCount: 1, hasOrder: false }).text).toBe('Raise the net price to within 10% of the list price, then submit again.')
     expect(quotationNextStep({ status: 'draft', approval_status: 'not_required' }, { lineCount: 1, hasOrder: false }).text).toBe('Submit the quotation.')

@@ -11,7 +11,8 @@ import { createClient } from '@/lib/supabase/server'
 import { tidyName } from '@/lib/text'
 import { parseAmount } from '@/features/pnl/rules'
 import { getSimilarLeads } from './listQueries'
-import { isLeadChannel, isSapCustomerNumber } from './rules'
+import { constraintMessage, isLeadChannel, isSapCustomerNumber, isStalePrice, PRICE_CHANGED } from './rules'
+import { isDateKey } from '@/features/delivery/calendar'
 
 type NoticeKind = 'message' | 'error'
 
@@ -40,6 +41,10 @@ async function requireCommercialWriter(returnPath: string) {
 }
 
 function databaseMessage(code?: string, message?: string): string {
+  // The database refuses a value by naming its table. Name the field instead.
+  if (message?.includes('violates check constraint')) return constraintMessage(message)
+  if (message?.includes('duplicate key') && message.includes('quotation_lines')) return 'This quotation already holds this course line. Remove the line first, or change the other one.'
+  if (message?.includes('duplicate key') && message.includes('customers')) return 'A company with this name exists already. Search for it, also with the status Archived.'
   if (['23514', '23P01', 'P0002'].includes(code ?? '') && message) return message.split('\n')[0]
   if (code === '23505') return 'A matching record already exists. Search before creating another.'
   if (code === '23503') return 'A selected customer, contact, course, or owner is no longer available.'
@@ -124,7 +129,7 @@ export async function createContactAction(formData: FormData) {
     phone,
     created_by: profile.id,
   })
-  if (error) finish(formPath, 'error', databaseMessage(error.code))
+  if (error) finish(formPath, 'error', databaseMessage(error.code, error.message))
   revalidatePath(`/customers/${customerId}`)
   finish(returnPath, 'message', 'Contact added.')
 }
@@ -178,7 +183,7 @@ export async function createInquiryAction(formData: FormData) {
     next_action: optional(formData, 'next_action'),
     follow_up_on: optional(formData, 'follow_up_on'),
   })
-  if (error) finish('/sales?new=1', 'error', databaseMessage(error.code))
+  if (error) finish(back, 'error', databaseMessage(error.code, error.message))
   revalidatePath('/sales')
   revalidatePath('/leads')
   revalidatePath('/my-work')
@@ -308,7 +313,7 @@ export async function addQuotationLineAction(formData: FormData) {
   if (error) finish(returnPath, 'error', databaseMessage(error.code, error.message))
   revalidatePath(returnPath)
   const { data: after } = await supabase.from('quotations').select('approval_status').eq('id', quotationId).maybeSingle()
-  finish(returnPath, 'message', after?.approval_status === 'pending' ? 'Quotation line added. The price needs the Business Owner. See the effective discount under the lines.' : 'Quotation line added.')
+  finish(returnPath, 'message', after?.approval_status === 'pending' ? 'Quotation line added. The price needs a Manager. See the effective discount under the lines.' : 'Quotation line added.')
 }
 
 export async function removeQuotationLineAction(formData: FormData) {
@@ -333,7 +338,7 @@ export async function updateQuotationDiscountAction(formData: FormData) {
   if (error) finish(returnPath, 'error', databaseMessage(error.code))
   revalidatePath(returnPath)
   const { data: after } = await supabase.from('quotations').select('approval_status').eq('id', quotationId).maybeSingle()
-  finish(returnPath, 'message', after?.approval_status === 'pending' ? 'Discount saved; the Business Owner approves discounts above 10%. The net price counts against the approved list price.' : 'Discount saved.')
+  finish(returnPath, 'message', after?.approval_status === 'pending' ? 'Discount saved. A Manager decides this price. The net price counts against the approved list price.' : 'Discount saved.')
 }
 
 export async function updateComplimentaryReasonAction(formData: FormData) {
@@ -361,17 +366,28 @@ export async function transitionQuotationAction(formData: FormData) {
     await requireCommercialWriter(returnPath)
   }
   const supabase = await createClient()
-  const { error } = await supabase.rpc('transition_quotation', {
-    p_quotation_id: quotationId,
-    p_action: action,
-    p_reason: optional(formData, 'reason'),
-  })
-  if (error) finish(returnPath, 'error', databaseMessage(error.code, error.message))
+  const { data: before } = await supabase.from('quotations').select('updated_at, approval_basis').eq('id', quotationId).maybeSingle()
+  const reason = optional(formData, 'reason')
+  let step: { data: unknown; error: { code: string; message: string } | null }
+  if (['approve', 'reject'].includes(action)) {
+    // A decision counts for the price that was on the screen, never for a later one.
+    const seen = value(formData, 'seen_at')
+    if (isStalePrice(seen, before?.updated_at)) finish(returnPath, 'error', PRICE_CHANGED)
+    step = await supabase.rpc('decide_quotation', { p_quotation_id: quotationId, p_action: action, p_seen: seen, p_reason: reason })
+    // Until the database update is in place the check above stands alone.
+    if (step.error?.code === 'PGRST202') step = await supabase.rpc('transition_quotation', { p_quotation_id: quotationId, p_action: action, p_reason: reason })
+    if (step.data === 'review_again') finish(returnPath, 'error', 'The approved list price changed while this request waited. The page shows the new price. Review it again.')
+  } else {
+    step = await supabase.rpc('transition_quotation', { p_quotation_id: quotationId, p_action: action, p_reason: reason })
+  }
+  if (step.error) finish(returnPath, 'error', databaseMessage(step.error.code, step.error.message))
   revalidatePath('/sales')
   revalidatePath('/my-work')
   revalidatePath('/overview')
   revalidatePath(returnPath)
-  const message = action === 'submit' ? 'Quotation submitted.' : action === 'approve' ? 'Discount approved and quotation issued.' : action === 'reject' ? 'Discount rejected. Sales sees your reason.' : 'Quotation marked accepted.'
+  const message = action === 'submit' ? (step.data === 'sent' ? 'Quotation submitted. Its status is Sent.' : 'Quotation submitted. A Manager decides the price first.')
+    : action === 'approve' ? (before?.approval_basis === 'complimentary' ? 'Complimentary training approved and quotation issued.' : 'Price approved and quotation issued.')
+    : action === 'reject' ? 'Price rejected. Sales sees your reason.' : 'Quotation marked accepted.'
   finish(returnPath, 'message', message)
 }
 
@@ -391,20 +407,78 @@ export async function prepareOrderAction(formData: FormData) {
   const returnPath = `/sales/orders/${orderId}`
   await requireCommercialWriter(returnPath)
   const supabase = await createClient()
+  const sends = value(formData, 'step') === 'send'
+  const startDate = value(formData, 'requested_start_date')
+  const notes = value(formData, 'delivery_notes')
   // No named person: the order goes to the shared Operations queue.
   const operationsTargetId = optional(formData, 'operations_target_id')
-  const { error } = await supabase.rpc('prepare_order_v2', {
-    p_order_id: orderId,
-    p_requested_start_date: value(formData, 'requested_start_date'),
-    p_delivery_notes: value(formData, 'delivery_notes'),
-    p_operations_target_id: operationsTargetId,
-  })
-  if (error) finish(returnPath, 'error', databaseMessage(error.code, error.message))
-  revalidatePath(returnPath)
-  finish(returnPath, 'message', 'Order preparation details saved.')
+  const { data: stored } = await supabase.from('orders').select('requested_start_date, delivery_notes, operations_target_id').eq('id', orderId).maybeSingle()
+  // A text field sends its line breaks as two characters.
+  const changed = !stored || stored.requested_start_date !== startDate || stored.operations_target_id !== operationsTargetId
+    || (stored.delivery_notes ?? '').replaceAll('\r\n', '\n').trim() !== notes.replaceAll('\r\n', '\n')
+  // "Send to Operations" sends what is on the screen, so it saves the fields first.
+  if (!sends || changed) {
+    const { error } = await supabase.rpc('prepare_order_v2', {
+      p_order_id: orderId,
+      p_requested_start_date: startDate,
+      p_delivery_notes: notes,
+      p_operations_target_id: operationsTargetId,
+    })
+    if (error) finish(returnPath, 'error', databaseMessage(error.code, error.message))
+    revalidatePath(returnPath)
+  }
+  if (!sends) finish(returnPath, 'message', 'Order preparation details saved.')
+  const { error } = await supabase.rpc('transition_order', { p_order_id: orderId, p_action: 'send', p_reason: null })
+  if (error) finish(returnPath, 'error', `${changed ? 'Your entries are saved. The order is not sent yet. ' : ''}${databaseMessage(error.code, error.message)}`)
+  revalidatePath('/sales')
+  revalidatePath('/my-work')
+  finish(returnPath, 'message', 'Order sent to Operations.')
 }
 
-/** Changes who holds an order for Operations: the person a waiting handoff is addressed to, or the owner of an accepted order. */
+/** The pages that show the customer contact of a lead chain. */
+function contactReturnPath(formData: FormData): string {
+  const path = value(formData, 'return_to')
+  return /^\/(leads|sales\/quotes|sales\/orders)\/[0-9a-f-]{36}$/.test(path) ? path : '/sales'
+}
+
+export async function setSalesContactAction(formData: FormData) {
+  const returnPath = contactReturnPath(formData)
+  await requireCommercialWriter(returnPath)
+  const inquiryId = value(formData, 'inquiry_id')
+  const contactId = value(formData, 'contact_id')
+  if (!inquiryId || !contactId) finish(returnPath, 'error', 'Choose a contact.')
+  const supabase = await createClient()
+  let { error } = await supabase.rpc('set_sales_contact', { p_inquiry_id: inquiryId, p_contact_id: contactId })
+  if (error?.code === 'PGRST202') {
+    // Until the database update is in place only a lead without a quotation takes a contact.
+    const { data: quoted } = await supabase.from('quotations').select('id').eq('inquiry_id', inquiryId).limit(1)
+    if (quoted?.length) finish(returnPath, 'error', 'The contact of a quoted lead cannot be changed yet. Ask the administrator.')
+    const { data, error: failed } = await supabase.from('inquiries').update({ contact_id: contactId }).eq('id', inquiryId).select('id')
+    if (!failed && !data?.length) finish(returnPath, 'error', 'Only the Sales owner or a supervisor changes this lead.')
+    error = failed
+  }
+  if (error) finish(returnPath, 'error', databaseMessage(error.code, error.message))
+  for (const path of ['/leads', '/sales', '/my-work', returnPath]) revalidatePath(path)
+  finish(returnPath, 'message', 'Contact saved.')
+}
+
+/** The next action and the follow-up date move on with every call, so both stay open to change. */
+export async function updateFollowUpAction(formData: FormData) {
+  const returnPath = leadReturnPath(formData)
+  await requireCommercialWriter(returnPath)
+  const nextAction = optional(formData, 'next_action')
+  const followUpOn = optional(formData, 'follow_up_on')
+  if (nextAction && (nextAction.length < 3 || nextAction.length > 300)) finish(returnPath, 'error', 'Write the next action in 3 to 300 characters.')
+  if (followUpOn && !isDateKey(followUpOn)) finish(returnPath, 'error', 'Enter the follow-up date.')
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('inquiries').update({ next_action: nextAction, follow_up_on: followUpOn })
+    .eq('id', value(formData, 'inquiry_id')).not('status', 'in', '(won,lost)').select('id')
+  if (error) finish(returnPath, 'error', databaseMessage(error.code, error.message))
+  if (!data?.length) finish(returnPath, 'error', 'This lead is closed, or it belongs to a colleague. Nothing changed.')
+  for (const path of ['/leads', '/sales', '/my-work', returnPath]) revalidatePath(path)
+  finish(returnPath, 'message', 'Follow-up saved.')
+}
+
 export async function setOrderOperationsOwnerAction(formData: FormData) {
   const orderId = value(formData, 'order_id')
   const returnPath = `/sales/orders/${orderId}`

@@ -8,11 +8,13 @@ import { notFound, redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
 import { getMailboxImport } from '@/features/mailbox/queries'
-import { createQuotationAction, qualifyInquiryAction } from '@/features/sales/actions'
+import { createQuotationAction, qualifyInquiryAction, updateFollowUpAction } from '@/features/sales/actions'
+import { SalesContact } from '@/features/sales/SalesContact'
 import { LeadOwner } from '@/features/sales/LeadOwner'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { NextStepBar } from '@/features/sales/RecordParts'
 import { displayNumber, LEAD_CHANNELS, leadNextStep } from '@/features/sales/rules'
+import { currentManilaDate } from '@/features/delivery/calendar'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { LeadCampaigns } from '@/features/marketing/LeadCampaigns'
 import { canManageLead, canManageMarketingAs } from '@/lib/permissions'
@@ -66,6 +68,11 @@ export default async function LeadPage({ params, searchParams }: {
         {canWork && customer && !customer.sap_customer_number && !['won', 'lost'].includes(inquiry.status) ? <p className="td-warn" role="note">This customer has no SAP number yet. The order needs it. <Link className="table-link" href={`/customers/${customer.id}`}>Open customer</Link></p> : null}
         {canWork && inquiry.status === 'new' && !isOrder ? <ActionForm name="leads-id-1" action={qualifyInquiryAction}><input type="hidden" name="inquiry_id" value={id} /><input type="hidden" name="return_to" value={`/leads/${id}`} /><SubmitButton>Qualify</SubmitButton></ActionForm> : null}
         {canWork && readyToQuote ? <ActionForm name="leads-id-2" action={createQuotationAction}><input type="hidden" name="inquiry_id" value={id} /><input type="hidden" name="return_to" value={`/leads/${id}`} /><SubmitButton>Create quote</SubmitButton></ActionForm> : null}
+        {canWork && !['won', 'lost'].includes(inquiry.status) ? <details open={Boolean(inquiry.follow_up_on && inquiry.follow_up_on < currentManilaDate())}><summary>Next action and follow-up date</summary><ActionForm name="lead-follow-up" action={updateFollowUpAction} className="action-form"><input type="hidden" name="inquiry_id" value={id} /><input type="hidden" name="return_to" value={`/leads/${id}`} />
+          <label className="field"><span>Next action</span><input name="next_action" minLength={3} maxLength={300} defaultValue={inquiry.next_action ?? ''} placeholder="Call to confirm dates" /></label>
+          <label className="field"><span>Follow-up date</span><input name="follow_up_on" type="date" defaultValue={inquiry.follow_up_on ?? ''} /></label>
+          <SubmitButton className="button-secondary">Save follow-up</SubmitButton></ActionForm></details> : null}
+        {canWork && !order && inquiry.status !== 'lost' ? <SalesContact inquiryId={id} customerId={inquiry.customer_id} contactId={inquiry.contact_id} contacts={workspace.contacts} returnTo={`/leads/${id}`} /> : null}
         {quotation && canWork ? <Link className="button button-secondary" href={`/sales/quotes/${quotation.id}`}>Open {displayNumber('Q', quotation.quotation_number)}</Link> : null}
         {order ? <Link className="button button-secondary" href={`/sales/orders/${order.id}`}>Open {displayNumber('ORD', order.order_number)}</Link> : null}
       </aside>

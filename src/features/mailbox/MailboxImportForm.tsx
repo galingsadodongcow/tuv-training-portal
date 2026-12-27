@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { startTransition, useActionState, useState, type FormEvent } from 'react'
+import { startTransition, useActionState, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { LEARNING_TYPE_LABELS } from '@/features/training/types'
 import { mailboxImportAction } from './actions'
@@ -14,13 +14,18 @@ export function MailboxImportForm({ courses, customers }: {
   courses: { id: string; label: string }[]
   customers: { id: string; name: string }[]
 }) {
-  const [state, action, pending] = useActionState(mailboxImportAction, { message: '', preview: null })
+  const [state, action, pending] = useActionState(mailboxImportAction, { message: '', preview: null, reading: '' })
   // The file that the preview below belongs to. Choosing another file clears it.
   const [file, setFile] = useState<File | null>(null)
+  // Every read gets its own mark, and the answer carries it back. While a second file is read, the answer
+  // on hand still belongs to the first one, and its customer must never stand beside the new email.
+  const [reading, setReading] = useState('')
+  const reads = useRef(0)
   const [fileError, setFileError] = useState('')
 
-  function send(target: File, formData: FormData, intent: 'read' | 'commit') {
+  function send(target: File, formData: FormData, intent: 'read' | 'commit', mark: string) {
     formData.set('file', target)
+    formData.set('reading', mark)
     formData.set('intent', intent)
     startTransition(() => action(formData))
   }
@@ -34,10 +39,14 @@ export function MailboxImportForm({ courses, customers }: {
     if (chosen.size > MAX_BYTES) return setFileError('The Outlook file must be 900 KB or smaller.')
     setFileError('')
     setFile(chosen)
-    send(chosen, new FormData(), 'read')
+    reads.current += 1
+    const mark = `read-${reads.current}`
+    setReading(mark)
+    send(chosen, new FormData(), 'read', mark)
   }
 
-  const message = fileError || (file ? state.message : '')
+  const answered = Boolean(file) && state.reading === reading
+  const message = fileError || (answered ? state.message : '')
   return <>
     <section className="workspace-section" aria-labelledby="upload-title">
       <div className="section-heading"><div><h2 id="upload-title">1. Choose the Outlook file</h2><p>Drag the email from Outlook to a folder to save it as a .msg file, then choose it here.</p></div></div>
@@ -47,7 +56,7 @@ export function MailboxImportForm({ courses, customers }: {
       </form>
     </section>
     {message ? <div className="alert alert-error" role="alert">{message}</div> : null}
-    {file && state.preview ? <Check key={`${file.name}-${file.lastModified}`} preview={state.preview} courses={courses} customers={customers} pending={pending} onSave={(formData) => send(file, formData, 'commit')} /> : null}
+    {file && answered && state.preview ? <Check key={reading} preview={state.preview} courses={courses} customers={customers} pending={pending} onSave={(formData) => send(file, formData, 'commit', reading)} /> : null}
   </>
 }
 
@@ -79,6 +88,11 @@ function Check({ preview, courses, customers, pending, onSave }: {
         <ul className="plain-list">{preview.similar.map((lead) => <li key={lead.id}><Link className="table-link" href={`/leads/${lead.id}`} target="_blank">{lead.label}</Link></li>)}</ul>
       </div></div> : null}
 
+      {!customerId && preview.lookalikes.length ? <div className="next-action" role="group" aria-label="Companies that look the same"><div>
+        <strong>{preview.lookalikes.length === 1 ? 'One company looks like this one.' : `${preview.lookalikes.length} companies look like this one.`} Choose it under Customer, or save to create a second company.</strong>
+        <ul className="plain-list">{preview.lookalikes.map((item) => <li key={item.id}><Link className="table-link" href={`/customers/${item.id}`} target="_blank">{item.name}</Link>{item.archived ? ' · archived' : ''}</li>)}</ul>
+      </div></div> : null}
+
       <h3>Customer and contact</h3>
       <div className="field-grid field-grid-three">
         <label className="field"><span>Customer</span><select name="customer_id" value={customerId} onChange={(event) => setCustomerId(event.currentTarget.value)}><option value="">New customer</option>{customers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -101,7 +115,7 @@ function Check({ preview, courses, customers, pending, onSave }: {
           <td>{line.startsOn ? `${line.startsOn} to ${line.endsOn}` : 'Always available'}<span className="cell-subtitle">{line.deliveryType === 'e_learning' ? 'No session needed' : preview.courses[index].session ?? 'No matching session'}</span></td>
           <td>{line.deliveryType ? LEARNING_TYPE_LABELS[line.deliveryType] : 'Unknown'}</td>
           <td>{line.participantCount ?? line.participants.length}{line.participants.map((item, position) => <span className="cell-subtitle" key={position}>{item.name} · {item.email}{item.remark ? ` · ${item.remark}` : ''}</span>)}</td>
-          <td>{formatMoney(line.netPrice)}<span className="cell-subtitle">{formatMoney(line.grossPrice)} with VAT</span></td>
+          <td>{formatMoney(line.netPrice)}<span className="cell-subtitle">{line.grossPrice === null ? 'Price with VAT not found' : `${formatMoney(line.grossPrice)} with VAT`}</span></td>
         </tr>)}</tbody></table></div>
         {preview.courses.some((course) => !course.courseId) ? <p className="form-help">You are able to save now. A course marked &quot;Not in the catalogue&quot; stays on the order. It joins the quotation if someone adds it to the catalogue with the same code before the quotation is created.</p> : null}
       </> : <>

@@ -42,7 +42,7 @@ async function pendingDiscountQuote(rep: Page): Promise<string> {
   await rep.locator('input[name="discount_percent"]').fill('12.5')
   await rep.getByRole('button', { name: 'Save discount' }).click()
   // Saving a discount above 10% sends the quotation for approval at once.
-  await expect(rep.getByText('the Business Owner approves discounts above 10%')).toBeVisible()
+  await expect(rep.getByText('A Manager decides this price')).toBeVisible()
   await expect(rep.getByRole('button', { name: 'Submit quotation' })).toHaveCount(0)
   return quotePath
 }
@@ -72,9 +72,9 @@ test('the manager decides a discount above 10%, and the sales supervisor does no
 
   // The supervisor sees the same quotation, without a decision.
   await supervisor.goto(quotePath)
-  await expect(supervisor.getByText("waiting for the Business Owner's approval")).toBeVisible()
+  await expect(supervisor.getByText("This price waits for a Manager")).toBeVisible()
   await expect(supervisor.getByRole('button', { name: 'Approve and issue' })).toHaveCount(0)
-  await expect(supervisor.getByRole('button', { name: 'Reject discount' })).toHaveCount(0)
+  await expect(supervisor.getByRole('button', { name: 'Reject price' })).toHaveCount(0)
 
   // The manager decides and edits nothing else.
   await quoteLink.click()
@@ -87,7 +87,7 @@ test('the manager decides a discount above 10%, and the sales supervisor does no
   for (let step = 0; step < 80 && !(await approve.evaluate((button) => button === document.activeElement)); step += 1) await manager.keyboard.press('Tab')
   await expect(approve).toBeFocused()
   await manager.keyboard.press('Enter')
-  await expect(manager.getByText('Discount approved and quotation issued.')).toBeVisible()
+  await expect(manager.getByText('Price approved and quotation issued.')).toBeVisible()
   await expect(manager.getByRole('button', { name: 'Record customer acceptance' })).toHaveCount(0)
 
   await manager.goto('/approvals')

@@ -87,7 +87,12 @@ export async function saveBidResponseAction(formData: FormData) {
   })
   if (error) finish(path, 'error', databaseMessage(error))
   refresh(path)
-  finish(path, 'message', 'Response saved.')
+  if (value(formData, 'step') !== 'request') finish(path, 'message', 'Response saved.')
+  // The approval covers what is on the screen, so the save above comes first. It moves the version on by one.
+  const asked = await supabase.rpc('transition_bid_request', { p_request_id: id, p_action: 'request_approval', p_version: Number(value(formData, 'version')) + 1, p_reason: null })
+  if (asked.error) finish(path, 'error', `The response is saved. The approval is not requested yet. ${databaseMessage(asked.error)}`)
+  refresh(path)
+  finish(path, 'message', MESSAGES.request_approval)
 }
 
 export async function transitionBidAction(formData: FormData) {

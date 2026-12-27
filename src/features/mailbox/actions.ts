@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { getSimilarLeads } from '@/features/sales/listQueries'
+import { findLookalikes } from '@/features/customers/customerList'
 import { displayNumber } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canWriteSales } from '@/lib/permissions'
@@ -14,9 +15,21 @@ import { parseWebshopEmail } from './parseWebshopEmail'
 import { readOutlookFile } from './readOutlookFile'
 import type { MailboxImportState, MailboxPreview } from './types'
 
+/** Private mailboxes say nothing about the company. */
+const PRIVATE_MAIL = /^(gmail|googlemail|yahoo|outlook|hotmail|live|icloud|aol|proton|protonmail)\./
+
+function companyDomain(address: string): string | null {
+  const domain = address.split('@')[1]?.toLowerCase() ?? ''
+  return domain && !PRIVATE_MAIL.test(domain) ? domain : null
+}
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export async function mailboxImportAction(state: MailboxImportState, formData: FormData): Promise<MailboxImportState> {
+  return { ...await readOrSave(state, formData), reading: String(formData.get('reading') ?? '') }
+}
+
+async function readOrSave(state: MailboxImportState, formData: FormData): Promise<Omit<MailboxImportState, 'reading'>> {
   const profile = await getCurrentProfile()
   if (!profile?.is_active || !canWriteSales(profile)) return { message: 'Sales access is required to import emails.', preview: null }
 
@@ -57,6 +70,8 @@ export async function mailboxImportAction(state: MailboxImportState, formData: F
       email,
       customerId: customer?.id ?? null,
       customerName,
+      lookalikes: customer ? [] : findLookalikes({ name: customerName, email_domain: companyDomain(email.kind === 'order' ? email.contactEmail : email.email) }, workspace.customers).slice(0, 5)
+        .map((item) => ({ id: item.id, name: item.name, archived: workspace.customers.find((known) => known.id === item.id)?.status === 'archived' })),
       address: email.kind === 'order'
         ? email.addressLines.slice(1).join(', ')
         : [email.street, email.zipCode, email.city, email.country].filter(Boolean).join(', '),
@@ -70,7 +85,7 @@ export async function mailboxImportAction(state: MailboxImportState, formData: F
   }
 
   const text = (key: string) => String(formData.get(key) ?? '').trim()
-  const problem = (reason: string): MailboxImportState => ({ message: reason, preview: state.preview })
+  const problem = (reason: string): Omit<MailboxImportState, 'reading'> => ({ message: reason, preview: state.preview })
   const customerId = text('customer_id') || null
   const customerName = tidyName(text('customer_name'))
   const address = text('customer_address')

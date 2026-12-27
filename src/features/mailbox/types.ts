@@ -18,6 +18,8 @@ export interface MailboxPreview {
   email: WebshopOrder | WebshopEnquiry
   customerId: string | null
   customerName: string
+  /** Companies with a similar name or the same email domain. Empty when the customer is matched. */
+  lookalikes: { id: string; name: string; archived: boolean }[]
   address: string
   contactName: string
   contactEmail: string
@@ -31,4 +33,6 @@ export interface MailboxPreview {
 export interface MailboxImportState {
   message: string
   preview: MailboxPreview | null
+  /** The mark of the read or save this answers, sent by the page. */
+  reading: string
 }

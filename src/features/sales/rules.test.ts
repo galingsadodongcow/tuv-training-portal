@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canReassignInquiry, displayNumber, isLeadChannel, isOverdueInquiry, isSapCustomerNumber, isUnassignedLead, quotationTotals } from './rules'
+import { canReassignInquiry, displayNumber, isLeadChannel, isOverdueInquiry, isSapCustomerNumber, isUnassignedLead, quotationTotals, constraintMessage, isStalePrice, totalsByCurrency } from './rules'
 import type { Inquiry, QuotationLine } from './types'
 
 describe('sales workflow rules', () => {
@@ -41,5 +41,28 @@ describe('sales workflow rules', () => {
 
   it('formats stable human-readable workflow references', () => {
     expect(displayNumber('ORD', 42)).toBe('ORD-00042')
+  })
+})
+
+describe('faults found with the user manuals', () => {
+  it('names the field for a value the database refused', () => {
+    expect(constraintMessage('new row for relation "quotation_lines" violates check constraint "quotation_lines_currency_check"')).toBe('Enter a currency code of three letters, for example PHP.')
+    expect(constraintMessage('new row for relation "inquiries" violates check constraint "inquiries_next_action_check"')).toContain('next action')
+    expect(constraintMessage('new row for relation "x" violates check constraint "x_y_check"')).not.toContain('x_y')
+  })
+
+  it('treats a decision as old when the quotation moved on, or when the page names no moment', () => {
+    expect(isStalePrice('2026-12-28T01:00:00.123456+00:00', '2026-12-28T01:00:00.123456+00:00')).toBe(false)
+    expect(isStalePrice('2026-12-28T01:00:00.123456+00:00', '2026-12-28T01:00:00.123457+00:00')).toBe(true)
+    expect(isStalePrice('', '2026-12-28T01:00:00+00:00')).toBe(true)
+    expect(isStalePrice('2026-12-28T01:00:00+00:00', null)).toBe(true)
+  })
+
+  it('never adds two currencies together', () => {
+    expect(totalsByCurrency([
+      { unit_price: 52500, participant_count: 1, currency: 'PHP' }, { unit_price: 200, participant_count: 2, currency: 'USD' }, { unit_price: 500, participant_count: 1, currency: 'PHP' },
+    ], 10)).toEqual([
+      { currency: 'PHP', subtotal: 53000, discount: 5300, total: 47700 }, { currency: 'USD', subtotal: 400, discount: 40, total: 360 },
+    ])
   })
 })

@@ -15,10 +15,12 @@ import {
   updateQuotationDiscountAction,
   updateComplimentaryReasonAction,
 } from '@/features/sales/actions'
-import { getCommercialWorkspace, getQuotationRejection } from '@/features/sales/queries'
+import { getCommercialWorkspace, getQuotationMoment, getQuotationRejection } from '@/features/sales/queries'
+import { ListPriceHint } from '@/features/sales/ListPriceHint'
+import { SalesContact } from '@/features/sales/SalesContact'
 import { formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
 import { NextStepBar, RecordUnavailable } from '@/features/sales/RecordParts'
-import { APPROVAL_BASIS_TEXT, DISCOUNT_LIMIT_PERCENT, displayNumber, lineDiscount, quotationNextStep, quotationPricing, quotationTotals } from '@/features/sales/rules'
+import { APPROVAL_BASIS_TEXT, DISCOUNT_LIMIT_PERCENT, displayNumber, lineDiscount, quotationNextStep, quotationPricing, quotationTotals, totalsByCurrency } from '@/features/sales/rules'
 import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
 import { getMailboxImport } from '@/features/mailbox/queries'
 import { LEARNING_TYPES, LEARNING_TYPE_LABELS } from '@/features/training/types'
@@ -39,7 +41,10 @@ export default async function QuotationPage({
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
   if (!canViewSales(profile.role) && !canApproveDiscount(profile)) redirect('/?refused=1')
-  const [{ id }, notice, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace('contacts', 'courses', 'customers', 'orders', 'prices', 'profiles', 'quotationLines', 'quotations', 'sessions')])
+  const { id } = await params
+  // Read before the figures. A change in between then makes the decision old, never the other way round.
+  const seenAt = canApproveDiscount(profile) ? await getQuotationMoment(id) : null
+  const [notice, workspace] = await Promise.all([searchParams, getCommercialWorkspace('contacts', 'courses', 'customers', 'orders', 'prices', 'profiles', 'quotationLines', 'quotations', 'sessions')])
   const quotation = workspace.quotations.find((item) => item.id === id)
   if (!quotation) return <AppShell profile={profile} active={canWriteSales(profile) ? 'sales' : 'overview'}><RecordUnavailable what="quotation" backHref={canWriteSales(profile) ? '/sales?tab=quotations' : '/overview'} backLabel={canWriteSales(profile) ? 'Back to quotations' : 'Back to reports'} /></AppShell>
 
@@ -47,6 +52,7 @@ export default async function QuotationPage({
   const webshopOrder = mailboxImport?.details.kind === 'order' ? mailboxImport.details : null
   const lines = workspace.quotationLines.filter((item) => item.quotation_id === id)
   const totals = quotationTotals(lines, Number(quotation.discount_percent))
+  const byCurrency = totalsByCurrency(lines, Number(quotation.discount_percent))
   const pricing = quotationPricing(lines, Number(quotation.discount_percent))
   const belowList = (value: number | null) => value === null ? 'no list price' : value <= 0 ? 'at or above list' : `${value}% below list`
   const customer = workspace.customers.find((item) => item.id === quotation.customer_id)
@@ -67,7 +73,7 @@ export default async function QuotationPage({
     <AppShell profile={profile} active={canEdit ? 'sales' : 'overview'}>
       <div className="breadcrumb">{canEdit ? <BackToList href="/sales?tab=quotations">Quotations</BackToList> : <BackToList href="/overview">Management reports</BackToList>}<span>/</span><span>{displayNumber('Q', quotation.quotation_number)}</span></div>
       <BackToCustomer customerId={quotation.customer_id} />
-      <div className="page-heading"><div><p className="eyebrow">Quotation</p><h1>{displayNumber('Q', quotation.quotation_number)} · {customer?.name}</h1><p>Owned by {owner?.full_name ?? 'Sales'}{contact ? ` · Contact: ${contact.full_name}` : ''}</p></div><div className="status-cluster"><span className={`workflow-status status-${quotation.approval_status}`}>{quotation.approval_status.replace('_', ' ')}</span><span className={`workflow-status status-${quotation.status}`}>{quotation.status}</span></div></div>
+      <div className="page-heading"><div><p className="eyebrow">Quotation</p><h1>{displayNumber('Q', quotation.quotation_number)} · {customer?.name}</h1><p>Owned by {owner?.full_name ?? 'Sales'}{contact ? ` · Contact: ${contact.full_name}` : ''}{quotation.valid_until ? ` · Valid until ${formatCalendarDay(quotation.valid_until, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</p></div><div className="status-cluster"><span className={`workflow-status status-${quotation.approval_status}`}>{quotation.approval_status.replace('_', ' ')}</span><span className={`workflow-status status-${quotation.status}`}>{quotation.status}</span></div></div>
       <Notice message={notice.message} error={notice.error} />
       <NextStepBar step={quotationNextStep(quotation, { lineCount: lines.length, hasOrder: Boolean(order) })} />
 
@@ -75,10 +81,10 @@ export default async function QuotationPage({
 
       <div className="detail-layout">
         <section className="workspace-section" aria-labelledby="quote-lines-title">
-          <div className="section-heading"><div><h2 id="quote-lines-title">Commercial lines</h2><p>Course facts and price are retained as the offer snapshot.</p></div></div>
+          <div className="section-heading"><div><h2 id="quote-lines-title">Commercial lines</h2><p>These lines and prices are the offer. The order copies them.</p></div></div>
           {lines.length === 0 ? <EmptyState>No lines yet. Add at least one before submitting.</EmptyState> : <div className="table-wrap"><table className="stack-table"><thead><tr><th>Course</th><th>Modality</th><th>Participants</th><th>Delivery plan</th><th>Unit price</th><th>Line total</th><th><span className="sr-only">Action</span></th></tr></thead><tbody>{lines.map((line) => { const selectedSession = workspace.sessions.find((item) => item.id === line.session_id); return <tr key={line.id}><td data-label="Course">{courseName.get(line.course_id)}</td><td data-label="Modality">{LEARNING_TYPE_LABELS[line.learning_type]}</td><td data-label="Participants">{line.participant_count}</td><td data-label="Delivery plan"><span className="capitalize">{line.delivery_intent.replaceAll('_', ' ')}</span>{selectedSession ? <span className="cell-subtitle">{displayNumber('SES', selectedSession.session_number)} · {new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' }).format(new Date(selectedSession.starts_at))}</span> : null}</td><td data-label="Unit price">{money(Number(line.unit_price), line.currency)}<span className="cell-subtitle" data-testid="line-list-price" data-list-price={line.list_price ?? ''}>{line.list_price === null || line.list_price === undefined ? 'No approved list price' : `List ${money(Number(line.list_price), line.currency)} · net ${belowList(lineDiscount(line, Number(quotation.discount_percent)))}`}</span></td><td data-label="Line total">{money(Number(line.unit_price) * line.participant_count, line.currency)}</td><td className="cell-action">{canEdit && quotation.status === 'draft' ? <ActionForm name="sales-quotes-id-1" action={removeQuotationLineAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="line_id" value={line.id} /><SubmitButton className="button-quiet button-small">Remove</SubmitButton></ActionForm> : null}</td></tr> })}</tbody></table></div>}
 
-          <div className="totals-panel"><div><span>Subtotal</span><strong>{money(totals.subtotal)}</strong></div><div><span>Discount ({Number(quotation.discount_percent)}%)</span><strong>−{money(totals.discount)}</strong></div><div className="total-final"><span>Total</span><strong>{money(totals.total)}</strong></div></div>
+          {(byCurrency.length ? byCurrency : [{ currency: 'PHP', subtotal: 0, discount: 0, total: 0 }]).map((sum) => <div className="totals-panel" key={sum.currency}><div><span>Subtotal{byCurrency.length > 1 ? ` ${sum.currency}` : ''}</span><strong>{money(sum.subtotal, sum.currency)}</strong></div><div><span>Discount ({Number(quotation.discount_percent)}%)</span><strong>−{money(sum.discount, sum.currency)}</strong></div><div className="total-final"><span>Total{byCurrency.length > 1 ? ` ${sum.currency}` : ''}</span><strong>{money(sum.total, sum.currency)}</strong></div></div>)}
           {lines.length ? <p className="form-help" data-testid="effective-discount"><strong>Effective discount: {pricing.effective > 0 ? `${pricing.effective}%` : 'none'}.</strong> {APPROVAL_BASIS_TEXT[pricing.basis]} The effective discount compares the net price per seat with the approved list price. A lower unit price and a discount percent count together.</p> : null}
 
           {canEdit && quotation.status === 'draft' ? <ActionForm name="sales-quotes-id-2" action={addQuotationLineAction} className="workflow-form form-spaced">
@@ -93,7 +99,8 @@ export default async function QuotationPage({
               <label className="field"><span>Delivery plan</span><select name="delivery_intent" defaultValue="operations_to_assign"><option value="operations_to_assign">Let Operations assign (recommended)</option><option value="existing_session">Reserve existing public session</option><option value="private_session">Create private session</option></select></label>
               <label className="field field-wide"><span>Public session <small>required only for existing-session delivery</small></span><select name="session_id" defaultValue=""><option value="">Choose a published public session</option>{sessionsByCourse.map(([courseId, sessions]) => <optgroup label={courseName.get(courseId) ?? 'Course unavailable'} key={courseId}>{sessions.map((session) => <option value={session.id} key={session.id}>{new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' }).format(new Date(session.starts_at))} · {session.learning_type} · {displayNumber('SES', session.session_number)}</option>)}</optgroup>)}</select></label>
             </div>
-            <p className="form-help">Existing-session selections are validated against course and modality, then capacity is reserved atomically at order creation. Standard references: {workspace.prices.slice(0, 6).map((price) => `${courseName.get(price.course_id)} (${price.learning_type}: ${money(Number(price.amount), price.currency)})`).join(' · ')}</p>
+            <p className="form-help">An existing session must fit the course and the modality. The seats are reserved when the order is created.</p>
+            <ListPriceHint prices={workspace.prices} />
             <SubmitButton>Add line</SubmitButton>
           </ActionForm> : null}
         </section>
@@ -104,17 +111,18 @@ export default async function QuotationPage({
           {canEdit && quotation.status === 'draft' ? <ActionForm name="sales-quotes-id-3" action={updateQuotationDiscountAction} className="action-form"><input type="hidden" name="quotation_id" value={quotation.id} /><label className="field"><span>Discount percent</span><input name="discount_percent" type="number" min="0" max="100" step="0.01" defaultValue={Number(quotation.discount_percent)} /></label><SubmitButton className="button-secondary">Save discount</SubmitButton></ActionForm> : null}
           {canEdit && quotation.status === 'draft' && quotation.approval_status !== 'pending' ? <ActionForm name="sales-quotes-id-4" action={transitionQuotationAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="submit" /><SubmitButton disabled={!lines.length}>Submit quotation</SubmitButton></ActionForm> : null}
           {canEdit && quotation.status === 'draft' && (pricing.complimentary || quotation.complimentary_reason) ? <ActionForm name="sales-quotes-id-9" action={updateComplimentaryReasonAction} className="action-form"><input type="hidden" name="quotation_id" value={quotation.id} /><label className="field"><span>Reason for complimentary training <small>needed for a zero price</small></span><textarea name="complimentary_reason" rows={2} minLength={10} maxLength={500} defaultValue={quotation.complimentary_reason ?? ''} /></label><SubmitButton className="button-secondary">Save reason</SubmitButton></ActionForm> : null}
-          {quotation.approval_status === 'pending' ? <p className="action-note">This price is waiting for the Business Owner&apos;s approval. {APPROVAL_BASIS_TEXT[pricing.basis === 'within_limit' ? 'discount_above_limit' : pricing.basis]}{pricing.complimentary && !quotation.complimentary_reason ? ' Add the reason first. The Manager cannot approve a zero price without one.' : ''}{quotation.complimentary_reason ? ` Reason given: ${quotation.complimentary_reason}` : ''}</p> : null}
+          {quotation.approval_status === 'pending' ? <p className="action-note">This price waits for a Manager. {APPROVAL_BASIS_TEXT[pricing.basis === 'within_limit' ? 'discount_above_limit' : pricing.basis]}{pricing.complimentary && !quotation.complimentary_reason ? ' Add the reason first. The Manager cannot approve a zero price without one.' : ''}{quotation.complimentary_reason ? ` Reason given: ${quotation.complimentary_reason}` : ''}</p> : null}
           {quotation.approval_status === 'rejected' ? <div className="action-note" role="note" aria-label="Discount decision">
-            <p><strong>Discount rejected</strong>{rejection ? <> on {formatCalendarDay(manilaDateKey(rejection.decidedAt), { day: 'numeric', month: 'short', year: 'numeric' })}{rejection.decidedBy ? ` by ${rejection.decidedBy}` : ''}{rejection.discountPercent !== null ? ` (${rejection.discountPercent}% was asked)` : ''}</> : null}.</p>
+            <p><strong>Price rejected</strong>{rejection ? <> on {formatCalendarDay(manilaDateKey(rejection.decidedAt), { day: 'numeric', month: 'short', year: 'numeric' })}{rejection.decidedBy ? ` by ${rejection.decidedBy}` : ''}{rejection.discountPercent !== null ? ` (${rejection.discountPercent}% below list was asked)` : ''}</> : null}.</p>
             {rejection ? <p><strong>Reason:</strong> {rejection.reason}</p> : null}
-            {quotation.status === 'draft' ? <p>What to do: bring the net price to within {DISCOUNT_LIMIT_PERCENT}% of the list price or change the lines, then submit the quotation again. A larger price cut goes back to the Business Owner.</p> : null}
+            {quotation.status === 'draft' ? <p>What to do: bring the net price to within {DISCOUNT_LIMIT_PERCENT}% of the list price or change the lines, then submit the quotation again. A larger price cut goes back to a Manager.</p> : null}
           </div> : null}
-          {quotation.approval_status === 'pending' && canReview ? <div className="action-stack"><ActionForm name="sales-quotes-id-5" action={transitionQuotationAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="approve" /><SubmitButton>Approve and issue</SubmitButton></ActionForm><ActionForm name="sales-quotes-id-6" action={transitionQuotationAction} className="action-form"><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="reject" /><label className="field"><span>Rejection reason</span><textarea name="reason" minLength={5} rows={2} required /></label><SubmitButton className="button-secondary">Reject discount</SubmitButton></ActionForm></div> : null}
+          {quotation.approval_status === 'pending' && canReview ? <div className="action-stack"><ActionForm name="sales-quotes-id-5" action={transitionQuotationAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="approve" /><input type="hidden" name="seen_at" value={seenAt ?? ''} /><SubmitButton>Approve and issue</SubmitButton></ActionForm><ActionForm name="sales-quotes-id-6" action={transitionQuotationAction} className="action-form"><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="reject" /><input type="hidden" name="seen_at" value={seenAt ?? ''} /><label className="field"><span>Rejection reason</span><textarea name="reason" minLength={5} rows={2} required /></label><SubmitButton className="button-secondary">Reject price</SubmitButton></ActionForm></div> : null}
           {canEdit && quotation.status === 'sent' ? <ActionForm name="sales-quotes-id-7" action={transitionQuotationAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="accept" /><SubmitButton>Record customer acceptance</SubmitButton></ActionForm> : null}
           {canEdit && quotation.status === 'accepted' && !order ? <ActionForm name="sales-quotes-id-8" action={convertQuotationAction}><input type="hidden" name="quotation_id" value={quotation.id} /><SubmitButton>Create order</SubmitButton></ActionForm> : null}
           {canEdit && order ? <Link className="button" href={`/sales/orders/${order.id}`}>Open {displayNumber('ORD', order.order_number)}</Link> : null}
-          <p className="action-note">Approval and lifecycle changes are validated and audited by PostgreSQL.</p>
+          {canEdit && !order && ['draft', 'sent', 'accepted'].includes(quotation.status) ? <SalesContact inquiryId={quotation.inquiry_id} customerId={quotation.customer_id} contactId={quotation.contact_id} contacts={workspace.contacts} returnTo={`/sales/quotes/${quotation.id}`} /> : null}
+          <p className="action-note">Every step stays in the history of this quotation.</p>
         </aside>
       </div>
       {mailboxImport ? <MailboxImportPanel record={mailboxImport} /> : null}

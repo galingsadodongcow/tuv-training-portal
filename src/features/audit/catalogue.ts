@@ -31,7 +31,7 @@ export const AUDIT_ACTIONS = [
   'quotation.created', 'quotation.approval_requested', 'quotation.approved', 'quotation.rejected', 'quotation.sent', 'quotation.accepted',
   'session.scheduled', 'session.catalogue_created', 'session.published', 'session.open', 'session.go', 'session.no_go', 'session.cancelled', 'session.in_progress', 'session.completed', 'session.waitlist_closed', 'session.moved', 'session.rescheduled', 'session.schedule_block_added', 'session.schedule_block_removed',
   'session.trainer_assigned', 'session.venue_seats_changed', 'session.certificate_signoff_requested', 'session.certificate_signoff_withdrawn', 'session.certificates_signed',
-  'customer.created', 'customer.updated', 'contact.created', 'contact.updated', 'inquiry.created', 'inquiry.updated',
+  'customer.created', 'customer.updated', 'contact.created', 'contact.updated', 'inquiry.created', 'inquiry.updated', 'inquiry.contact_changed',
   'course.created', 'course.updated', 'course.attendance_rule_changed', 'course_price.created', 'course_price.updated', 'trainer.created', 'trainer.updated', 'trainer.bulk_assigned',
   'trainer_qualification.created', 'trainer_qualification.updated', 'venue.created', 'venue.updated',
   'survey.open', 'survey.close', 'survey.links_issued', 'survey.link_replaced', 'trainer_unavailability.insert', 'trainer_unavailability.update', 'venue_rooms.insert', 'venue_rooms.update', 'webshop.product_updated', 'webshop.session_updated',

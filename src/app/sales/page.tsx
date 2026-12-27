@@ -17,7 +17,7 @@ export const metadata = { title: 'Quotes and orders' }
 
 const TABS = [
   { key: 'pipeline', label: 'Pipeline', note: 'Everyone sees every lead. Only its owner or a supervisor works on it.' },
-  { key: 'quotations', label: 'Quotations', note: "A net price more than 10% below the list price requires the Business Owner's approval." },
+  { key: 'quotations', label: 'Quotations', note: "A net price more than 10% below the list price needs the approval of a Manager." },
   { key: 'orders', label: 'Orders', note: 'The order status shows who holds the order.' },
 ] as const
 

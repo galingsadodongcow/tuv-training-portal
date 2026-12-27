@@ -71,12 +71,12 @@ test('a new customer goes from first contact to an order accepted by Operations'
   await expect(rep.getByText('Quotation line added.')).toBeVisible()
   await rep.locator('input[name="discount_percent"]').fill('12.5')
   await rep.getByRole('button', { name: 'Save discount' }).click()
-  await expect(rep.getByText('the Business Owner approves discounts above 10%')).toBeVisible()
+  await expect(rep.getByText('A Manager decides this price')).toBeVisible()
   await expect(rep.getByRole('button', { name: 'Approve and issue' })).toHaveCount(0)
 
   await manager.goto(quotePath)
   await manager.getByRole('button', { name: 'Approve and issue' }).click()
-  await expect(manager.getByText('Discount approved and quotation issued.')).toBeVisible()
+  await expect(manager.getByText('Price approved and quotation issued.')).toBeVisible()
 
   // Order: figures come from the quotation, 8 x 12,500 (the approved list price) less 12.5%.
   await rep.reload()
