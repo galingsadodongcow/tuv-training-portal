@@ -11,7 +11,7 @@ import { createCatalogueSessionAction, createSessionAction } from '@/features/de
 import { CALENDAR_VIEW_COOKIE, UNASSIGNED_TRAINER, currentManilaDate, isDateKey, openingView } from '@/features/delivery/calendar'
 import { DeliveryCalendar, LIST_SORTS, type CalendarState, type ListSort } from '@/features/delivery/DeliveryCalendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
-import { hasIncompleteOutcome } from '@/features/delivery/rules'
+import { awaitsScheduling, hasIncompleteOutcome } from '@/features/delivery/rules'
 import type { SessionStatus } from '@/features/delivery/types'
 import { displayNumber } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
@@ -59,11 +59,8 @@ export default async function TrainingDeliveryPage({ searchParams }: { searchPar
   const waitlisted = workspace.participants.filter((item) => item.status === 'waitlisted').length
   const incomplete = workspace.participants.filter(hasIncompleteOutcome).length
   const sessionLineIds = new Set(workspace.sessions.map((item) => item.order_line_id))
-  const schedulableLines = workspace.orderLines.filter((line) => {
-    const order = workspace.orders.find((item) => item.id === line.order_id)
-    return order && ['with_operations', 'fulfillment'].includes(order.status) && !sessionLineIds.has(line.id) && line.learning_type !== 'e_learning'
-  })
   const orderById = new Map(workspace.orders.map((item) => [item.id, item]))
+  const schedulableLines = workspace.orderLines.filter((line) => awaitsScheduling(line, orderById.get(line.order_id), sessionLineIds))
   const customerName = new Map(workspace.customers.map((item) => [item.id, item.name]))
   const courseById = new Map(workspace.courses.map((item) => [item.id, item]))
   const ownerName = new Map(workspace.profiles.map((item) => [item.id, item.full_name]))

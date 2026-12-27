@@ -110,6 +110,10 @@ test('a new customer goes from first contact to an order accepted by Operations'
   await expect(rep.getByText('Order preparation details saved.')).toBeVisible()
   await rep.getByRole('button', { name: 'Send to Operations' }).click()
   await expect(rep.getByText('Order sent to Operations.')).toBeVisible()
+  // The time of the handoff shows in Manila time, whatever the clock of the server.
+  const sentAt = rep.locator('dl.detail-grid > div').filter({ has: rep.locator('dt', { hasText: 'Sent to Operations' }) }).locator('dd')
+  const shown = Date.parse(`${(await sentAt.innerText()).replace(/\u202f/g, ' ')} GMT+0800`)
+  expect(Math.abs(Date.now() - shown)).toBeLessThan(5 * 60_000)
   await expect(rep.getByRole('button', { name: 'Accept handoff' })).toHaveCount(0)
 
   // My Work offers the links by kind of work only when more than one kind is open, so open the queue by its address.

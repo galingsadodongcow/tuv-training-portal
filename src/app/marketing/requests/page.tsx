@@ -8,7 +8,7 @@ import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
 import { SubmitButton } from '@/components/ui/SubmitButton'
-import { addCalendarDays, currentManilaDate, formatCalendarDay } from '@/features/delivery/calendar'
+import { addCalendarDays, currentManilaDate, formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
 import { MarketingFrame } from '@/features/marketing/MarketingFrame'
 import { PendingDatabase } from '@/features/marketing/MarketingNav'
 import { openRequestAction, planRequestAction, saveNonWorkingDayAction, stepRequestAction } from '@/features/marketing/opsActions'
@@ -155,7 +155,7 @@ export default async function MarketingRequestsPage({ searchParams }: { searchPa
               <td data-label="Owner">{request.assigned_to ? names.get(request.assigned_to) ?? 'Former Marketing owner' : <span className="cell-urgent">Unassigned</span>}</td>
               <td data-label="Due">{dueCell(request)}</td>
               <td data-label="Status"><span className={`workflow-status status-${OPS_STATUS_CLASS[request.status]}`}>{OPS_STATUS_LABELS[request.status]}</span>{request.status === 'done' ? <span className="cell-subtitle">{request.verified_at ? 'Completion verified' : 'Not verified yet'}</span> : null}</td>
-              <td data-label="Last update">{day(request.updated_at.slice(0, 10))}</td>
+              <td data-label="Last update">{day(manilaDateKey(request.updated_at))}</td>
               <td data-label="Next action"><div className="row-actions">
                 {mayManage && OPS_OPEN.includes(request.status) ? <Link className="button button-secondary button-small" href={listHref(PATH, { ...place, plan: request.id })} scroll={false} aria-label={`${request.assigned_to ? 'Plan' : 'Assign'} ${displayRequestNumber(request.request_number)}`}>{request.assigned_to ? 'Plan' : 'Assign'}</Link> : null}
                 {mayManage && (request.status === 'new' || request.status === 'awaiting_info') && request.assigned_to ? <SubmitButton className="button-small" name="step" value={`start|${request.id}|${request.version}`} aria-label={`${request.status === 'new' ? 'Start' : 'Resume'} ${displayRequestNumber(request.request_number)}`}>{request.status === 'new' ? 'Start' : 'Resume'}</SubmitButton> : null}

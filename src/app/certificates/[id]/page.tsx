@@ -2,8 +2,7 @@ import { BackToList } from '@/components/ui/BackToList'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
-import { certificateRecord } from '@/features/certificates/record'
-import { getDeliveryWorkspace } from '@/features/delivery/queries'
+import { getCertificate } from '@/features/certificates/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canViewDelivery } from '@/lib/permissions'
 
@@ -13,10 +12,9 @@ export default async function CertificateDetailPage({ params }: { params: Promis
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
   if (!canViewDelivery(profile.role)) redirect('/?refused=1')
-  const [{ id }, workspace] = await Promise.all([params, getDeliveryWorkspace()])
-  const participant = workspace.participants.find((item) => item.id === id && ['issued', 'revoked'].includes(item.certificate_status))
-  const record = participant ? certificateRecord(workspace, participant) : null
-  if (!participant || !record || !participant.certificate_number) notFound()
+  const record = await getCertificate((await params).id)
+  if (!record) notFound()
+  const { participant } = record
   return <AppShell profile={profile} active="participants">
     <div className="breadcrumb"><BackToList href="/certificates">Certificate register</BackToList><span>/</span><span>{participant.certificate_number}</span></div>
       <div className="page-heading"><div><p className="eyebrow">Controlled certificate document</p><h1>{participant.certificate_number}</h1><p>Issued from a completed, eligible training record.</p></div><Link prefetch={false} className="button" href={`/api/certificates/${participant.id}/pdf`} download>Download PDF</Link></div>

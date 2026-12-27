@@ -1,4 +1,4 @@
-import type { DeliverySession, Participant, SessionReservation } from './types'
+import type { DeliveryOrder, DeliveryOrderLine, DeliverySession, Participant, SessionReservation } from './types'
 
 export const ACTIVE_SEAT_STATUSES = ['registered', 'confirmed'] as const
 
@@ -38,6 +38,20 @@ export function formatSessionTime(value: string): string {
     hour: 'numeric',
     minute: '2-digit',
   }).format(new Date(value))
+}
+
+/** Date and time of a moment, in Manila time whatever the clock of the server. */
+export function formatMoment(value: string): string {
+  return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+}
+
+/** True when Operations still schedules a session of its own for this order line. The database refuses every other line. */
+export function awaitsScheduling(line: DeliveryOrderLine, order: Pick<DeliveryOrder, 'status'> | undefined, scheduledLineIds: Set<string | null>): boolean {
+  return !!order && ['with_operations', 'fulfillment'].includes(order.status)
+    && !scheduledLineIds.has(line.id)
+    && line.learning_type !== 'e_learning'
+    // These seats are in a public session already.
+    && line.delivery_intent !== 'existing_session'
 }
 
 export interface VenueSpace { id: string; venue_type: string; capacity: number | null }

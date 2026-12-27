@@ -1,3 +1,4 @@
+import { manilaDateKey } from '@/features/delivery/calendar'
 import { toCsv } from '@/features/exports/csv'
 import { filterItems, listItems, displayItemNumber, QUEUES, REMEDIATION_STATUS_LABELS, sortItems, SOURCE_CHECK_LABELS, type Queue } from '@/features/quality/remediation'
 import { getPeople, getQualityNow, getRemediationItems, hasRemediation } from '@/features/quality/remediationQueries'
@@ -41,9 +42,9 @@ export async function GET(request: Request) {
     { header: 'Evidence', value: (row) => row.item.evidence },
     { header: 'Exception reason', value: (row) => (row.item.status === 'approved_exception' ? row.item.exception_reason : '') },
     { header: 'Resolved by', value: (row) => name(row.item.resolved_by) },
-    { header: 'Resolved on', value: (row) => row.item.resolved_at?.slice(0, 10) },
+    { header: 'Resolved on', value: (row) => row.item.resolved_at ? manilaDateKey(row.item.resolved_at) : '' },
     { header: 'Times reopened', value: (row) => row.item.reopen_count },
-    { header: 'Last validation', value: (row) => row.item.last_validated_at?.slice(0, 10) },
+    { header: 'Last validation', value: (row) => row.item.last_validated_at ? manilaDateKey(row.item.last_validated_at) : '' },
   ])
   return new Response(csv, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="remediation-register-${now.today}.csv"`, 'Cache-Control': 'private, no-store' } })
 }
