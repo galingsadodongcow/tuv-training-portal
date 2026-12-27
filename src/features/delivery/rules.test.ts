@@ -40,11 +40,15 @@ describe('delivery rules', () => {
     expect(hasIncompleteOutcome(participant('waitlisted'))).toBe(false)
   })
 
-  it('builds a stable Monday-first six-week month grid', () => {
-    const days = monthCalendarDays('2026-09-15')
-    expect(days).toHaveLength(42)
-    expect(days[0]).toBe('2026-08-31')
-    expect(days[41]).toBe('2026-10-11')
+  it('builds a Monday-first month grid of the weeks that hold a day of the month', () => {
+    const grid = (date: string) => { const days = monthCalendarDays(date); return [days.length / 7, days[0], days[days.length - 1]] }
+    expect(grid('2026-09-15')).toEqual([5, '2026-08-31', '2026-10-04'])
+    // February 2027 starts on a Monday and ends on a Sunday. May 2027 starts on a Saturday.
+    expect(grid('2027-02-28')).toEqual([4, '2027-02-01', '2027-02-28'])
+    expect(grid('2027-05-01')).toEqual([6, '2027-04-26', '2027-06-06'])
+    // Over the turn of a year.
+    expect(grid('2027-12-31')).toEqual([5, '2027-11-29', '2028-01-02'])
+    expect(grid('2027-01-01')).toEqual([5, '2026-12-28', '2027-01-31'])
   })
 
   it('builds Monday-first weeks and moves between periods', () => {

@@ -76,8 +76,8 @@ export function CalendarAssist({ sessionId, closeHref }: { sessionId: string; cl
       if (bar) {
         const box = bar.getBoundingClientRect()
         const hidden = box.right - edge
-        // Never push the start of the training out on the left.
-        const room = box.left - grid.getBoundingClientRect().left
+        // Never push the start of the training out on the left. The 8 pixels keep its margin and frame in view.
+        const room = box.left - grid.getBoundingClientRect().left - 8
         if (hidden > 0) grid.scrollLeft += Math.min(hidden, Math.max(0, room))
         if (box.top < 72 || box.bottom > window.innerHeight) bar.scrollIntoView({ block: 'center' })
       }
