@@ -33,6 +33,8 @@ export function AutoFilters({ path, keep = {}, label, children }: { path: string
       if (early) applyRef.current()
       return
     }
+    // Typed text waits to go out. The answer to an earlier choice does not know it yet, so it stays.
+    if (timer.current) return
     for (const control of Array.from(element.elements)) {
       if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement)) continue
       if (!control.name || control.type === 'hidden' || control === document.activeElement) continue
@@ -43,6 +45,7 @@ export function AutoFilters({ path, keep = {}, label, children }: { path: string
 
   function apply() {
     if (timer.current) clearTimeout(timer.current)
+    timer.current = null
     const element = form.current
     if (!element) return
     const params = new URLSearchParams()

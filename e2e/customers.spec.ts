@@ -164,3 +164,21 @@ test('a filtered list opens once: the page does not rewrite the address it was o
   await expect(page).toHaveURL(/\/training\/readiness$/)
   await expect(page.locator('select[name="within"] option:checked')).toHaveText('Next 30 days')
 })
+
+test('text typed while an earlier filter still loads is kept', async ({ page }) => {
+  await signIn(page, 'alan.test@tuv-portal.local')
+  await page.goto('/training/assign')
+  const filters = page.getByRole('search', { name: 'Choose trainer and sessions' })
+  // The first answer comes back slowly. The person goes on typing.
+  let held = false
+  await page.route(/training\/assign\?.*show=all/, async (route) => {
+    if (!held) { held = true; await new Promise((resolve) => setTimeout(resolve, 300)) }
+    await route.continue()
+  })
+  await filters.locator('select[name="show"]').selectOption('all')
+  await page.waitForTimeout(200)
+  await filters.locator('input[name="from"]').fill('2060-01-01')
+  await filters.locator('input[name="to"]').focus()
+  await expect(page).toHaveURL(/show=all&from=2060-01-01/)
+  await expect(filters.locator('input[name="from"]')).toHaveValue('2060-01-01')
+})
