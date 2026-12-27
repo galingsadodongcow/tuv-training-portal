@@ -60,7 +60,13 @@ export interface Quotation {
   issued_at: string | null
   valid_until: string | null
   created_at: string
+  /** Largest line discount: net selling price against the approved list price. Null before the database rule exists. */
+  effective_discount_percent?: number | null
+  approval_basis?: ApprovalBasis | null
+  complimentary_reason?: string | null
 }
+
+export type ApprovalBasis = 'within_limit' | 'discount_above_limit' | 'no_list_price' | 'complimentary'
 
 export interface QuotationLine {
   id: string
@@ -72,6 +78,8 @@ export interface QuotationLine {
   currency: string
   delivery_intent: DeliveryIntent
   session_id: string | null
+  /** Approved list price when the quotation was priced. Null: no approved price, or a line from before the rule. */
+  list_price?: number | null
 }
 
 export interface SalesOrder {

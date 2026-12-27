@@ -2,15 +2,31 @@ import { fetchAll } from '@/lib/supabase/fetchAll'
 import { createClient } from '@/lib/supabase/server'
 import type { CommercialWorkspace, Contact, Customer } from './types'
 
+// The effective-discount columns arrive with the Wave 13A database update. Until then the lists read without them.
+let pricingKnown: boolean | null = null
+let pricingCheckedAt = 0
+
+export async function hasEffectivePricing(): Promise<boolean> {
+  if (pricingKnown === true || (pricingKnown === false && Date.now() - pricingCheckedAt < 60_000)) return pricingKnown
+  const supabase = await createClient()
+  const { error } = await supabase.from('quotation_lines').select('list_price').limit(1)
+  pricingCheckedAt = Date.now()
+  pricingKnown = !error
+  return pricingKnown
+}
+
 export async function getCommercialWorkspace(): Promise<CommercialWorkspace> {
   const supabase = await createClient()
+  const pricing = await hasEffectivePricing()
+  const quotationExtra = pricing ? ', effective_discount_percent, approval_basis, complimentary_reason' : ''
+  const lineExtra = pricing ? ', list_price' : ''
   // One request returns at most 1,000 rows, so every list that grows is read in pages.
   const results = await Promise.all([
     fetchAll((from, to) => supabase.from('customers').select('id, name, email_domain, industry, address, sap_customer_number, status').order('name').order('id').range(from, to)),
     fetchAll((from, to) => supabase.from('contacts').select('id, customer_id, full_name, job_title, email, phone, is_active').order('full_name').order('id').range(from, to)),
     fetchAll((from, to) => supabase.from('inquiries').select('id, inquiry_number, customer_id, contact_id, course_id, owner_id, channel, status, requirement_summary, participant_estimate, next_action, follow_up_on, created_at').order('created_at', { ascending: false }).order('id').range(from, to)),
-    fetchAll((from, to) => supabase.from('quotations').select('id, quotation_number, inquiry_id, customer_id, contact_id, owner_id, status, discount_percent, approval_status, approved_by, approved_at, issued_at, valid_until, created_at').order('created_at', { ascending: false }).order('id').range(from, to)),
-    fetchAll((from, to) => supabase.from('quotation_lines').select('id, quotation_id, course_id, learning_type, participant_count, unit_price, currency, delivery_intent, session_id').order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('quotations').select('id, quotation_number, inquiry_id, customer_id, contact_id, owner_id, status, discount_percent, approval_status, approved_by, approved_at, issued_at, valid_until, created_at' + quotationExtra).order('created_at', { ascending: false }).order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('quotation_lines').select('id, quotation_id, course_id, learning_type, participant_count, unit_price, currency, delivery_intent, session_id' + lineExtra).order('id').range(from, to)),
     fetchAll((from, to) => supabase.from('orders').select('id, order_number, quotation_id, inquiry_id, customer_id, contact_id, sales_owner_id, operations_owner_id, operations_target_id, status, requested_start_date, delivery_notes, operations_note, handoff_sent_at, reviewed_at, created_at').order('created_at', { ascending: false }).order('id').range(from, to)),
     fetchAll((from, to) => supabase.from('order_lines').select('id, order_id, course_id, learning_type, participant_count, unit_price, currency, delivery_intent, session_id').order('id').range(from, to)),
     supabase.from('profiles').select('id, full_name, role, is_sales_supervisor').eq('is_active', true).order('full_name'),
@@ -27,8 +43,8 @@ export async function getCommercialWorkspace(): Promise<CommercialWorkspace> {
     customers: (results[0].data ?? []) as CommercialWorkspace['customers'],
     contacts: (results[1].data ?? []) as CommercialWorkspace['contacts'],
     inquiries: (results[2].data ?? []) as CommercialWorkspace['inquiries'],
-    quotations: (results[3].data ?? []) as CommercialWorkspace['quotations'],
-    quotationLines: (results[4].data ?? []) as CommercialWorkspace['quotationLines'],
+    quotations: (results[3].data ?? []) as unknown as CommercialWorkspace['quotations'],
+    quotationLines: (results[4].data ?? []) as unknown as CommercialWorkspace['quotationLines'],
     orders: (results[5].data ?? []) as CommercialWorkspace['orders'],
     orderLines: (results[6].data ?? []) as CommercialWorkspace['orderLines'],
     profiles: (results[7].data ?? []) as CommercialWorkspace['profiles'],

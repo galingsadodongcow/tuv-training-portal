@@ -94,7 +94,7 @@ test('a rejected discount stops the quotation, and a returned order goes back to
   await course.selectOption(await course.locator('option').filter({ hasText: 'ISO-9001-IA ' }).first().getAttribute('value'))
   await line.locator('select[name="learning_type"]').selectOption('virtual')
   await line.locator('input[name="participant_count"]').fill('6')
-  await line.locator('input[name="unit_price"]').fill('20000')
+  await line.locator('input[name="unit_price"]').fill('12500')
   await line.getByRole('button', { name: 'Add line' }).click()
   await expect(rep.getByText('Quotation line added.')).toBeVisible()
   await rep.locator('input[name="discount_percent"]').fill('15')
@@ -108,7 +108,7 @@ test('a rejected discount stops the quotation, and a returned order goes back to
   await manager.getByRole('button', { name: 'Reject discount' }).click()
   await expect(manager.locator('.notice')).toContainText('Discount rejected.')
   await rep.goto(quotePath)
-  await expect(rep.getByRole('main')).toContainText('Lower the discount, then submit again.')
+  await expect(rep.getByRole('main')).toContainText('Raise the net price to within 10% of the list price, then submit again.')
   // The rep reads the manager's reason, who decided and what was asked.
   const decision = rep.getByRole('note', { name: 'Discount decision' })
   await expect(decision).toContainText(reason)
@@ -207,6 +207,28 @@ test('a full session waitlists the next person, a transfer frees the seat, and a
   await operations.goto(`${other.path}?tab=participants`)
   await expect(operations.getByRole('row').filter({ hasText: first })).toBeVisible()
 
+  // W13-001: the participant import page opens, checks a file and adds the rows.
+  const imported = `Imported Person ${stamp}`
+  await operations.goto(`${other.path}/import`)
+  await expect(operations.getByRole('heading', { name: 'Import participants' })).toBeVisible()
+  await operations.locator('textarea[name="csv"]').fill(`full_name,email\n${imported},imported.${stamp}@example.test\n,missing.name@example.test`)
+  await operations.getByRole('button', { name: 'Preview and validate' }).click()
+  // A row without a name stops the import. Nothing is added.
+  await expect(operations.getByRole('row').filter({ hasText: 'Missing' })).toBeVisible()
+  await expect(operations.getByRole('button', { name: 'Import valid rows' })).toHaveCount(0)
+  // A clean file without a customer stops at the preview, with the reason.
+  await operations.locator('textarea[name="csv"]').fill(`full_name,email\n${imported},imported.${stamp}@example.test`)
+  await operations.getByRole('button', { name: 'Preview and validate' }).click()
+  await expect(operations.getByText('Choose the customer or a seat allocation for these participants.')).toBeVisible()
+  await expect(operations.getByRole('button', { name: 'Import valid rows' })).toHaveCount(0)
+  const importCustomer = operations.locator('form.import-form select[name="customer_id"]')
+  await importCustomer.selectOption(await importCustomer.locator('option').filter({ hasText: 'Harbor Foods' }).first().getAttribute('value'))
+  await operations.getByRole('button', { name: 'Preview and validate' }).click()
+  await operations.getByRole('button', { name: 'Import valid rows' }).click()
+  await expect(operations.getByText('1 participants imported.')).toBeVisible()
+  await operations.goto(`${other.path}?tab=participants`)
+  await expect(operations.getByRole('row').filter({ hasText: imported })).toBeVisible()
+
   // A cancellation needs a reason. After it the session takes no new participant.
   await operations.goto(`${full.path}?tab=plan`)
   await operations.locator('summary', { hasText: 'Cancel session' }).click()
@@ -218,4 +240,19 @@ test('a full session waitlists the next person, a transfer frees the seat, and a
   await expect(operations.getByText('Session cancelled with an audit reason.')).toBeVisible()
   await operations.goto(`${full.path}?tab=participants`)
   await expect(operations.getByRole('button', { name: 'Add to roster' })).toHaveCount(0)
+
+  // W13-003: the cancellation releases the person who held the seat. The record stays, with one open follow-up.
+  await expect(operations.getByRole('region', { name: 'Participant roster' }).getByRole('row').filter({ hasText: second }).locator('.workflow-status')).toHaveText(/cancelled/i)
+  const released = operations.getByTestId('cancellation-followups')
+  await expect(released).toContainText('No order was cancelled and no refund was made.')
+  const releasedRow = released.getByRole('row').filter({ hasText: second })
+  await expect(releasedRow).toContainText('Follow-up open')
+  await expect(releasedRow).toContainText('Was registered')
+  // The follow-up needs a note, then closes.
+  await releasedRow.locator('select[name="outcome"]').selectOption('customer_declined')
+  await releasedRow.locator('input[name="note"]').fill(`Customer waits for the next date ${stamp}`)
+  await releasedRow.getByRole('button', { name: 'Close follow-up' }).click()
+  await expect(operations.getByText('Follow-up closed and recorded in the audit trail.')).toBeVisible()
+  await expect(released.getByRole('row').filter({ hasText: second })).toContainText('Customer declined')
+  await expect(released).toContainText('Every follow-up is closed.')
 })

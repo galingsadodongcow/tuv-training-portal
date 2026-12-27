@@ -446,7 +446,29 @@ export async function transitionParticipantAction(formData: FormData) {
   })
   if (error) finish(returnPath, 'error', databaseMessage(error))
   refreshSession(sessionId)
-  finish(returnPath, 'message', action === 'confirm' ? 'Registration confirmed.' : 'Registration cancelled; the waitlist was checked automatically.')
+  finish(returnPath, 'message', action === 'confirm' ? 'Registration confirmed.' : 'Registration cancelled. The waitlist was checked automatically.')
+}
+
+const FOLLOWUP_OUTCOMES = ['rebooked', 'customer_declined', 'not_required']
+
+/** Closes the follow-up of a person released by a cancelled session. Orders, refunds and records stay as they are. */
+export async function resolveFollowupAction(formData: FormData) {
+  const sessionId = value(formData, 'session_id')
+  const returnPath = sessionPath(formData, sessionId)
+  await requireDeliveryManager(returnPath)
+  const outcome = value(formData, 'outcome')
+  const note = value(formData, 'note')
+  if (!FOLLOWUP_OUTCOMES.includes(outcome)) finish(returnPath, 'error', 'Choose an outcome for the follow-up.')
+  if (note.length < 5) finish(returnPath, 'error', 'Write a short note on what was agreed with the customer.')
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('resolve_participant_followup', {
+    p_participant_id: value(formData, 'participant_id'),
+    p_outcome: outcome,
+    p_note: note,
+  })
+  if (error) finish(returnPath, 'error', databaseMessage(error))
+  refreshSession(sessionId)
+  finish(returnPath, 'message', 'Follow-up closed and recorded in the audit trail.')
 }
 
 export async function transferParticipantAction(formData: FormData) {

@@ -59,13 +59,14 @@ test('a new customer goes from first contact to an order accepted by Operations'
   await expect(rep).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}/)
   const quotePath = new URL(rep.url()).pathname
 
-  // Quotation with a discount above 10%: the manager decides, the rep does not.
+  // Quotation at the approved list price with a discount above 10%: the manager decides, the rep does not.
+  // Since Wave 13A the limit counts the net price against the list price.
   const line = rep.locator('form', { hasText: 'Add line' })
   const course = line.locator('select[name="course_id"]')
   await course.selectOption(await course.locator('option').filter({ hasText: 'ISO-9001-IA ' }).first().getAttribute('value'))
   await line.locator('select[name="learning_type"]').selectOption('virtual')
   await line.locator('input[name="participant_count"]').fill('8')
-  await line.locator('input[name="unit_price"]').fill('20000')
+  await line.locator('input[name="unit_price"]').fill('12500')
   await line.getByRole('button', { name: 'Add line' }).click()
   await expect(rep.getByText('Quotation line added.')).toBeVisible()
   await rep.locator('input[name="discount_percent"]').fill('12.5')
@@ -77,14 +78,14 @@ test('a new customer goes from first contact to an order accepted by Operations'
   await manager.getByRole('button', { name: 'Approve and issue' }).click()
   await expect(manager.getByText('Discount approved and quotation issued.')).toBeVisible()
 
-  // Order: figures come from the quotation, 8 x 20,000 less 12.5%.
+  // Order: figures come from the quotation, 8 x 12,500 (the approved list price) less 12.5%.
   await rep.reload()
   await rep.getByRole('button', { name: 'Record customer acceptance' }).click()
   await rep.getByRole('button', { name: 'Create order' }).click()
   await expect(rep).toHaveURL(/\/sales\/orders\/[0-9a-f-]{36}/)
   const orderPath = new URL(rep.url()).pathname
   await expect(rep.getByText('Order created with customer, course, quantity, price, and owner prefilled.')).toBeVisible()
-  await expect(rep.locator('.total-final')).toContainText('140,000')
+  await expect(rep.locator('.total-final')).toContainText('87,500')
 
   // The customer workspace now shows the order and asks for the SAP number.
   await rep.goto(customerPath)
