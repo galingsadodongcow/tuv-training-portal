@@ -15,7 +15,7 @@ export const metadata = { title: 'Evaluations' }
 
 export default async function EvaluationsPage() {
   const profile = await getCurrentProfile()
-  if (!profile?.is_active || !canViewEvaluations(profile.role)) redirect('/')
+  if (!profile?.is_active || !canViewEvaluations(profile.role)) redirect('/?refused=1')
   const [delivery, { evaluations, responses, progress }] = await Promise.all([getDeliveryWorkspace(), getEvaluations()])
   const today = currentManilaDate()
   const evaluationBySession = new Map(evaluations.map((item) => [item.session_id, item]))

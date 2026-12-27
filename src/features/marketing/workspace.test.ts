@@ -14,7 +14,7 @@ describe('marketingTab', () => {
 
 describe('enrollment', () => {
   it('counts what is still needed to reach the minimum', () => {
-    expect(enrollment(session, { occupied: 2, waitlisted: 0 })).toMatchObject({ needed: 3, available: 10, percent: 17, state: 'below_minimum' })
+    expect(enrollment(session, { occupied: 2, waitlisted: 0 })).toMatchObject({ needed: 3, available: 10, percent: 16, state: 'below_minimum' })
   })
   it('reports the minimum as reached from the minimum itself', () => {
     expect(enrollment(session, { occupied: 5, waitlisted: 0 })).toMatchObject({ needed: 0, state: 'minimum_reached' })

@@ -29,7 +29,7 @@ function Holder({ cell, by }: { cell: MatrixCell; by: 'trainer' | 'course' }) {
 export default async function QualificationMatrixPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   // The matrix shows what the Training calendar already shows these roles. Changes stay in Setup.
-  if (!profile?.is_active || !canViewDelivery(profile.role) || profile.role === 'sales') redirect('/')
+  if (!profile?.is_active || !canViewDelivery(profile.role) || profile.role === 'sales') redirect('/?refused=1')
   const query = await searchParams
   const view: View = query.view && query.view in VIEWS ? query.view as View : 'courses'
   const within = EXPIRY_WINDOWS.includes(Number(query.within) as (typeof EXPIRY_WINDOWS)[number]) ? Number(query.within) : 90

@@ -1,3 +1,4 @@
+import { BackToList } from '@/components/ui/BackToList'
 import Link from 'next/link'
 import { currentManilaDate, manilaDateKey } from '@/features/delivery/calendar'
 import { redirect } from 'next/navigation'
@@ -32,7 +33,7 @@ export default async function CustomerPage({
 }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
-  if (!canViewCustomers(profile.role)) redirect('/')
+  if (!canViewCustomers(profile.role)) redirect('/?refused=1')
   const [{ id }, query, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace()])
   const customer = workspace.customers.find((item) => item.id === id)
   if (!customer) return <AppShell profile={profile} active="customers"><RecordUnavailable what="customer" backHref="/customers" backLabel="Open the customer directory" /></AppShell>
@@ -82,7 +83,7 @@ export default async function CustomerPage({
   return (
     <AppShell profile={profile} active="customers">
       <RememberCustomer id={id} name={customer.name} href={here} />
-      <div className="breadcrumb"><Link href="/customers">Customers</Link><span>/</span><span>{customer.name}</span></div>
+      <div className="breadcrumb"><BackToList href="/customers">Customers</BackToList><span>/</span><span>{customer.name}</span></div>
       <div className="page-heading">
         <div><p className="eyebrow">Customer</p><h1>{customer.name}</h1>
           <p>SAP number: {customer.sap_customer_number ? <span className="code">{customer.sap_customer_number}</span> : 'not recorded'} · {customer.industry ?? 'Industry not recorded'} · <span className={`workflow-status status-${stageClass}`}>{STAGE_LABELS[stage]}</span></p></div>

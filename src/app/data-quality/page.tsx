@@ -32,7 +32,7 @@ function Priority({ severity }: { severity: Severity }) {
 
 export default async function DataQualityPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
-  if (!profile?.is_active || !canViewDataQuality(profile)) redirect('/')
+  if (!profile?.is_active || !canViewDataQuality(profile)) redirect('/?refused=1')
   const [query, read, tracking] = await Promise.all([searchParams, getQualityData(), hasRemediation()])
   // The register is optional here. Without it, or when its read fails, the findings show as before and nothing is offered.
   const register = tracking ? await getRemediationItems() : null

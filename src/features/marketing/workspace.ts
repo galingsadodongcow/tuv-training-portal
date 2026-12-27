@@ -48,7 +48,7 @@ export interface Enrollment {
   minimum: number
   capacity: number
   available: number
-  /** Confirmed seats as a share of capacity, 0 to 100. */
+  /** Confirmed seats as a share of capacity, 0 to 100, rounded down so that it never reads as a limit it has not reached. */
   percent: number
   /** Confirmed seats still missing to reach the minimum. */
   needed: number
@@ -61,7 +61,7 @@ export function enrollment(session: Pick<DeliverySession, 'capacity' | 'minimum_
   const state: EnrollmentState = seats.waitlisted > 0 ? 'waitlist' : available === 0 ? 'full' : needed > 0 ? 'below_minimum' : 'minimum_reached'
   return {
     confirmed: seats.occupied, waitlisted: seats.waitlisted, minimum: session.minimum_participants, capacity: session.capacity, available,
-    percent: session.capacity > 0 ? Math.min(100, Math.round((seats.occupied / session.capacity) * 100)) : 0, needed, state,
+    percent: session.capacity > 0 ? Math.min(100, Math.floor((seats.occupied / session.capacity) * 100)) : 0, needed, state,
   }
 }
 

@@ -1,3 +1,4 @@
+import { BackToList } from '@/components/ui/BackToList'
 import { BackToCustomer } from '@/features/customers/CustomerReturn'
 import { Notice } from '@/components/ui/Notice'
 import { ActionForm } from '@/components/ui/ActionForm'
@@ -40,7 +41,7 @@ export default async function LeadPage({ params, searchParams }: {
   const readyToQuote = inquiry.status === 'qualified' || (isOrder && inquiry.status === 'new')
 
   return <AppShell profile={profile} active="leads">
-    <div className="breadcrumb"><Link href="/leads">Leads</Link><span>/</span><span>{displayNumber('INQ', inquiry.inquiry_number)}</span></div>
+    <div className="breadcrumb"><BackToList href="/leads">Leads</BackToList><span>/</span><span>{displayNumber('INQ', inquiry.inquiry_number)}</span></div>
     <BackToCustomer customerId={inquiry.customer_id} />
     <div className="page-heading"><div><p className="eyebrow">{isOrder ? 'Webshop order' : record ? 'Online enquiry' : 'Lead'}</p><h1>{displayNumber('INQ', inquiry.inquiry_number)} · {customer?.name}</h1><p>{inquiry.channel ? LEAD_CHANNELS[inquiry.channel] : 'Channel not recorded'}</p></div><span className={`workflow-status status-${inquiry.status}`}>{inquiry.status}</span></div>
     <Notice message={notice.message} error={notice.error} />
@@ -62,6 +63,7 @@ export default async function LeadPage({ params, searchParams }: {
       <aside className="action-panel" aria-label="Lead actions">
         <h2>Sales owner</h2>
         <LeadOwner inquiry={inquiry} profile={profile} salesProfiles={workspace.profiles.filter((item) => item.role === 'sales')} returnTo={`/leads/${id}`} />
+        {canWork && customer && !customer.sap_customer_number && !['won', 'lost'].includes(inquiry.status) ? <p className="td-warn" role="note">This customer has no SAP number yet. The order needs it. <Link className="table-link" href={`/customers/${customer.id}`}>Open customer</Link></p> : null}
         {canWork && inquiry.status === 'new' && !isOrder ? <ActionForm name="leads-id-1" action={qualifyInquiryAction}><input type="hidden" name="inquiry_id" value={id} /><input type="hidden" name="return_to" value={`/leads/${id}`} /><SubmitButton>Qualify</SubmitButton></ActionForm> : null}
         {canWork && readyToQuote ? <ActionForm name="leads-id-2" action={createQuotationAction}><input type="hidden" name="inquiry_id" value={id} /><input type="hidden" name="return_to" value={`/leads/${id}`} /><SubmitButton>Create quote</SubmitButton></ActionForm> : null}
         {quotation && canWork ? <Link className="button button-secondary" href={`/sales/quotes/${quotation.id}`}>Open {displayNumber('Q', quotation.quotation_number)}</Link> : null}

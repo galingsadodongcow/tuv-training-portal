@@ -18,7 +18,7 @@ const COLUMNS = ['certificate', 'name', 'course', 'session', 'issued', 'status']
 export default async function CertificatesPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; sort?: string; dir?: string; page?: string }> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
-  if (!canViewDelivery(profile.role)) redirect('/')
+  if (!canViewDelivery(profile.role)) redirect('/?refused=1')
   const [workspace, query] = await Promise.all([getDeliveryWorkspace(), searchParams])
   const sessions = new Map(workspace.sessions.map((item) => [item.id, item]))
   const courses = new Map(workspace.courses.map((item) => [item.id, item]))
