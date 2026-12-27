@@ -57,6 +57,14 @@ test('the manager decides a discount above 10%, and the sales supervisor does no
   // The seed data holds a single pending discount, and a run uses it up. So the test makes its own.
   const quotePath = await pendingDiscountQuote(rep)
 
+  // The approval inbox and the overview hold the same request.
+  await manager.goto('/approvals?kind=discount')
+  const request = manager.getByRole('table', { name: 'Approvals' }).locator(`a[href="${quotePath}"]`).filter({ hasText: /^Q-/ })
+  await expect(request).toBeVisible()
+  await expect(manager.getByRole('row').filter({ has: manager.locator(`a[href="${quotePath}"]`) })).toContainText('12.5% below the approved list price')
+  await supervisor.goto('/approvals')
+  await expect(supervisor.getByText('Your role does not open that page.')).toBeVisible()
+
   await manager.goto('/overview')
   const queue = manager.getByRole('region', { name: 'Discounts waiting for your approval' })
   const quoteLink = queue.locator(`a[href="${quotePath}"]`).filter({ hasText: /^Q-/ })
@@ -76,6 +84,10 @@ test('the manager decides a discount above 10%, and the sales supervisor does no
   await manager.getByRole('button', { name: 'Approve and issue' }).click()
   await expect(manager.getByText('Discount approved and quotation issued.')).toBeVisible()
   await expect(manager.getByRole('button', { name: 'Record customer acceptance' })).toHaveCount(0)
+
+  await manager.goto('/approvals')
+  await expect(manager.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
+  await expect(manager.locator(`main a[href="${quotePath}"]`)).toHaveCount(0)
 
   // The quotation goes back to its owner for the next step.
   await rep.reload()

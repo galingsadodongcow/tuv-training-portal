@@ -39,14 +39,30 @@ function NavGroups({ groups, active, idPrefix }: { groups: NavigationGroup[]; ac
   )
 }
 
+// A plain form, so the search works before the scripts of the page have loaded.
+function FindForm({ id, value }: { id: string; value?: string }) {
+  return (
+    <form className="find-form" action="/search" method="get" role="search" aria-label={id === 'find-menu' ? 'Whole portal, menu' : 'Whole portal'}>
+      <label className="sr-only" htmlFor={id}>Find a record</label>
+      <input id={id} name="find" type="text" defaultValue={value} placeholder="Find a record" maxLength={80} autoComplete="off" enterKeyHint="search" required />
+      <button type="submit" className="find-button" aria-label="Find">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z" /><path d="M15.5 15.5L20 20" /></svg>
+      </button>
+    </form>
+  )
+}
+
 export function AppShell({
   profile,
   active,
+  find,
   children,
 }: {
   profile: Profile
   /** Left out on a page outside the menu. */
   active?: WorkArea
+  /** The words of the search page, kept in the search field. */
+  find?: string
   children: React.ReactNode
 }) {
   const groups = navigationGroupsForProfile(profile)
@@ -64,6 +80,7 @@ export function AppShell({
         <details className="mobile-navigation">
           <summary>Menu</summary>
           <nav aria-label="Mobile primary navigation">
+            <FindForm id="find-menu" value={find} />
             <NavGroups groups={groups} active={active} idPrefix="mobile-nav" />
           </nav>
         </details>
@@ -78,6 +95,7 @@ export function AppShell({
       <div className="shell-body">
         <nav className="sidebar" aria-label="Primary navigation">
           <div className="sidebar-inner">
+            <FindForm id="find" value={find} />
             <NavGroups groups={groups} active={active} idPrefix="nav" />
           </div>
         </nav>

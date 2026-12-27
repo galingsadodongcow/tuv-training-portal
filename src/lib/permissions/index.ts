@@ -1,6 +1,6 @@
 import type { Profile, Role } from '@/types/auth'
 
-export type WorkArea = 'administration' | 'my-work' | 'leads' | 'sales' | 'customers' | 'training' | 'participants' | 'overview' | 'audit' | 'pnl' | 'rfq' | 'evaluations' | 'marketing' | 'data-quality' | 'order-queue'
+export type WorkArea = 'administration' | 'my-work' | 'leads' | 'sales' | 'customers' | 'training' | 'participants' | 'overview' | 'audit' | 'pnl' | 'rfq' | 'evaluations' | 'marketing' | 'data-quality' | 'order-queue' | 'approvals'
 
 export interface NavigationItem {
   href: `/${string}`
@@ -58,6 +58,7 @@ const NAVIGATION: Record<Role, NavigationItem[]> = {
   ],
   manager: [
     { href: '/overview', label: 'Management reports', area: 'overview' },
+    { href: '/approvals', label: 'Approvals', area: 'approvals' },
     { href: '/leads', label: 'Leads', area: 'leads' },
     { href: '/pnl', label: 'PnL', area: 'pnl' },
     { href: '/rfq', label: 'RFQ and RFP', area: 'rfq' },
@@ -135,6 +136,7 @@ const AREA_GROUP: Record<WorkArea, (typeof GROUP_ORDER)[number]> = {
   training: 'Training',
   participants: 'Training',
   evaluations: 'Training',
+  approvals: 'Finance and reports',
   pnl: 'Finance and reports',
   overview: 'Finance and reports',
   audit: 'Finance and reports',
@@ -234,6 +236,11 @@ export function canViewPnl(profile: Profile): boolean {
 }
 
 export function canApproveBids(profile: Profile): boolean {
+  return profile.role === 'manager'
+}
+
+/** The approval inbox holds the decisions of the manager role. It grants no decision: every record page keeps its own rule. */
+export function canViewApprovals(profile: Profile): boolean {
   return profile.role === 'manager'
 }
 

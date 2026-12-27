@@ -27,6 +27,8 @@ rate, access, audit payload, and unnecessary participant/contact fields.
 | Complete/cancel session | Override, audited | Execute | — | Optional approval only | — |
 | Session PnL | Confirm revenue and costs | Confirm costs | Supervisor confirms revenue; reps have no access | Sign or return | Read |
 | RFQ and RFP | Record, prepare, submit | — | Own/team record, prepare, submit, close | Approve or return | Read |
+| Approval inbox | — | — | — | Read, decides on each record | — |
+| Search over the portal | Read own scope | Read own scope | Read own scope | Read own scope | Read own scope |
 | Surveys and evaluations | Run and record | Run and record | — | Read | Read |
 | Webshop readiness | Record | Read | Read | Read | Read |
 | Marketing requests | Answer all | Send, read own | Send, read own | Read | Read |
