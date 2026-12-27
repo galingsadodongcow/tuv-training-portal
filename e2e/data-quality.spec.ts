@@ -54,7 +54,8 @@ test('a data gap is listed with its class and owner, opens the place to correct 
   await expect(admin).toHaveURL(/q=Quality/)
   const record = records.getByRole('row').filter({ hasText: name })
   await expect(record).toHaveCount(1)
-  await expect(record.locator('td[data-label="Status"]')).toHaveText('Open')
+  // The record is not on the remediation register yet, and the row offers to put it there.
+  await expect(record.locator('td[data-label="Remediation"]').getByRole('button', { name: 'Track' })).toBeVisible()
 
   // The register download holds the same record, with its class and owner.
   const register = await admin.request.get('/data-quality/register?area=customers')
@@ -87,7 +88,7 @@ test('the page is read only, a manager reads it, and a sales rep without Marketi
   await expect(manager.getByRole('heading', { level: 1, name: 'Data quality and readiness' })).toBeVisible()
   // Nothing on the page saves: the only forms are the filters.
   await expect(manager.locator('main form button[type="submit"]:not(.sr-only)')).toHaveCount(0)
-  await expect(manager.getByRole('link', { name: 'Download register (CSV)' })).toBeVisible()
+  await expect(manager.getByRole('link', { name: 'Download findings (CSV)' })).toBeVisible()
   await expect(manager.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Data quality' })).toBeVisible()
 
   const rep = await signedInPage(browser, REP)

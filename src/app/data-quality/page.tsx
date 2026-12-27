@@ -1,20 +1,26 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
+import { ActionForm } from '@/components/ui/ActionForm'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager } from '@/components/ui/ListParts'
+import { Notice } from '@/components/ui/Notice'
+import { SubmitButton } from '@/components/ui/SubmitButton'
 import { currentManilaDate, formatCalendarDay } from '@/features/delivery/calendar'
 import { getQualityData } from '@/features/quality/queries'
+import { currentFindings, displayItemNumber, REMEDIATION_STATUS_LABELS, standing, trackedKey, type RemediationItem } from '@/features/quality/remediation'
+import { trackFindingAction } from '@/features/quality/remediationActions'
+import { getRemediationItems, hasRemediation } from '@/features/quality/remediationQueries'
 import { AREA_LABELS, assess, CHECK_STATE_LABELS, CLASS_LABELS, filterFindings, matchesRecord, SEVERITY_LABELS, SOURCE_LABELS, SOURCE_STATE_LABELS, sortFindings, summarizeChecks, visibleAreas, withRoleLimits, type Finding, type SourceKey, type FindingClass, type QualityArea, type Severity } from '@/features/quality/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { listHref, pageRows } from '@/lib/listState'
-import { canViewCampaigns, canViewDataQuality } from '@/lib/permissions'
+import { canManageRemediation, canViewCampaigns, canViewDataQuality } from '@/lib/permissions'
 
 export const metadata = { title: 'Data quality' }
 
 const PATH = '/data-quality'
-type Query = { area?: string; severity?: string; cls?: string; finding?: string; q?: string; page?: string }
+type Query = { area?: string; severity?: string; cls?: string; finding?: string; q?: string; page?: string; message?: string; error?: string }
 
 const SEVERITY_CLASS: Record<Severity, string> = { high: 'status-returned', medium: 'status-draft', low: 'status-inactive' }
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
@@ -27,7 +33,11 @@ function Priority({ severity }: { severity: Severity }) {
 export default async function DataQualityPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active || !canViewDataQuality(profile)) redirect('/')
-  const [query, read] = await Promise.all([searchParams, getQualityData()])
+  const [query, read, tracking] = await Promise.all([searchParams, getQualityData(), hasRemediation()])
+  // The register is optional here. Without it, or when its read fails, the findings show as before and nothing is offered.
+  const register = tracking ? await getRemediationItems() : null
+  const tracked = new Map<string, RemediationItem>((register?.items ?? []).map((item) => [trackedKey(item), item]))
+  const mayTrack = Boolean(register && !register.failed) && canManageRemediation(profile)
   const today = currentManilaDate()
   const areas = visibleAreas(profile.role)
   const sources = withRoleLimits(read.sources, profile.role, canViewCampaigns(profile))
@@ -43,6 +53,7 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
   const place: Query = { area, severity, cls }
   const findings = filterFindings(all, place)
   const chosen: Finding | undefined = query.finding ? all.find((item) => item.key === query.finding) : undefined
+  const current = currentFindings(all, checks)
   const records = (item: Finding[]) => item.reduce((sum, finding) => sum + finding.records.length, 0)
 
   let detail = null
@@ -51,6 +62,8 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
     const page = pageRows(matching, Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1))
     const keep: Query = { ...place, finding: chosen.key, q: query.q }
     const dated = chosen.records.some((record) => record.due)
+    const untracked = chosen.records.filter((record) => !tracked.has(`${chosen.key}|${record.id}`)).length
+    const back = listHref(PATH, { ...keep, page: query.page })
     detail = (
       <section className="workspace-section" aria-labelledby="finding-title">
         <div className="section-heading"><div><h2 id="finding-title">{chosen.title}</h2><p>{chosen.impact}</p></div><Link className="button button-secondary" href={listHref(PATH, place)}>All findings</Link></div>
@@ -60,6 +73,12 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
           <div><dt>Responsible</dt><dd>{chosen.department}</dd></div>
           <div><dt>Correction</dt><dd>{chosen.action}</dd></div>
         </dl>
+        {mayTrack && untracked > 0 ? (
+          <ActionForm name="quality-track" action={trackFindingAction} aria-label="Put on the register">
+            <input type="hidden" name="return_to" value={back} /><input type="hidden" name="finding" value={chosen.key} />
+            <SubmitButton className="button-secondary">Put {untracked === chosen.records.length ? plural(untracked, 'record', 'records') : `the ${plural(untracked, 'record', 'records')} not yet tracked`} on the remediation register</SubmitButton>
+          </ActionForm>
+        ) : null}
         {chosen.partial ? <p role="status"><strong>Partially available. The records are complete. Some names are missing because a linked source did not load.</strong></p> : null}
         <AutoFilters path={PATH} keep={{ ...place, finding: chosen.key }} label="Find records">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Reference or name" /></label>
@@ -68,16 +87,23 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
         {page.total === 0 ? <EmptyState>No records match this search.</EmptyState> : (
           <div className="table-wrap"><table className="stack-table">
             <caption className="sr-only">Records of this finding. The reference opens the place to correct the record.</caption>
-            <thead><tr><th scope="col">Reference</th><th scope="col">Record</th><th scope="col">Detail</th>{dated ? <th scope="col">Date</th> : null}<th scope="col">Status</th></tr></thead>
-            <tbody>{page.rows.map((record) => (
+            <thead><tr><th scope="col">Reference</th><th scope="col">Record</th><th scope="col">Detail</th>{dated ? <th scope="col">Date</th> : null}<th scope="col">Remediation</th></tr></thead>
+            <tbody>{page.rows.map((record) => {
+              const item = tracked.get(`${chosen.key}|${record.id}`)
+              return (
               <tr key={record.id}>
                 <td data-label="Reference"><Link className="cell-title" href={record.href}>{record.ref}</Link></td>
                 <td data-label="Record">{record.label || '—'}</td>
                 <td data-label="Detail">{record.detail ?? '—'}</td>
                 {dated ? <td data-label="Date">{record.due ? <span className={record.due < today ? 'cell-urgent' : undefined}>{day(record.due)}</span> : '—'}</td> : null}
-                <td data-label="Status"><span className="status status-draft">Open</span></td>
+                <td data-label="Remediation">{item
+                  ? <Link href={`${PATH}/remediation?queue=all&item=${item.id}`}>{displayItemNumber(item.item_number)} · {REMEDIATION_STATUS_LABELS[standing(item, current).status]}</Link>
+                  : mayTrack
+                    ? <ActionForm name={`quality-track-${record.id}`} action={trackFindingAction} aria-label={`Track ${record.ref}`}><input type="hidden" name="return_to" value={back} /><input type="hidden" name="finding" value={chosen.key} /><input type="hidden" name="record" value={record.id} /><SubmitButton className="button-secondary button-small" pendingLabel="Adding…">Track</SubmitButton></ActionForm>
+                    : <span className="status status-draft">{register && !register.failed ? 'Not tracked' : 'Open'}</span>}</td>
               </tr>
-            ))}</tbody>
+              )
+            })}</tbody>
           </table></div>
         )}
         <Pager path={PATH} query={keep} page={page} noun="records" />
@@ -87,9 +113,13 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
 
   return (
     <AppShell profile={profile} active="data-quality">
+      <Notice message={query.message} error={query.error} />
       <div className="page-heading">
         <div><h1>Data quality and readiness</h1><p>Read only. Each finding comes from the portal&apos;s own records, as your role reads them. A record leaves its list when the data is corrected. Nothing on this page changes a record.</p></div>
-        <a className="button button-secondary" href={`${PATH}/register${listHref('', place)}`}>Download register (CSV)</a>
+        <div className="button-row">
+          {tracking ? <Link className="button button-secondary" href={`${PATH}/remediation`}>Remediation register{register && !register.failed ? ` (${register.items.filter((item) => areas.includes(item.area)).length})` : ''}</Link> : null}
+          <a className="button button-secondary" href={`${PATH}/register${listHref('', place)}`}>Download findings (CSV)</a>
+        </div>
       </div>
       <nav className="summary-line" aria-label="Findings by area">
         {areas.map((key) => {
