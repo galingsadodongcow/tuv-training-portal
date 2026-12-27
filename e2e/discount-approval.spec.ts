@@ -81,7 +81,12 @@ test('the manager decides a discount above 10%, and the sales supervisor does no
   await expect(manager).toHaveURL(new RegExp(`${quotePath}$`))
   await expect(manager.getByRole('button', { name: 'Save discount' })).toHaveCount(0)
   await expect(manager.getByRole('button', { name: 'Add line' })).toHaveCount(0)
-  await manager.getByRole('button', { name: 'Approve and issue' }).click()
+  // The decision with the keyboard alone.
+  const approve = manager.getByRole('button', { name: 'Approve and issue' })
+  await expect(approve).toBeVisible()
+  for (let step = 0; step < 80 && !(await approve.evaluate((button) => button === document.activeElement)); step += 1) await manager.keyboard.press('Tab')
+  await expect(approve).toBeFocused()
+  await manager.keyboard.press('Enter')
   await expect(manager.getByText('Discount approved and quotation issued.')).toBeVisible()
   await expect(manager.getByRole('button', { name: 'Record customer acceptance' })).toHaveCount(0)
 

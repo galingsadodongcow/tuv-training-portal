@@ -95,6 +95,7 @@ details .field { margin-top: 12px; }
 .bell:hover { background: var(--line); }
 .bell-count { position: absolute; top: 1px; right: 0; min-width: 18px; padding: 0 4px; border-radius: 9px; background: var(--danger); color: white; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .stack-table .check-field { margin: 0; }
+.table-wrap + button { margin-top: 14px; }
 .held-mails { margin: 0; padding: 0; list-style: none; }
 .held-mails li + li { border-top: 1px solid var(--line); }
 .held-mails summary { padding: 10px 0; }
