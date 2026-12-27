@@ -2,7 +2,7 @@
  * Publication verification and reconciliation. The portal never reads Pimcore, Docebo or the webshop.
  * "Verified" always rests on evidence a person recorded or on an export file that was imported.
  */
-export type VerificationState = 'removal_required' | 'publication_discrepancy' | 'missing_reference' | 'pending_publication' | 'recorded_published' | 'verification_overdue' | 'manually_verified' | 'externally_verified' | 'not_applicable'
+export type VerificationState = 'removal_required' | 'publication_discrepancy' | 'missing_reference' | 'pending_publication' | 'recorded_published' | 'verification_overdue' | 'partially_verified' | 'manually_verified' | 'externally_verified' | 'not_applicable'
 
 export const VERIFICATION_LABELS: Record<VerificationState, string> = {
   removal_required: 'Removal required',
@@ -11,15 +11,16 @@ export const VERIFICATION_LABELS: Record<VerificationState, string> = {
   pending_publication: 'Pending publication',
   recorded_published: 'Recorded as published',
   verification_overdue: 'Verification overdue',
+  partially_verified: 'Partially verified',
   manually_verified: 'Manually verified',
   externally_verified: 'Externally verified',
   not_applicable: 'Not on sale',
 }
 
 /** Work first. */
-export const VERIFICATION_ORDER: VerificationState[] = ['removal_required', 'publication_discrepancy', 'missing_reference', 'pending_publication', 'verification_overdue', 'recorded_published', 'manually_verified', 'externally_verified', 'not_applicable']
+export const VERIFICATION_ORDER: VerificationState[] = ['removal_required', 'publication_discrepancy', 'missing_reference', 'pending_publication', 'verification_overdue', 'recorded_published', 'partially_verified', 'manually_verified', 'externally_verified', 'not_applicable']
 export const VERIFICATION_CLASS: Record<VerificationState, string> = {
-  removal_required: 'rejected', publication_discrepancy: 'rejected', missing_reference: 'pending', pending_publication: 'pending', recorded_published: 'open', verification_overdue: 'pending', manually_verified: 'active', externally_verified: 'active', not_applicable: 'cancelled',
+  removal_required: 'rejected', publication_discrepancy: 'rejected', missing_reference: 'pending', pending_publication: 'pending', recorded_published: 'open', verification_overdue: 'pending', partially_verified: 'open', manually_verified: 'active', externally_verified: 'active', not_applicable: 'cancelled',
 }
 
 /**
@@ -34,7 +35,9 @@ export interface VerificationInput {
   externalId: string | null
   live: boolean
   lastVerifiedOn: string | null
-  method: 'manual' | 'external' | null
+  method: 'manual' | 'external' | 'external_partial' | null
+  /** Names of the fields the export file did not hold. They stay unverified. */
+  unverified?: string[]
   discrepancyOpen: boolean
   /** The recorded listing date differs from the calendar. */
   datesDiffer: boolean
@@ -62,9 +65,10 @@ export function verificationState(input: VerificationInput, today: string): { st
   const every = verificationEvery(input.days)
   const age = dayNumber(today) - dayNumber(input.lastVerifiedOn)
   if (age >= every) return { state: 'verification_overdue', why: `Last check ${age} ${age === 1 ? 'day' : 'days'} ago. This record is checked every ${every} ${every === 1 ? 'day' : 'days'}.` }
-  return input.method === 'external'
-    ? { state: 'externally_verified', why: 'Found in an imported export file.' }
-    : { state: 'manually_verified', why: 'Checked by a person, with evidence on record.' }
+  if (input.method === 'manual') return { state: 'manually_verified', why: 'Checked by a person, with evidence on record.' }
+  // A file that left a required field out never gives "externally verified", whatever the portal holds for that field.
+  if (input.method === 'external_partial') return { state: 'partially_verified', why: `Found in an imported export file. Not in the file, so not verified: ${input.unverified?.length ? input.unverified.join(', ').toLowerCase() : 'at least one required field'}.` }
+  return { state: 'externally_verified', why: 'Found in an imported export file with every required field.' }
 }
 
 export type ReconciliationClass = 'published_public' | 'pending_publication' | 'awaiting_matching' | 'missing_listing' | 'publication_discrepancy' | 'removal_required' | 'unpublished_public' | 'private' | 'internal' | 'cancelled' | 'completed'

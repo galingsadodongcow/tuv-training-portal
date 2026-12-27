@@ -1,5 +1,5 @@
 import type { Campaign, CampaignTouch } from './campaigns'
-import type { ImportKind, MatchStatus } from './importing'
+import type { Candidate, FieldChange, ImportKind, ImportSummary, MatchStatus, RowAction, RowFlag, VerificationField } from './importing'
 import type { MarketingPriority } from './sla'
 import type { MarketingKind } from './types'
 
@@ -42,7 +42,11 @@ export interface RequestActivity { id: number; request_id: string; actor_id: str
 export interface VerificationFields {
   last_verified_at: string | null
   verified_by: string | null
-  verification_method: 'manual' | 'external' | null
+  verification_method: 'manual' | 'external' | 'external_partial' | null
+  /** Present once the import integrity update is in the database. */
+  publication_state?: 'published' | 'unpublished' | 'unknown' | null
+  verified_fields?: VerificationField[] | null
+  unverified_fields?: VerificationField[] | null
   verification_evidence: string | null
   discrepancy_status: 'none' | 'open' | 'resolved'
   discrepancy_note: string | null
@@ -61,14 +65,17 @@ export interface ImportBatch {
   file_name: string
   status: 'previewed' | 'applied' | 'reverted'
   total_rows: number
-  summary: Partial<Record<MatchStatus, number>>
+  summary: Partial<ImportSummary>
+  file_hash?: string | null
   created_by: string | null
   created_at: string
   applied_at: string | null
   reverted_at: string | null
 }
 
-export interface ImportBatchRow { id: number; batch_id: string; row_number: number; external_id: string | null; payload: Record<string, string | boolean | null>; match_status: MatchStatus; course_id: string | null; session_id: string | null; message: string | null; applied: boolean }
+export interface ImportBatchRow { id: number; batch_id: string; row_number: number; external_id: string | null; payload: Record<string, string | boolean | null>; match_status: MatchStatus; course_id: string | null; session_id: string | null; message: string | null; applied: boolean
+  action: RowAction | null; flags: RowFlag[]; changes: FieldChange[] | null; verified_fields: VerificationField[] | null; unverified_fields: VerificationField[] | null; candidates: Candidate[] | null
+  resolution: 'confirm_mapping' | 'select_record' | 'keep_portal' | 'reject_match' | null; resolution_reason: string | null; resolved_by: string | null; resolved_at: string | null; stale: boolean; revert_note: string | null }
 
 export interface Person { id: string; full_name: string }
 
