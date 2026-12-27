@@ -254,7 +254,7 @@ test('an export file is read, reviewed, recorded and rolled back, and the reconc
     expect((await download).suggestedFilename()).toMatch(/^IMP-\d{5}-not-recorded\.csv$/)
   }
 
-  await marketing.getByRole('button', { name: 'Record 1 matched row' }).click()
+  await marketing.getByRole('button', { name: 'Record all ready rows' }).click()
   await saved(marketing, '1 record recorded from the file.')
   await marketing.goto(`/marketing?tab=products&q=${courseCode}`)
   await expect(marketing.getByRole('row').filter({ hasText: productId })).toBeVisible()
@@ -271,6 +271,66 @@ test('an export file is read, reviewed, recorded and rolled back, and the reconc
   await marketing.getByRole('region', { name: 'Import history' }).getByRole('row').filter({ has: marketing.getByRole('cell', { name: 'Recorded', exact: true }) }).first().getByRole('link', { name: /^IMP-/ }).click()
   await marketing.getByRole('button', { name: 'Roll back this import' }).click()
   await saved(marketing, 'Import rolled back for 1 record.')
+  await marketing.goto(`/marketing?tab=products&q=${courseCode}`)
+  await expect(marketing.getByRole('row').filter({ hasText: productId })).toHaveCount(0)
+
+  // Import integrity. A second product ID for the same course, with an empty publication cell.
+  const load = async (name: string, text: string) => {
+    await marketing.goto('/marketing/reconciliation?view=imports&upload=pimcore_products')
+    await upload.locator('input[name="file"]').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(text, 'utf8') })
+    await upload.getByRole('button', { name: 'Read file' }).click()
+    await saved(marketing, 'File read. Nothing is recorded yet.')
+  }
+  await load('synthetic-pimcore-live.csv', `Product ID;SKU;Published\r\n${productId};${courseCode};yes\r\n`)
+  await marketing.getByRole('button', { name: 'Record all ready rows' }).click()
+  await saved(marketing, '1 record recorded from the file.')
+
+  await load('synthetic-pimcore-renumbered.csv', `Product ID;SKU;Published\r\n${productId}-NEW;${courseCode};\r\n`)
+  await expect(results.getByRole('link', { name: /^1 differs from the portal, needs a decision/ })).toBeVisible()
+  await expect(results.getByRole('link', { name: /^0 matched/ })).toBeVisible()
+  // Recording everything leaves the conflicting row out: the identifier on record stays.
+  await marketing.getByRole('button', { name: 'Record all ready rows' }).click()
+  await saved(marketing, '0 records recorded from the file. 1 row waits for a decision or a confirmation.')
+  await marketing.goto(`/marketing?tab=products&q=${courseCode}`)
+  await expect(marketing.getByRole('row').filter({ hasText: `${productId}-NEW` })).toHaveCount(0)
+  await marketing.goBack()
+  // Side by side, then a decision with its reason.
+  await marketing.getByRole('link', { name: 'Decide row 2' }).click()
+  const compare = marketing.getByRole('region', { name: /^Row 2 of IMP-/ })
+  await expect(compare.getByRole('row', { name: /Pimcore product ID/ })).toContainText(productId)
+  await expect(compare.getByRole('row', { name: /Pimcore product ID/ })).toContainText('Differs from the portal')
+  await expect(compare.getByRole('row', { name: /Publication status/ })).toContainText('Not in the file, stays unverified')
+  const decide = marketing.getByRole('form', { name: 'Decide row 2' })
+  await decide.getByRole('radio', { name: /Confirm the mapping/ }).check()
+  await decide.getByLabel(/^Reason/).fill('Synthetic check: the product was renumbered')
+  await decide.getByRole('button', { name: 'Record the decision' }).click()
+  await saved(marketing, 'Decision recorded. The row is ready to record.')
+  await marketing.getByRole('checkbox', { name: 'Tick row 2' }).check()
+  await marketing.getByRole('button', { name: 'Record ticked rows' }).click()
+  await saved(marketing, '1 record recorded from the file.')
+  // The empty publication cell left the live record live, and the check counts as partial.
+  await marketing.goto(`/marketing/verification?kind=products&state=all&q=${courseCode}`)
+  const verified = marketing.getByRole('row').filter({ hasText: `${productId}-NEW` })
+  await expect(verified).toContainText('Recorded as live')
+  await expect(verified).toContainText('Partially verified')
+  await expect(verified).toContainText('publication status')
+
+  // An explicit "no" is a proposed deactivation and needs its own confirmation.
+  await load('synthetic-pimcore-off.csv', `Product ID;SKU;Published\r\n${productId}-NEW;${courseCode};no\r\n`)
+  await expect(results.getByRole('link', { name: /^1 would switch a live record off/ })).toBeVisible()
+  await marketing.getByRole('button', { name: 'Record all ready rows' }).click()
+  await saved(marketing, '0 records recorded from the file. 1 row waits for a decision or a confirmation.')
+  await marketing.getByRole('checkbox', { name: /^I confirm: switch off the live records/ }).check()
+  await marketing.getByRole('button', { name: 'Record all ready rows' }).click()
+  await saved(marketing, '1 record recorded from the file.')
+
+  // The three imports roll back in turn, newest first, to the state before them.
+  for (let step = 0; step < 3; step += 1) {
+    await marketing.goto('/marketing/reconciliation?view=imports')
+    await marketing.getByRole('region', { name: 'Import history' }).getByRole('row').filter({ has: marketing.getByRole('cell', { name: 'Recorded', exact: true }) }).first().getByRole('link', { name: /^IMP-/ }).click()
+    await marketing.getByRole('button', { name: 'Roll back this import' }).click()
+    await saved(marketing, 'Import rolled back for 1 record.')
+  }
   await marketing.goto(`/marketing?tab=products&q=${courseCode}`)
   await expect(marketing.getByRole('row').filter({ hasText: productId })).toHaveCount(0)
 

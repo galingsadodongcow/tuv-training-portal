@@ -13,6 +13,8 @@ import { PRIORITY_ORDER } from './sla'
 import { buildTrackingUrl, UTM_KEYS } from './tracking'
 import { manilaDateKey } from '@/features/delivery/calendar'
 import { fetchAll } from '@/lib/supabase/fetchAll'
+import { findImportByHash, hasImportIntegrity } from './opsQueries'
+import { displayBatchNumber } from './opsTypes'
 
 const HOME = '/marketing'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -270,6 +272,7 @@ const MAX_FILE_BYTES = 5 * 1024 * 1024
 export async function uploadImportAction(formData: FormData) {
   const back = text(formData, 'return_to') || '/marketing/reconciliation'
   await marketer(back)
+  if (!await hasImportIntegrity()) finish('error', 'Reading files is switched off until the database update for import checks is in place.', back)
   const kind = text(formData, 'kind') as ImportKind
   if (!(kind in IMPORT_FIELDS)) finish('error', 'Choose what the file holds.', back)
   const file = formData.get('file')
@@ -279,7 +282,11 @@ export async function uploadImportAction(formData: FormData) {
   if (/\.(xlsx|xls|xlsm)$/i.test(upload.name)) finish('error', 'Save the sheet as CSV in Excel, then load the CSV file.', back)
   const bytes = new Uint8Array(await upload.arrayBuffer())
   if (bytes.includes(0)) finish('error', 'This is not a text file. Save the sheet as CSV, then load the CSV file.', back)
-  const parsed = parseCsv(new TextDecoder('utf-8').decode(bytes))
+  // A file in another encoding is refused. Reading it anyway would turn names and codes into wrong characters without a sign.
+  let content = ''
+  try { content = new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch { finish('error', 'The file is not saved as UTF-8. In Excel choose Save as, CSV UTF-8, then load the file again.', back) }
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  const parsed = parseCsv(content)
   if (parsed.errors.length) finish('error', parsed.errors[0], back)
   if (parsed.rows.length > MAX_IMPORT_ROWS) finish('error', `The file holds more than ${MAX_IMPORT_ROWS} rows.`, back)
   const chosen = Object.fromEntries(IMPORT_FIELDS[kind].map((field) => [field.key, text(formData, `column_${field.key}`)]).filter(([, value]) => value))
@@ -291,8 +298,8 @@ export async function uploadImportAction(formData: FormData) {
     fetchAll((from, to) => supabase.from('courses').select('id, code, title').order('id').range(from, to)),
     fetchAll((from, to) => supabase.from('course_webshop').select('course_id, pimcore_id, is_live').order('course_id').range(from, to)),
     fetchAll((from, to) => supabase.from('course_prices').select('course_id, learning_type, unit_price:amount, currency').eq('is_active', true).order('id').range(from, to)),
-    kind === 'docebo_sessions' ? fetchAll((from, to) => supabase.from('sessions').select('id, session_number, course_id, learning_type, starts_at, status, publication_status, offering_type').eq('offering_type', 'public').order('id').range(from, to)) : Promise.resolve({ data: [], error: null }),
-    kind === 'docebo_sessions' ? fetchAll((from, to) => supabase.from('session_webshop').select('session_id, docebo_id, is_live').order('session_id').range(from, to)) : Promise.resolve({ data: [], error: null }),
+    kind === 'docebo_sessions' ? fetchAll((from, to) => supabase.from('sessions').select('id, session_number, course_id, learning_type, starts_at, ends_at, status, publication_status, offering_type').eq('offering_type', 'public').order('id').range(from, to)) : Promise.resolve({ data: [], error: null }),
+    kind === 'docebo_sessions' ? fetchAll((from, to) => supabase.from('session_webshop').select('session_id, docebo_id, is_live, listed_starts_at').order('session_id').range(from, to)) : Promise.resolve({ data: [], error: null }),
   ])
   if (courses.error || products.error || prices.error || sessions.error || listings.error) finish('error', 'The portal records could not be read. Try again.', back)
   const productBy = new Map((products.data ?? []).map((item) => [(item as { course_id: string }).course_id, item as { pimcore_id: string | null; is_live: boolean }]))
@@ -300,28 +307,62 @@ export async function uploadImportAction(formData: FormData) {
     ...course, pimcore_id: productBy.get(course.id)?.pimcore_id ?? null, product_live: Boolean(productBy.get(course.id)?.is_live),
     prices: ((prices.data ?? []) as { course_id: string; learning_type: string; unit_price: number; currency: string }[]).filter((price) => price.course_id === course.id),
   }))
-  const listingBy = new Map((listings.data ?? []).map((item) => [(item as { session_id: string }).session_id, item as { docebo_id: string | null; is_live: boolean }]))
+  const listingBy = new Map((listings.data ?? []).map((item) => [(item as { session_id: string }).session_id, item as { docebo_id: string | null; is_live: boolean; listed_starts_at: string | null }]))
   const now = Date.now()
-  const portalSessions: PortalSession[] = ((sessions.data ?? []) as { id: string; session_number: number; course_id: string; learning_type: string; starts_at: string; status: string; publication_status: string }[]).map((session) => ({
-    id: session.id, session_number: session.session_number, course_id: session.course_id, learning_type: session.learning_type, date: manilaDateKey(session.starts_at), starts_at: session.starts_at,
+  const portalSessions: PortalSession[] = ((sessions.data ?? []) as { id: string; session_number: number; course_id: string; learning_type: string; starts_at: string; ends_at: string; status: string; publication_status: string }[]).map((session) => ({
+    id: session.id, session_number: session.session_number, course_id: session.course_id, learning_type: session.learning_type, date: manilaDateKey(session.starts_at), starts_at: session.starts_at, ends_at: session.ends_at, listed_starts_at: listingBy.get(session.id)?.listed_starts_at ?? null,
     docebo_id: listingBy.get(session.id)?.docebo_id ?? null, listing_live: Boolean(listingBy.get(session.id)?.is_live),
     open: session.publication_status === 'published' && ['scheduled', 'open'].includes(session.status) && Date.parse(session.starts_at) > now,
   }))
   const matched = kind === 'pimcore_products' ? matchProducts(parsed.rows, mapping.columns, portalCourses) : matchSessions(parsed.rows, mapping.columns, portalCourses, portalSessions)
-  const { data, error } = await supabase.rpc('create_import_batch', { p_kind: kind, p_file_name: upload.name.slice(0, 200) || 'import.csv', p_rows: matched, p_summary: importSummary(matched) })
+  const earlier = await findImportByHash(kind, hash)
+  const { data, error } = await supabase.rpc('create_import_preview', { p_kind: kind, p_file_name: upload.name.slice(0, 200) || 'import.csv', p_file_hash: hash, p_rows: matched, p_summary: importSummary(matched) })
   if (error || !data) finish('error', databaseMessage(error ?? { message: '' }), back)
   revalidatePath(HOME, 'layout')
-  redirect(`/marketing/reconciliation?batch=${data}&message=${encodeURIComponent('File read. Nothing is recorded yet. Review the rows, then record the matched ones.')}`)
+  const note = earlier ? `This file was read before as ${displayBatchNumber(earlier.batch_number)}${earlier.status === 'applied' ? ' and recorded' : ''}. Rows already on record are skipped. ` : ''
+  redirect(`/marketing/reconciliation?batch=${data}&message=${encodeURIComponent(`${note}File read. Nothing is recorded yet. Review the rows, then record the ones you choose.`)}`)
 }
 
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+
+/** Records rows of a read file (all ready rows, or the ticked ones), or rolls a recorded file back. */
 export async function importBatchAction(formData: FormData) {
   const back = text(formData, 'return_to') || '/marketing/reconciliation'
   await marketer(back)
   const batchId = text(formData, 'batch_id')
-  const revert = text(formData, 'step') === 'revert'
+  const step = text(formData, 'step')
   if (!UUID.test(batchId)) finish('error', 'Import not found.', back)
+  if (!await hasImportIntegrity()) finish('error', 'Recording is switched off until the database update for import checks is in place.', back)
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc(revert ? 'revert_import_batch' : 'apply_import_batch', { p_batch_id: batchId })
-  const count = Number(data ?? 0)
-  saved(error, revert ? `Import rolled back for ${count} ${count === 1 ? 'record' : 'records'}.` : `${count} ${count === 1 ? 'record' : 'records'} recorded from the file.`, back)
+  if (step === 'revert') {
+    const { data, error } = await supabase.rpc('revert_import_batch', { p_batch_id: batchId })
+    saved(error, `Import rolled back for ${plural(Number(data ?? 0), 'record', 'records')}. A record that changed after the import stays as it is.`, back)
+  }
+  const ticked = formData.getAll('row').map((value) => Number(value)).filter((value) => Number.isInteger(value) && value > 0)
+  if (step === 'apply_ticked' && !ticked.length) finish('error', 'Tick at least one row.', back)
+  const { data, error } = await supabase.rpc('apply_import_rows', { p_batch_id: batchId, p_row_ids: step === 'apply_ticked' ? ticked : null, p_confirm_deactivations: formData.get('confirm_deactivations') === 'yes' })
+  const result = (data ?? {}) as { applied?: number; stale?: number; held?: number }
+  const parts = [`${plural(result.applied ?? 0, 'record', 'records')} recorded from the file.`]
+  if (result.stale) parts.push(`${plural(result.stale, 'row was', 'rows were')} left out: the portal record changed after the file was read. Read the file again.`)
+  if (result.held) parts.push(`${plural(result.held, 'row waits', 'rows wait')} for a decision or a confirmation.`)
+  saved(error, parts.join(' '), back)
+}
+
+const RESOLUTIONS = ['confirm_mapping', 'select_record', 'keep_portal', 'reject_match']
+
+/** A person's decision on a row that disagrees with the portal or fits several records. */
+export async function resolveImportRowAction(formData: FormData) {
+  const back = text(formData, 'return_to') || '/marketing/reconciliation'
+  await marketer(back)
+  const rowId = Number(text(formData, 'row_id'))
+  const resolution = text(formData, 'resolution')
+  const reason = text(formData, 'reason')
+  const target = text(formData, 'target')
+  if (!Number.isInteger(rowId) || rowId <= 0) finish('error', 'Row not found.', back)
+  if (!RESOLUTIONS.includes(resolution)) finish('error', 'Choose a decision.', back)
+  if (reason.length < 3) finish('error', 'Give the reason for this decision.', back)
+  if (resolution === 'select_record' && !UUID.test(target)) finish('error', 'Choose one of the listed portal records.', back)
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('resolve_import_row', { p_row_id: rowId, p_resolution: resolution, p_reason: reason.slice(0, 500), p_target: resolution === 'select_record' ? target : null })
+  saved(error, resolution === 'confirm_mapping' || resolution === 'select_record' ? 'Decision recorded. The row is ready to record.' : 'Decision recorded. The portal record stays as it is.', back, 'row')
 }

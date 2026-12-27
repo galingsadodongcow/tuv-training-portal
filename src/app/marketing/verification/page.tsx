@@ -14,6 +14,7 @@ import { resolveDiscrepancyAction, verifyListingsAction } from '@/features/marke
 import { getListings, getMarketingPeople, hasMarketingOps } from '@/features/marketing/opsQueries'
 import type { VerificationFields } from '@/features/marketing/opsTypes'
 import { getMarketingWorkspace } from '@/features/marketing/queries'
+import { REQUIRED_FIELDS, VERIFICATION_FIELD_LABELS, type VerificationField } from '@/features/marketing/importing'
 import { VERIFICATION_CLASS, VERIFICATION_LABELS, VERIFICATION_ORDER, VERIFICATION_RULES, verificationState, type VerificationState } from '@/features/marketing/reconcile'
 import { marketingRows } from '@/features/marketing/workspace'
 import { getCurrentProfile } from '@/lib/auth/profile'
@@ -33,6 +34,8 @@ interface Line {
 
 const day = (key: string) => formatCalendarDay(key, { day: 'numeric', month: 'short', year: 'numeric' })
 
+const REQUIRED = new Set<VerificationField>([...REQUIRED_FIELDS.pimcore_products, ...REQUIRED_FIELDS.docebo_sessions])
+
 export default async function VerificationPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
@@ -51,7 +54,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
   if (kind === 'sessions') {
     lines = rows.map((row) => {
       const fields = sessionFields.get(row.session.id)
-      const result = verificationState({ sellable: row.sellable, externalId: row.doceboId, live: row.listingLive, lastVerifiedOn: verifiedOn(fields), method: fields?.verification_method ?? null, discrepancyOpen: fields?.discrepancy_status === 'open', datesDiffer: row.gaps.includes('dates'), removal: row.gaps.includes('remove'), days: row.days }, today)
+      const result = verificationState({ sellable: row.sellable, externalId: row.doceboId, live: row.listingLive, lastVerifiedOn: verifiedOn(fields), method: fields?.verification_method ?? null, unverified: (fields?.unverified_fields ?? []).filter((field) => REQUIRED.has(field)).map((field) => VERIFICATION_FIELD_LABELS[field]), discrepancyOpen: fields?.discrepancy_status === 'open', datesDiffer: row.gaps.includes('dates'), removal: row.gaps.includes('remove'), days: row.days }, today)
       return { id: row.session.id, kind: 'session' as const, label: displaySessionNumber(row.session.session_number), href: `/training/sessions/${row.session.id}`, title: row.title, subtitle: `${day(row.dateKey)}${row.sellable ? ` · in ${row.days} ${row.days === 1 ? 'day' : 'days'}` : ''}`, days: row.days, dateKey: row.dateKey,
         externalId: row.doceboId, live: row.listingLive, recorded: Boolean(row.doceboId || row.listingLive || fields), url: fields?.webshop_url ?? row.webshopUrl, state: result.state, why: result.why, fields: fields ?? null }
     })
@@ -62,7 +65,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
     lines = [...byCourse.values()].map((items) => {
       const first = items[0]
       const fields = courseFields.get(first.session.course_id)
-      const result = verificationState({ sellable: true, externalId: first.pimcoreId, live: first.productLive, lastVerifiedOn: verifiedOn(fields), method: fields?.verification_method ?? null, discrepancyOpen: fields?.discrepancy_status === 'open', datesDiffer: false, removal: false, days: null }, today)
+      const result = verificationState({ sellable: true, externalId: first.pimcoreId, live: first.productLive, lastVerifiedOn: verifiedOn(fields), method: fields?.verification_method ?? null, unverified: (fields?.unverified_fields ?? []).filter((field) => REQUIRED.has(field)).map((field) => VERIFICATION_FIELD_LABELS[field]), discrepancyOpen: fields?.discrepancy_status === 'open', datesDiffer: false, removal: false, days: null }, today)
       return { id: first.session.course_id, kind: 'course' as const, label: first.code, href: null, title: first.title, subtitle: `${items.length} ${items.length === 1 ? 'session' : 'sessions'} on sale · next ${day(first.dateKey)}`, days: null, dateKey: first.dateKey,
         externalId: first.pimcoreId, live: first.productLive, recorded: Boolean(first.pimcoreId || first.productLive || fields), url: first.webshopUrl, state: result.state, why: result.why, fields: fields ?? null }
     }).sort((a, b) => a.title.localeCompare(b.title))
@@ -88,9 +91,9 @@ export default async function VerificationPage({ searchParams }: { searchParams:
     {checking ? <td data-label="Tick">{line.recorded ? <input type="checkbox" name="ids" value={line.id} aria-label={`Tick ${line.label}`} /> : <span className="muted">No record</span>}</td> : null}
     <td data-label={kind === 'sessions' ? 'Session' : 'Course'}>{line.href ? <Link className="code table-link" href={line.href}>{line.label}</Link> : <span className="code">{line.label}</span>}<span className="cell-title">{line.title}</span><span className="cell-subtitle">{line.subtitle}</span>
       {line.url ? <span className="cell-subtitle"><a className="table-link" href={line.url} target="_blank" rel="noreferrer">Open the webshop page</a></span> : null}</td>
-    <td data-label={kind === 'sessions' ? 'Docebo ID' : 'PIMCore ID'}>{line.externalId ? <span className="code">{line.externalId}</span> : <span className="muted">None</span>}<span className="cell-subtitle">{line.live ? 'Recorded as live' : 'Not recorded as live'}</span></td>
+    <td data-label={kind === 'sessions' ? 'Docebo ID' : 'PIMCore ID'}>{line.externalId ? <span className="code">{line.externalId}</span> : <span className="muted">None</span>}<span className="cell-subtitle">{line.live ? 'Recorded as live' : line.fields?.publication_state === 'unpublished' ? 'Recorded as not published' : line.fields?.publication_state === 'published' ? 'Published per the file, start time not confirmed' : 'Publication unknown'}</span></td>
     <td data-label="Verification"><span className={`workflow-status status-${VERIFICATION_CLASS[line.state]}`}>{VERIFICATION_LABELS[line.state]}</span><span className="cell-subtitle">{line.why}</span></td>
-    <td data-label="Last check">{line.fields?.last_verified_at ? <>{manilaTime(line.fields.last_verified_at)}<span className="cell-subtitle">{line.fields.verification_method === 'external' ? 'From an import file' : `By ${names.get(line.fields.verified_by ?? '') ?? 'a colleague'}`}</span>{line.fields.verification_evidence ? <span className="cell-subtitle">{line.fields.verification_evidence}</span> : null}</> : <span className="muted">Never</span>}</td>
+    <td data-label="Last check">{line.fields?.last_verified_at ? <>{manilaTime(line.fields.last_verified_at)}<span className="cell-subtitle">{line.fields.verification_method === 'external' || line.fields.verification_method === 'external_partial' ? 'From an import file' : `By ${names.get(line.fields.verified_by ?? '') ?? 'a colleague'}`}</span>{line.fields.verification_evidence ? <span className="cell-subtitle">{line.fields.verification_evidence}</span> : null}</> : <span className="muted">Never</span>}</td>
     <td data-label="Discrepancy">{line.fields?.discrepancy_status === 'open' ? <><span className="cell-urgent">Open</span><span className="cell-subtitle">{line.fields.discrepancy_note}</span>{line.fields.corrective_action ? <span className="cell-subtitle">To do: {line.fields.corrective_action}</span> : null}</>
       : line.fields?.discrepancy_status === 'resolved' ? <>Resolved<span className="cell-subtitle">{manilaTime(line.fields.resolved_at)} by {names.get(line.fields.resolved_by ?? '') ?? 'a colleague'}</span></> : <span className="muted">None</span>}</td>
     {mayManage && !checking ? <td data-label="Action">{line.fields?.discrepancy_status === 'open' ? <Link className="button button-secondary button-small" href={listHref(PATH, { ...place, resolve: line.id })} scroll={false} aria-label={`Resolve discrepancy of ${line.label}`}>Resolve</Link> : null}</td> : null}

@@ -76,6 +76,19 @@ export const KPIS: Kpi[] = [
     source: 'Leads (inquiries)', includes: 'Closed leads in the scope.', excludes: 'Open leads. Shown as a dash while no lead has closed.',
     dateBasis: 'Lead creation date in Asia/Manila', currency: 'Not a money figure.', refresh: LIVE, permissions: ROLE, owner: OWNER_OPEN, validation: 'Count Won and Lost in the lead list for the same dates.',
   },
+  // The two campaign figures are shown on the campaign pages, not in a report view. Those pages list them.
+  {
+    key: 'campaign_conversion', name: 'Campaign lead-to-customer conversion', views: [],
+    definition: 'Share of the leads of a campaign that became a customer order. A lead with several orders counts once, so the figure never passes 100%.', formula: 'Distinct leads with a committed order ÷ leads of the campaign.', numerator: 'Leads whose first recorded campaign is this one and that hold at least one committed order', denominator: 'Leads whose first recorded campaign is this one',
+    source: 'Campaigns, the campaign contacts of leads, orders', includes: 'Orders with status Sent to Operations, With Operations, In fulfilment or Completed.', excludes: 'Draft, returned and cancelled orders. Leads the campaign reached after another campaign: shown as influenced, never counted.',
+    dateBasis: 'All dates. The campaign list has no date filter.', currency: 'Not a money figure.', refresh: LIVE, permissions: ROLE, owner: OWNER_OPEN, validation: 'Open the leads of the campaign and count those with an order.',
+  },
+  {
+    key: 'campaign_orders_per_lead', name: 'Campaign orders per lead', views: [],
+    definition: 'Committed orders of a campaign for each of its leads. A count, not a conversion rate: one lead with three orders lifts it above 1.', formula: 'Committed orders of the campaign ÷ leads of the campaign.', numerator: 'Committed orders of leads whose first recorded campaign is this one', denominator: 'Leads whose first recorded campaign is this one',
+    source: 'Campaigns, the campaign contacts of leads, orders', includes: 'Every committed order, also the second and third order of one lead.', excludes: 'Draft, returned and cancelled orders.',
+    dateBasis: 'All dates.', currency: 'Not a money figure.', refresh: LIVE, permissions: ROLE, owner: OWNER_OPEN, validation: 'Orders column ÷ Leads column of the campaign list.',
+  },
   {
     key: 'lead_funnel', name: 'Leads by stage', views: ['sales'],
     definition: 'How many leads stand at each stage today.', formula: 'Count of leads per status: New, Qualified, Quoted, Won, Lost.', numerator: 'Leads', denominator: 'None',
@@ -127,7 +140,7 @@ export const KPIS: Kpi[] = [
   {
     key: 'trainer_hours', name: 'Scheduled trainer hours', views: ['training'],
     definition: 'Scheduled training hours of a trainer, from the schedule blocks of each session. A plan figure. Not attendance and not verified teaching time.', formula: 'Sum of (block end − block start) in hours over the blocks assigned to the trainer.', numerator: 'Schedule block duration', denominator: 'None',
-    source: 'Training sessions and their schedule blocks', includes: 'Blocks of sessions that are not cancelled. A block without its own trainer counts for the session trainer. A session without blocks counts its own span when it fits inside one day, else the course duration.', excludes: 'Nights and gaps between training days. Cancelled sessions. Elapsed session time is shown apart.',
+    source: 'Training sessions and their schedule blocks', includes: 'Blocks of sessions that are not cancelled. A block without its own trainer counts for the session trainer. A session without blocks counts its own span when it fits inside one day, else the course duration. With a trainer filter and a venue filter together, only the blocks that have both that trainer and that venue count: two training days with different trainers in different venues give no hours for a trainer and venue that never met.', excludes: 'Nights and gaps between training days. Cancelled sessions. Elapsed session time is shown apart.',
     dateBasis: 'Session start date in Asia/Manila', currency: 'Not a money figure.', refresh: LIVE, permissions: ROLE, owner: OWNER_OPEN, validation: 'Compare with the schedule blocks on the session panel.',
   },
   {

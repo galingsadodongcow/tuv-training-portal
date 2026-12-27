@@ -76,6 +76,8 @@ export interface CampaignResult {
   qualifiedLeads: number
   quotations: number
   orders: number
+  /** Leads with at least one committed order. A lead with three orders counts once. */
+  convertedLeads: number
   /** Committed order value by currency. Currencies are never added together. */
   bookingValue: Record<string, number>
   /** Leads this campaign reached after another campaign had already won them. Not part of any total. */
@@ -90,7 +92,7 @@ export interface AttributionReport {
   totalOrders: number
 }
 
-const empty = (campaignId: string | null): CampaignResult => ({ campaignId, leads: 0, qualifiedLeads: 0, quotations: 0, orders: 0, bookingValue: {}, influencedLeads: 0, influencedOrders: 0 })
+const empty = (campaignId: string | null): CampaignResult => ({ campaignId, leads: 0, qualifiedLeads: 0, quotations: 0, orders: 0, convertedLeads: 0, bookingValue: {}, influencedLeads: 0, influencedOrders: 0 })
 
 export function attribution(campaigns: Pick<Campaign, 'id'>[], touches: CampaignTouch[], leads: Lead[], quotations: Quote[], orders: Order[], lines: Line[]): AttributionReport {
   const byCampaign = new Map(campaigns.map((campaign) => [campaign.id, empty(campaign.id)]))
@@ -109,6 +111,7 @@ export function attribution(campaigns: Pick<Campaign, 'id'>[], touches: Campaign
     const target = bucket(lead.id)
     target.leads += 1
     if (QUALIFIED_LEAD_STATUSES.includes(lead.status)) target.qualifiedLeads += 1
+    if (committedLeads.has(lead.id)) target.convertedLeads += 1
     for (const campaignId of influence.get(lead.id) ?? []) {
       if (campaignId === primary.get(lead.id)) continue
       const other = byCampaign.get(campaignId)
@@ -137,13 +140,16 @@ const ratio = (value: number | null, reason: string | null = null): Ratio => ({ 
  * Cost and return figures. Each needs spend on record, and a count or value in the campaign's own currency.
  * The return is booking value over spend. It is not revenue and not profit.
  */
-export function campaignRatios(campaign: Pick<Campaign, 'actual_spend' | 'currency'>, result: CampaignResult): { conversion: Ratio; costPerLead: Ratio; costPerOrder: Ratio; bookingReturn: Ratio } {
+export function campaignRatios(campaign: Pick<Campaign, 'actual_spend' | 'currency'>, result: CampaignResult): { conversion: Ratio; ordersPerLead: Ratio; costPerLead: Ratio; costPerOrder: Ratio; bookingReturn: Ratio } {
   const spend = campaign.actual_spend
   const noSpend = spend === null ? 'No actual spend on record.' : spend <= 0 ? 'Actual spend is zero.' : null
   const value = result.bookingValue[campaign.currency]
   const otherCurrencies = Object.keys(result.bookingValue).filter((currency) => currency !== campaign.currency)
   return {
-    conversion: result.leads ? ratio(result.orders / result.leads) : ratio(null, 'No lead is linked to this campaign.'),
+    // Lead-to-customer conversion: distinct leads with a committed order over the leads of the campaign. Never above 100%.
+    conversion: result.leads ? ratio(result.convertedLeads / result.leads) : ratio(null, 'No lead is linked to this campaign.'),
+    // A count, not a rate: one lead with several orders lifts it above 1.
+    ordersPerLead: result.leads ? ratio(result.orders / result.leads) : ratio(null, 'No lead is linked to this campaign.'),
     costPerLead: noSpend ? ratio(null, noSpend) : result.leads ? ratio((spend as number) / result.leads) : ratio(null, 'No lead is linked to this campaign.'),
     costPerOrder: noSpend ? ratio(null, noSpend) : result.orders ? ratio((spend as number) / result.orders) : ratio(null, 'No committed order is linked to this campaign.'),
     bookingReturn: noSpend ? ratio(null, noSpend)

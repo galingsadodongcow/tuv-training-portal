@@ -24,6 +24,23 @@ export async function hasMarketingOps(): Promise<boolean> {
   return known
 }
 
+let integrityKnown: boolean | null = null
+let integrityCheckedAt = 0
+
+/**
+ * True when the database holds the import integrity update: three-state publication, partial verification,
+ * row decisions and recording by selection. Without it no file is read or recorded, so that the earlier rules never run.
+ */
+export async function hasImportIntegrity(): Promise<boolean> {
+  if (process.env.MARKETING_OPS === 'off' || process.env.IMPORT_INTEGRITY === 'off') return false
+  if (integrityKnown === true || (integrityKnown === false && Date.now() - integrityCheckedAt < RECHECK_MS)) return integrityKnown
+  const supabase = await createClient()
+  const { error } = await supabase.from('import_batches').select('file_hash').limit(1)
+  integrityCheckedAt = Date.now()
+  integrityKnown = !error
+  return integrityKnown
+}
+
 function rows<Row>(result: { data: unknown[] | null; error: unknown }, what: string): Row[] {
   if (result.error) throw new Error(`${what} could not be loaded.`)
   return (result.data ?? []) as Row[]
@@ -91,9 +108,10 @@ export async function getRequest(id: string): Promise<{ request: OpsRequest; act
 
 export async function getListings(): Promise<{ sessions: SessionListing[]; courses: CourseProduct[] }> {
   const supabase = await createClient()
+  const more = await hasImportIntegrity() ? ', publication_state, verified_fields, unverified_fields' : ''
   const [sessions, courses] = await Promise.all([
-    fetchAll((from, to) => supabase.from('session_webshop').select(`session_id, docebo_id, is_live, listed_starts_at, webshop_url, ${VERIFICATION_COLUMNS}`).order('session_id').range(from, to)),
-    fetchAll((from, to) => supabase.from('course_webshop').select(`course_id, pimcore_id, is_live, ${VERIFICATION_COLUMNS}`).order('course_id').range(from, to)),
+    fetchAll((from, to) => supabase.from('session_webshop').select(`session_id, docebo_id, is_live, listed_starts_at, webshop_url, ${VERIFICATION_COLUMNS}${more}`).order('session_id').range(from, to)),
+    fetchAll((from, to) => supabase.from('course_webshop').select(`course_id, pimcore_id, is_live, ${VERIFICATION_COLUMNS}${more}`).order('course_id').range(from, to)),
   ])
   return { sessions: rows<SessionListing>(sessions, 'Session listings'), courses: rows<CourseProduct>(courses, 'Course products') }
 }
@@ -154,23 +172,54 @@ export async function getLeadTouches(inquiryId: string): Promise<CampaignTouch[]
   return result.error ? [] : (result.data ?? []) as CampaignTouch[]
 }
 
-const BATCH_COLUMNS = 'id, batch_number, kind, file_name, status, total_rows, summary, created_by, created_at, applied_at, reverted_at'
+const BATCH_COLUMNS = 'id, batch_number, kind, file_name, status, total_rows, summary, created_by, created_at, applied_at, reverted_at, file_hash'
+const ROW_COLUMNS = 'id, batch_id, row_number, external_id, payload, match_status, course_id, session_id, message, applied, action, flags, changes, verified_fields, unverified_fields, candidates, resolution, resolution_reason, resolved_by, resolved_at, stale, revert_note'
 
 export async function getImportBatches(limit = 30): Promise<ImportBatch[]> {
   const supabase = await createClient()
   return rows<ImportBatch>(await supabase.from('import_batches').select(BATCH_COLUMNS).order('created_at', { ascending: false }).limit(limit), 'Imports')
 }
 
-export async function getImportBatch(id: string, status: string | undefined, page: number, size: number): Promise<{ batch: ImportBatch; rows: ImportBatchRow[]; total: number } | null> {
+export async function getImportBatch(id: string, status: string | undefined, page: number, size: number, filter: { action?: string; flag?: string } = {}): Promise<{ batch: ImportBatch; rows: ImportBatchRow[]; total: number } | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null
   const supabase = await createClient()
   const batch = await supabase.from('import_batches').select(BATCH_COLUMNS).eq('id', id).maybeSingle()
   if (batch.error || !batch.data) return null
-  let query = supabase.from('import_rows').select('id, batch_id, row_number, external_id, payload, match_status, course_id, session_id, message, applied', { count: 'exact' }).eq('batch_id', id)
+  let query = supabase.from('import_rows').select(ROW_COLUMNS, { count: 'exact' }).eq('batch_id', id)
   if (status) query = query.eq('match_status', status)
+  if (filter.action) query = query.eq('action', filter.action)
+  if (filter.flag) query = query.contains('flags', [filter.flag])
   const from = (page - 1) * size
   const result = await query.order('row_number').range(from, from + size - 1)
   return { batch: batch.data as unknown as ImportBatch, rows: result.error ? [] : (result.data ?? []) as ImportBatchRow[], total: result.count ?? 0 }
+}
+
+export async function getImportRow(batchId: string, rowId: number): Promise<ImportBatchRow | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(batchId) || !Number.isInteger(rowId)) return null
+  const supabase = await createClient()
+  const result = await supabase.from('import_rows').select(ROW_COLUMNS).eq('batch_id', batchId).eq('id', rowId).maybeSingle()
+  return result.error ? null : result.data as ImportBatchRow | null
+}
+
+/** Sessions and courses that an unrecorded import row still waits on a person's decision for. */
+export async function getPendingImportDecisions(): Promise<{ sessions: Set<string>; courses: Set<string> }> {
+  const empty = { sessions: new Set<string>(), courses: new Set<string>() }
+  if (!await hasImportIntegrity()) return empty
+  const supabase = await createClient()
+  const result = await supabase.from('import_rows').select('course_id, session_id, import_batches!inner(kind, status)').in('match_status', ['review', 'deactivation']).eq('applied', false).is('resolution', null).neq('import_batches.status', 'reverted').limit(5000)
+  if (result.error) return empty
+  for (const item of (result.data ?? []) as unknown as { course_id: string | null; session_id: string | null; import_batches: { kind: string } }[]) {
+    if (item.import_batches.kind === 'docebo_sessions' && item.session_id) empty.sessions.add(item.session_id)
+    else if (item.import_batches.kind === 'pimcore_products' && item.course_id) empty.courses.add(item.course_id)
+  }
+  return empty
+}
+
+/** An earlier import of the same file content, if any. */
+export async function findImportByHash(kind: string, hash: string): Promise<ImportBatch | null> {
+  const supabase = await createClient()
+  const result = await supabase.from('import_batches').select(BATCH_COLUMNS).eq('kind', kind).eq('file_hash', hash).neq('status', 'reverted').order('created_at', { ascending: false }).limit(1).maybeSingle()
+  return result.error ? null : result.data as unknown as ImportBatch | null
 }
 
 /** Rows of every import that found no portal record, for the reconciliation classes. */
@@ -182,7 +231,7 @@ export async function getUnmatchedImportCourses(): Promise<Set<string>> {
 
 export async function getRejectedRows(batchId: string): Promise<ImportBatchRow[]> {
   const supabase = await createClient()
-  return rows<ImportBatchRow>(await fetchAll((from, to) => supabase.from('import_rows').select('id, batch_id, row_number, external_id, payload, match_status, course_id, session_id, message, applied').eq('batch_id', batchId).in('match_status', ['unmatched', 'ambiguous', 'duplicate', 'invalid']).order('row_number').range(from, to)), 'Rejected rows')
+  return rows<ImportBatchRow>(await fetchAll((from, to) => supabase.from('import_rows').select(ROW_COLUMNS).eq('batch_id', batchId).in('match_status', ['unmatched', 'ambiguous', 'duplicate', 'invalid']).order('row_number').range(from, to)), 'Rejected rows')
 }
 
 export interface AttributionData {

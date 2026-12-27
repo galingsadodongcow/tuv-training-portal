@@ -17,8 +17,8 @@ test('the main workspaces load without sideways scrolling', async ({ page }) => 
   await page.locator('input[name="email"]').fill(EMAIL)
   await page.locator('input[name="password"]').fill(PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
-  // The shell of the landing page, so that the sign-in redirect is over before the next page opens.
-  await expect(page.getByRole('link', { name: 'TÜV Rheinland Academy Portal home' })).toBeVisible()
+  // The shell of the landing page, so that the sign-in redirect is over before the next page opens. The first page of a cold server takes longer than five seconds on a busy runner.
+  await expect(page.getByRole('link', { name: 'TÜV Rheinland Academy Portal home' })).toBeVisible({ timeout: 30_000 })
   await expect(page).not.toHaveURL(/\/login$/)
 
   for (const path of PAGES) {
@@ -41,7 +41,7 @@ test('the menu opens the workspaces on a narrow screen', async ({ page }) => {
   await page.locator('input[name="email"]').fill(EMAIL)
   await page.locator('input[name="password"]').fill(PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('link', { name: 'TÜV Rheinland Academy Portal home' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'TÜV Rheinland Academy Portal home' })).toBeVisible({ timeout: 30_000 })
   const menu = page.getByRole('banner').getByText('Menu', { exact: true })
   // A wide screen shows the navigation at all times and has no menu button.
   if (await menu.isVisible()) await menu.click()
