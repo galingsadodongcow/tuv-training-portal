@@ -34,7 +34,9 @@ test('reports are split by subject, and each role gets its views', async ({ brow
   await expect(manager.getByRole('heading', { name: 'Participant feedback', exact: true })).toBeVisible()
   await views.getByRole('link', { name: 'Marketing' }).click()
   await expect(manager.getByRole('heading', { name: 'Webshop readiness today' })).toBeVisible()
-  await expect(manager.getByText('campaign results and Marketing-attributed booking value are not reported')).toBeVisible()
+  // The report names where the campaign results stand, and the link opens them.
+  await expect(manager.getByText('without cost or order value per channel')).toBeVisible()
+  await expect(manager.getByRole('link', { name: 'Campaign performance', exact: true })).toHaveAttribute('href', '/marketing/campaigns?view=performance')
 
   // Each view explains its own figures.
   await manager.getByText('How these figures are computed').click()

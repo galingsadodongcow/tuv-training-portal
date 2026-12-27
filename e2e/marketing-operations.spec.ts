@@ -123,11 +123,11 @@ test('a campaign holds its tracking address, and a lead counts for one campaign 
   const section = marketing.getByRole('region', { name: 'Campaigns' })
   const record = section.getByRole('form', { name: 'Record campaign' })
   await expect(record).toBeVisible()
-  const first = (await section.getByText('Acquisition campaign', { exact: true }).count()) === 0
+  const first = (await section.getByText('First campaign of the lead', { exact: true }).count()) === 0
   await record.locator('select[name="campaign_id"]').selectOption({ label: `${code} · Sample awareness push ${stamp}` })
   await record.getByRole('button', { name: /^Record/ }).click()
   await saved(marketing, 'Campaign recorded on the lead. The lead source is unchanged.')
-  await expect(section.getByRole('row').filter({ hasText: code })).toContainText(first ? 'Acquisition campaign' : 'Later contact')
+  await expect(section.getByRole('row').filter({ hasText: code })).toContainText(first ? 'First campaign of the lead' : 'Later contact')
   // Sales reads the campaign on the lead.
   await rep.goto(leadUrl)
   await expect(rep.getByRole('region', { name: 'Campaigns' }).getByRole('row').filter({ hasText: code })).toBeVisible()
@@ -233,7 +233,7 @@ test('an export file is read, reviewed, recorded and rolled back, and the reconc
   const productId = `PIM-${stamp}`
   const csv = `Product ID;SKU;Name;Published\r\n${productId};${courseCode};Sample course;yes\r\n${productId}-X;ZZ-NOT-A-COURSE;Unknown;yes\r\n${productId};${courseCode};Sample course again;yes\r\n;${courseCode};No id;yes\r\n`
   await marketing.goto('/marketing/reconciliation?view=imports&upload=pimcore_products')
-  const upload = marketing.getByRole('form', { name: 'Load Pimcore products' })
+  const upload = marketing.getByRole('form', { name: 'Load PIMCore products' })
   await upload.locator('input[name="file"]').setInputFiles({ name: 'synthetic-pimcore.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') })
   await upload.getByRole('button', { name: 'Read file' }).click()
   await saved(marketing, 'File read. Nothing is recorded yet.')
@@ -273,7 +273,9 @@ test('an export file is read, reviewed, recorded and rolled back, and the reconc
 
   // The first import rolls back to what was on record before.
   await marketing.getByRole('region', { name: 'Import history' }).getByRole('row').filter({ has: marketing.getByRole('cell', { name: 'Recorded', exact: true }) }).first().getByRole('link', { name: /^IMP-/ }).click()
-  await marketing.getByRole('button', { name: 'Roll back this import' }).click()
+  await marketing.getByRole('link', { name: 'Roll back this import' }).click()
+  // One question stands between the click and the roll back.
+  await marketing.getByRole('button', { name: 'Yes, roll back' }).click()
   await saved(marketing, 'Import rolled back for 1 record.')
   await marketing.goto(`/marketing?tab=products&q=${courseCode}`)
   await expect(marketing.getByRole('row').filter({ hasText: productId })).toHaveCount(0)
@@ -301,8 +303,8 @@ test('an export file is read, reviewed, recorded and rolled back, and the reconc
   // Side by side, then a decision with its reason.
   await marketing.getByRole('link', { name: 'Decide row 2' }).click()
   const compare = marketing.getByRole('region', { name: /^Row 2 of IMP-/ })
-  await expect(compare.getByRole('row', { name: /Pimcore product ID/ })).toContainText(productId)
-  await expect(compare.getByRole('row', { name: /Pimcore product ID/ })).toContainText('Differs from the portal')
+  await expect(compare.getByRole('row', { name: /PIMCore product ID/ })).toContainText(productId)
+  await expect(compare.getByRole('row', { name: /PIMCore product ID/ })).toContainText('Differs from the portal')
   await expect(compare.getByRole('row', { name: /Publication status/ })).toContainText('Not in the file, stays unverified')
   const decide = marketing.getByRole('form', { name: 'Decide row 2' })
   await decide.getByRole('radio', { name: /Confirm the mapping/ }).check()
@@ -332,7 +334,8 @@ test('an export file is read, reviewed, recorded and rolled back, and the reconc
   for (let step = 0; step < 3; step += 1) {
     await marketing.goto('/marketing/reconciliation?view=imports')
     await marketing.getByRole('region', { name: 'Import history' }).getByRole('row').filter({ has: marketing.getByRole('cell', { name: 'Recorded', exact: true }) }).first().getByRole('link', { name: /^IMP-/ }).click()
-    await marketing.getByRole('button', { name: 'Roll back this import' }).click()
+    await marketing.getByRole('link', { name: 'Roll back this import' }).click()
+    await marketing.getByRole('button', { name: 'Yes, roll back' }).click()
     await saved(marketing, 'Import rolled back for 1 record.')
   }
   await marketing.goto(`/marketing?tab=products&q=${courseCode}`)

@@ -46,11 +46,12 @@ test('a date change on a published session creates work for marketing', async ({
     await operations.getByRole('button', { name: 'Move session' }).click()
     await expect(operations.getByText('Session moved.')).toBeVisible()
   }
-  const work = () => marketing.getByRole('form', { name: 'Request steps' }).getByRole('row').filter({ hasText: number })
+  const work = () => marketing.getByRole('form', { name: 'Requests' }).getByRole('row').filter({ hasText: number })
 
   // A draft session is not on the webshop, so a move creates no work.
   await move(date('04'))
-  await marketing.goto('/marketing?tab=queue')
+  const queue = `/marketing/requests?q=${number}`
+  await marketing.goto(queue)
   await expect(marketing.getByRole('heading', { level: 1, name: 'Action queue' })).toBeVisible()
   await expect(work()).toHaveCount(0)
 
@@ -58,9 +59,16 @@ test('a date change on a published session creates work for marketing', async ({
   await expect(operations.getByRole('button', { name: 'Withdraw from Sales' })).toBeVisible()
   await marketing.reload()
   await expect(work()).toContainText('Published on the calendar')
-  await work().getByRole('link', { name: /^Finish or decline/ }).click()
-  await marketing.getByRole('form', { name: 'Finish or decline request' }).getByRole('button', { name: 'Mark as done' }).click()
-  await expect(marketing.getByText('Request updated.')).toBeVisible()
+  await work().getByRole('link', { name: /^Open MKT-/ }).click()
+  // Marketing closes a session change with its evidence. A cancellation is not offered, because the database refuses one.
+  await expect(marketing.getByRole('link', { name: 'Complete', exact: true })).toBeVisible()
+  await expect(marketing.getByRole('link', { name: 'Cancel', exact: true })).toHaveCount(0)
+  await marketing.getByRole('link', { name: 'Complete', exact: true }).click()
+  const complete = marketing.getByRole('form', { name: 'Complete the request' })
+  await complete.locator('textarea[name="evidence"]').fill('Listing checked on the webshop')
+  await complete.getByRole('button', { name: 'Complete the request' }).click()
+  await expect(marketing.getByText('Request completed.')).toBeVisible()
+  await marketing.goto(queue)
   await expect(work()).toHaveCount(0)
 
   await move(date('05'))
@@ -70,8 +78,8 @@ test('a date change on a published session creates work for marketing', async ({
   await expect(work().getByRole('link', { name: 'Open the session' })).toBeVisible()
 
   // Operations follows the item and leaves it for Marketing to close.
-  await operations.goto('/marketing?tab=queue')
-  const own = operations.getByRole('form', { name: 'Request steps' }).getByRole('row').filter({ hasText: number })
+  await operations.goto(queue)
+  const own = operations.getByRole('form', { name: 'Requests' }).getByRole('row').filter({ hasText: number })
   await expect(own).toHaveCount(1)
   await expect(own.getByRole('button')).toHaveCount(0)
 

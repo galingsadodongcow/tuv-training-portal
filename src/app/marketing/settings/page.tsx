@@ -11,6 +11,7 @@ import { changeLines, currentValue, defaultValue, LIST_LABELS, MARKETING_LISTS, 
 import { recalculateDueDatesAction, saveListValueAction, saveSettingAction } from '@/features/marketing/settingsActions'
 import { countServiceLevelRequests, getListValues, getMarketingSettings, getSettingHistory, hasMarketingSettings } from '@/features/marketing/settingsQueries'
 import { PRIORITY_LABELS, PRIORITY_ORDER } from '@/features/marketing/sla'
+import { formatCalendarDay } from '@/features/delivery/calendar'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageMarketingAs, canViewCampaigns } from '@/lib/permissions'
 
@@ -84,7 +85,8 @@ export default async function MarketingSettingsPage({ searchParams }: { searchPa
 
       <section className="workspace-section" aria-labelledby="days-title">
         <div className="section-heading"><div><h2 id="days-title">Non-working days</h2><p>{days.length === 0 ? 'No day is listed. Service levels skip Saturdays and Sundays only.' : `${days.length} ${days.length === 1 ? 'day is' : 'days are'} listed besides Saturdays and Sundays.`} An administrator keeps the list. Each change is in the audit trail.</p></div>
-          <Link className="button button-secondary button-small" href="/marketing/requests?days=1">Open the list</Link></div>
+          {profile.role === 'administrator' ? <Link className="button button-secondary button-small" href="/marketing/requests?days=1">Open the list</Link> : null}</div>
+        {days.length ? <p>{days.map((item) => `${formatCalendarDay(item.day, { day: 'numeric', month: 'short', year: 'numeric' })}${item.label ? ` (${item.label})` : ''}`).join(', ')}</p> : null}
       </section>
 
       <section className="workspace-section" aria-labelledby="lists-title">

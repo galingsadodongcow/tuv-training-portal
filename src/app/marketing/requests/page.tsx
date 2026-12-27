@@ -27,7 +27,7 @@ const VIEWS = ['open', 'unassigned', 'mine', 'overdue', 'today', 'week', 'done',
 type View = (typeof VIEWS)[number]
 const VIEW_LABELS: Record<View, string> = { open: 'open', unassigned: 'unassigned', mine: 'assigned to me', overdue: 'overdue', today: 'due today', week: 'due within 7 days', done: 'Completed', closed: 'Declined or cancelled', all: 'All' }
 const COLUMNS = ['due', 'request', 'priority', 'status', 'updated'] as const
-const SORT_COLUMN: Record<(typeof COLUMNS)[number], string> = { due: 'needed_by', request: 'request_number', priority: 'priority', status: 'status', updated: 'updated_at' }
+const SORT_COLUMN: Record<(typeof COLUMNS)[number], string> = { due: 'needed_by', request: 'request_number', priority: 'priority_rank', status: 'status', updated: 'updated_at' }
 const PRIORITY_CLASS: Record<MarketingPriority, string> = { critical: 'rejected', high: 'pending', normal: 'open', low: 'draft' }
 
 type Query = Partial<Record<'view' | 'q' | 'priority' | 'owner' | 'kind' | 'origin' | 'sort' | 'dir' | 'page' | 'new' | 'plan' | 'days' | 'message' | 'error', string>>
@@ -150,7 +150,10 @@ export default async function MarketingRequestsPage({ searchParams }: { searchPa
               <SortHeader {...sortProps} column="status">Status</SortHeader><SortHeader {...sortProps} column="updated">Last update</SortHeader><th scope="col">Next action</th>
             </tr></thead><tbody>{page.rows.map((request) => <tr key={request.id}>
               <td data-label="Request"><Link className="code table-link" href={`${PATH}/${request.id}`}>{displayRequestNumber(request.request_number)}</Link><span className="cell-title">{request.title}</span>
-                <span className="cell-subtitle">{MARKETING_KINDS[request.kind]} · {ORIGIN_LABELS[request.origin]}</span></td>
+                <span className="cell-subtitle">{MARKETING_KINDS[request.kind]} · {ORIGIN_LABELS[request.origin]}</span>
+                {request.origin === 'session_change' && request.details ? <span className="cell-subtitle">{request.details}</span> : null}
+                {request.session_id ? <span className="cell-subtitle"><Link className="table-link" href={`/training/sessions/${request.session_id}`}>Open the session</Link>{mayManage ? <> · <Link className="table-link" href={`/marketing?tab=webshop&edit=${request.session_id}`}>Record the webshop change</Link></> : null}</span> : null}
+                {request.response_note ? <span className="cell-subtitle"><strong>Marketing:</strong> {request.response_note}</span> : null}</td>
               <td data-label="Priority"><span className={`workflow-status status-${PRIORITY_CLASS[request.priority]}`}>{PRIORITY_LABELS[request.priority]}</span></td>
               <td data-label="Owner">{request.assigned_to ? names.get(request.assigned_to) ?? 'Former Marketing owner' : <span className="cell-urgent">Unassigned</span>}</td>
               <td data-label="Due">{dueCell(request)}</td>
@@ -159,7 +162,7 @@ export default async function MarketingRequestsPage({ searchParams }: { searchPa
               <td data-label="Next action"><div className="row-actions">
                 {mayManage && OPS_OPEN.includes(request.status) ? <Link className="button button-secondary button-small" href={listHref(PATH, { ...place, plan: request.id })} scroll={false} aria-label={`${request.assigned_to ? 'Plan' : 'Assign'} ${displayRequestNumber(request.request_number)}`}>{request.assigned_to ? 'Plan' : 'Assign'}</Link> : null}
                 {mayManage && (request.status === 'new' || request.status === 'awaiting_info') && request.assigned_to ? <SubmitButton className="button-small" name="step" value={`start|${request.id}|${request.version}`} aria-label={`${request.status === 'new' ? 'Start' : 'Resume'} ${displayRequestNumber(request.request_number)}`}>{request.status === 'new' ? 'Start' : 'Resume'}</SubmitButton> : null}
-                <Link className="button button-quiet button-small" href={`${PATH}/${request.id}`} aria-label={`Open ${displayRequestNumber(request.request_number)}`}>Open</Link>
+                <Link className="button button-quiet button-small" href={`${PATH}/${request.id}`} aria-label={`${request.status === 'awaiting_info' && request.requested_by === profile.id && request.origin === 'person' ? 'Answer' : 'Open'} ${displayRequestNumber(request.request_number)}`}>{request.status === 'awaiting_info' && request.requested_by === profile.id && request.origin === 'person' ? 'Answer' : 'Open'}</Link>
               </div></td>
             </tr>)}</tbody></table></div>
           </ActionForm>

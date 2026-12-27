@@ -390,7 +390,7 @@ export default async function OverviewPage({
         <section className="workspace-section" aria-labelledby="marketing-channels-title">
           <div className="section-heading"><div><h2 id="marketing-channels-title">Leads by channel</h2><p>The channel recorded on each lead. The date and record filters above apply.</p></div></div>
           {channels.some((row) => row.leads) ? <div className="table-wrap"><table><thead><tr><th>Channel</th><th>Leads</th><th>Open</th><th>Won</th><th>Lost</th><th>Conversion</th></tr></thead><tbody>{channels.map((row) => <tr key={row.key}><td className="cell-strong">{row.label}</td><td>{row.leads}</td><td>{row.open}</td><td>{row.won}</td><td>{row.lost}</td><td>{row.conversion === null ? '—' : formatPercent(row.conversion)}</td></tr>)}</tbody></table></div> : <EmptyState>No leads are recorded yet.</EmptyState>}
-          <p className="action-note">The portal records one channel per lead. It holds no campaign, no cost and no order value per channel, so campaign results and Marketing-attributed booking value are not reported.</p>
+          <p className="action-note">The portal records one channel per lead, without cost or order value per channel. Campaign spend, orders and booking value stand in <Link className="table-link" href="/marketing/campaigns?view=performance">Campaign performance</Link>.</p>
         </section>
         {marketingFigures ? <>
           <section className="workspace-section" aria-labelledby="readiness-title">

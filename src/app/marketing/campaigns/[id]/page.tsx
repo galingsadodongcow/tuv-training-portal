@@ -16,7 +16,7 @@ import { OPS_STATUS_CLASS, OPS_STATUS_LABELS } from '@/features/marketing/opsTyp
 import { displayRequestNumber } from '@/features/marketing/rules'
 import { TrackingBuilder } from '@/features/marketing/TrackingBuilder'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canManageMarketingAs, canViewCampaigns } from '@/lib/permissions'
+import { canManageMarketingAs, canViewCampaigns, readsEveryOrder } from '@/lib/permissions'
 import { fetchAll } from '@/lib/supabase/fetchAll'
 import { readListPage } from '@/lib/supabase/listPage'
 import { createClient } from '@/lib/supabase/server'
@@ -26,7 +26,7 @@ export const metadata = { title: 'Campaign' }
 type Query = Partial<Record<'edit' | 'scope' | 'link' | 'message' | 'error', string>>
 
 const day = (key: string | null) => key ? formatCalendarDay(key, { day: 'numeric', month: 'short', year: 'numeric' }) : ''
-const amount = (value: number, currency: string) => `${currency} ${value.toLocaleString('en-PH', { maximumFractionDigits: 2 })}`
+const amount = (value: number, currency: string) => `${currency} ${value.toLocaleString('en-PH', { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 })}`
 const figure = (ratio: Ratio, format: (value: number) => string) => ratio.value === null ? <><span className="muted">Insufficient data</span><span className="cell-subtitle">{ratio.reason}</span></> : <>{format(ratio.value)}{ratio.reason ? <span className="cell-subtitle">{ratio.reason}</span> : null}</>
 
 export default async function CampaignPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Query> }) {
@@ -48,6 +48,8 @@ export default async function CampaignPage({ params, searchParams }: { params: P
     getRequestPage({ campaignId: campaign.id }, { column: 'needed_by', ascending: true }, 1, 50),
   ])
   const mayManage = canManageMarketingAs(profile)
+  const full = readsEveryOrder(profile)
+  const notShown = <span className="muted">Not shown to your role</span>
   const path = `/marketing/campaigns/${campaign.id}`
   const names = new Map(people.map((person) => [person.id, person.full_name]))
   const courseList = (courses.data ?? []) as { id: string; code: string; title: string; is_active: boolean }[]
@@ -88,11 +90,11 @@ export default async function CampaignPage({ params, searchParams }: { params: P
       </section>
 
       <section className="workspace-section" aria-labelledby="campaign-results">
-        <div className="section-heading"><div><h2 id="campaign-results">Results</h2><p>Counted from leads whose first recorded campaign is this one. Booking value is committed order value, not revenue and not profit.</p></div></div>
+        <div className="section-heading"><div><h2 id="campaign-results">Results</h2><p>Counted from leads whose first recorded campaign is this one. Booking value is committed order value, not revenue and not profit.{full ? '' : ' Your role reads only part of the quotations and orders, so their figures are not shown here.'}</p></div></div>
         <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Leads</th><th scope="col">Qualified</th><th scope="col">Quotations</th><th scope="col">Orders</th><th scope="col">Booking value</th><th scope="col">Lead-to-customer conversion</th><th scope="col">Orders per lead</th><th scope="col">Cost per lead</th><th scope="col">Cost per order</th><th scope="col">Booking value per spend</th></tr></thead>
-          <tbody><tr><td data-label="Leads">{result.leads}</td><td data-label="Qualified">{result.qualifiedLeads}</td><td data-label="Quotations">{result.quotations}</td><td data-label="Orders">{result.orders}</td><td data-label="Booking value">{booking || <span className="muted">None</span>}</td>
-            <td data-label="Lead-to-customer conversion">{figure(ratios.conversion, (value) => `${Math.round(value * 100)}%`)}<span className="cell-subtitle">{result.convertedLeads} of {result.leads} leads with a committed order</span></td><td data-label="Orders per lead">{figure(ratios.ordersPerLead, (value) => value.toFixed(2))}</td><td data-label="Cost per lead">{figure(ratios.costPerLead, (value) => amount(value, campaign.currency))}</td>
-            <td data-label="Cost per order">{figure(ratios.costPerOrder, (value) => amount(value, campaign.currency))}</td><td data-label="Booking value per spend">{figure(ratios.bookingReturn, (value) => `${value.toFixed(2)} to 1`)}</td></tr></tbody></table></div>
+          <tbody><tr><td data-label="Leads">{result.leads}</td><td data-label="Qualified">{result.qualifiedLeads}</td><td data-label="Quotations">{full ? <>{result.quotations}</> : notShown}</td><td data-label="Orders">{full ? <>{result.orders}</> : notShown}</td><td data-label="Booking value">{full ? <>{booking || <span className="muted">None</span>}</> : notShown}</td>
+            <td data-label="Lead-to-customer conversion">{full ? <>{figure(ratios.conversion, (value) => `${Math.round(value * 100)}%`)}<span className="cell-subtitle">{result.convertedLeads} of {result.leads} leads with a committed order</span></> : notShown}</td><td data-label="Orders per lead">{full ? <>{figure(ratios.ordersPerLead, (value) => value.toFixed(2))}</> : notShown}</td><td data-label="Cost per lead">{figure(ratios.costPerLead, (value) => amount(value, campaign.currency))}</td>
+            <td data-label="Cost per order">{full ? <>{figure(ratios.costPerOrder, (value) => amount(value, campaign.currency))}</> : notShown}</td><td data-label="Booking value per spend">{full ? <>{figure(ratios.bookingReturn, (value) => `${value.toFixed(2)} to 1`)}</> : notShown}</td></tr></tbody></table></div>
         <h3>Leads of this campaign</h3>
         {linked.total > mine.length ? <p className="muted">The {mine.length} newest of {linked.total} linked leads.</p> : null}
         {mine.length ? <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Lead</th><th scope="col">Link</th><th scope="col">Lead status</th><th scope="col">Recorded</th><th scope="col">Note</th></tr></thead><tbody>{mine.map((touch) => { const lead = leadBy.get(touch.inquiry_id); return <tr key={touch.inquiry_id}>
