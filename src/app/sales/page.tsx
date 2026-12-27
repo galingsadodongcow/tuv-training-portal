@@ -5,11 +5,10 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { CustomerContactFields } from '@/features/sales/CustomerContactFields'
 import { AppShell } from '@/components/AppShell'
-import { getMailboxImportKinds } from '@/features/mailbox/queries'
 import { LeadList } from '@/features/sales/LeadList'
 import { OrderList, QuotationList } from '@/features/sales/SalesLists'
 import { createInquiryAction } from '@/features/sales/actions'
-import { getCommercialWorkspace } from '@/features/sales/queries'
+import { getInquiryFormOptions, getLeadList, getOrderList, getQuotationList, getSalesCounts } from '@/features/sales/listQueries'
 import { LEAD_CHANNELS } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canAssignLeads, canViewSales, canWriteSales } from '@/lib/permissions'
@@ -29,19 +28,20 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   if (!profile?.is_active) redirect('/')
   if (!canViewSales(profile.role)) redirect('/')
 
-  const [workspace, imports, params] = await Promise.all([getCommercialWorkspace(), getMailboxImportKinds(), searchParams])
-  const { message, error, tab: askedTab, new: askedNew, customer: askedCustomer, ...query } = params
-  // "New inquiry" on a customer page opens the form with that customer chosen.
-  const forCustomer = workspace.customers.find((item) => item.id === askedCustomer && item.status === 'active')
+  const { message, error, tab: askedTab, new: askedNew, customer: askedCustomer, ...query } = await searchParams
   const tab = TABS.find((item) => item.key === askedTab) ?? TABS[0]
   const mayWrite = canWriteSales(profile)
   const showNew = mayWrite && askedNew === '1'
-  const salesProfiles = workspace.profiles.filter((item) => item.role === 'sales')
-  const counts = {
-    pipeline: workspace.inquiries.filter((item) => !['won', 'lost'].includes(item.status)).length,
-    quotations: workspace.quotations.filter((item) => ['draft', 'sent'].includes(item.status)).length,
-    orders: workspace.orders.filter((item) => !['completed', 'cancelled'].includes(item.status)).length,
-  }
+  // Each tab reads its own page from the database. The form data is read only while the form is open.
+  const [counts, leads, quotations, orders, form] = await Promise.all([
+    getSalesCounts(),
+    tab.key === 'pipeline' ? getLeadList(query, profile) : null,
+    tab.key === 'quotations' ? getQuotationList(query) : null,
+    tab.key === 'orders' ? getOrderList(query) : null,
+    showNew ? getInquiryFormOptions() : null,
+  ])
+  // "New inquiry" on a customer page opens the form with that customer chosen.
+  const forCustomer = form?.customers.find((item) => item.id === askedCustomer)
   const keep = { tab: tab.key === 'pipeline' ? undefined : tab.key }
 
   return (
@@ -60,18 +60,18 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
             <div className="field-grid field-grid-three">
               <label className="field"><span>Channel</span><select name="channel" required defaultValue=""><option value="" disabled>Choose channel</option>{Object.entries(LEAD_CHANNELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
               <CustomerContactFields
-                customers={workspace.customers.filter((item) => item.status === 'active').map((item) => ({ id: item.id, name: item.name, sap: item.sap_customer_number, domain: item.email_domain }))}
-                contacts={workspace.contacts.filter((item) => item.is_active).map((item) => ({ id: item.id, customerId: item.customer_id, name: item.full_name }))}
+                customers={(form?.customers ?? []).map((item) => ({ id: item.id, name: item.name, sap: item.sap_customer_number, domain: item.email_domain }))}
+                contacts={(form?.contacts ?? []).map((item) => ({ id: item.id, customerId: item.customer_id, name: item.full_name }))}
                 initialCustomerId={forCustomer?.id}
               />
-              <label className="field"><span>Primary course <small>optional</small></span><select name="course_id" defaultValue=""><option value="">To be confirmed</option>{workspace.courses.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.title}</option>)}</select></label>
+              <label className="field"><span>Primary course <small>optional</small></span><select name="course_id" defaultValue=""><option value="">To be confirmed</option>{(form?.courses ?? []).map((item) => <option key={item.id} value={item.id}>{item.code} · {item.title}</option>)}</select></label>
               <label className="field field-wide"><span>Training requirement</span><textarea name="requirement_summary" rows={3} minLength={5} maxLength={1000} required /></label>
               <label className="field"><span>Participant estimate</span><input name="participant_estimate" type="number" min="1" step="1" /></label>
               <label className="field"><span>Next action</span><input name="next_action" maxLength={300} placeholder="Call to confirm dates" /></label>
               <label className="field"><span>Follow-up date</span><input name="follow_up_on" type="date" /></label>
-              {canAssignLeads(profile) ? <label className="field"><span>Sales owner</span><select name="owner_id" defaultValue=""><option value="">Assign later</option>{salesProfiles.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></label> : null}
+              {canAssignLeads(profile) ? <label className="field"><span>Sales owner</span><select name="owner_id" defaultValue=""><option value="">Assign later</option>{(form?.salesProfiles ?? []).map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></label> : null}
             </div>
-            <SubmitButton disabled={!workspace.customers.length}>Record inquiry</SubmitButton>
+            <SubmitButton disabled={!form?.customers.length}>Record inquiry</SubmitButton>
           </ActionForm>
         </section>
       ) : null}
@@ -82,9 +82,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
 
       <section className="workspace-section" aria-labelledby="sales-tab-title">
         <div className="section-heading"><div><h2 id="sales-tab-title">{tab.label}</h2><p>{tab.note}</p></div></div>
-        {tab.key === 'pipeline' ? <LeadList path="/sales" query={query} workspace={workspace} imports={imports} profile={profile} /> : null}
-        {tab.key === 'quotations' ? <QuotationList path="/sales" query={query} keep={keep} workspace={workspace} /> : null}
-        {tab.key === 'orders' ? <OrderList path="/sales" query={query} keep={keep} workspace={workspace} /> : null}
+        {leads ? <LeadList path="/sales" query={query} data={leads} profile={profile} /> : null}
+        {quotations ? <QuotationList path="/sales" query={query} keep={keep} data={quotations} /> : null}
+        {orders ? <OrderList path="/sales" query={query} keep={keep} data={orders} /> : null}
       </section>
     </AppShell>
   )

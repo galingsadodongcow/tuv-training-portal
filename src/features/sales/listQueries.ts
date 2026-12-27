@@ -1,0 +1,81 @@
+import { readListState, type ListState } from '@/lib/listState'
+import { readListPage, type ListResult } from '@/lib/supabase/listPage'
+import { createClient } from '@/lib/supabase/server'
+import type { Profile } from '@/types/auth'
+import { LEAD_COLUMNS, LEAD_PAGE_SIZE, ownerView, type LeadColumn, type LeadQuery } from './leadList'
+import { CUSTOMER_COLUMNS, type CustomerColumn } from '@/features/customers/customerList'
+import type { Inquiry } from './types'
+
+type Query = Record<string, string | undefined>
+
+export interface LeadRow extends Inquiry { customer_name: string | null; contact_name: string | null; course_label: string | null; owner_name: string | null; quotation_id: string | null; quotation_number: number | null; import_kind: 'order' | 'enquiry' | null }
+export interface LeadCounts { desk: number; mine: number; unassigned: number; open: number; all: number }
+export interface LeadListData extends ListResult<LeadRow, LeadCounts> { state: ListState<LeadColumn>; owner: string; salesProfiles: { id: string; full_name: string }[] }
+
+/** One page of leads for the view in the address. Search, owner view, status, sorting and counts come from the database. */
+export async function getLeadList(query: LeadQuery, profile: Profile): Promise<LeadListData> {
+  const state = readListState(query, LEAD_COLUMNS, { sort: 'lead', dir: 'desc' })
+  const owner = ownerView(query, profile)
+  const supabase = await createClient()
+  const [result, people] = await Promise.all([
+    readListPage<LeadRow, LeadCounts>('lead_list', { p_search: query.q?.trim() ?? '', p_owner: owner, p_status: query.status ?? '', p_sort: state.sort, p_dir: state.dir }, state.page, LEAD_PAGE_SIZE),
+    supabase.from('profiles').select('id, full_name').eq('is_active', true).eq('role', 'sales').order('full_name'),
+  ])
+  if (people.error) throw new Error('The sales team could not be loaded.')
+  return { ...result, state, owner, salesProfiles: people.data ?? [] }
+}
+
+export const QUOTATION_COLUMNS = ['quotation', 'customer', 'owner', 'discount', 'approval', 'status'] as const
+export const ORDER_COLUMNS = ['order', 'customer', 'owner', 'requested', 'status'] as const
+export interface QuotationRow { id: string; quotation_number: number; customer_id: string; owner_id: string; status: string; discount_percent: number; approval_status: string; customer_name: string | null; owner_name: string | null }
+export interface QuotationCounts { open: number; pending: number; accepted: number; all: number }
+export interface OrderRow { id: string; order_number: number; customer_id: string; sales_owner_id: string; status: string; requested_start_date: string | null; customer_name: string | null; owner_name: string | null }
+export interface OrderCounts { active: number; draft: number; returned: number; all: number }
+export type QuotationListData = ListResult<QuotationRow, QuotationCounts> & { state: ListState<(typeof QUOTATION_COLUMNS)[number]> }
+export type OrderListData = ListResult<OrderRow, OrderCounts> & { state: ListState<(typeof ORDER_COLUMNS)[number]> }
+
+export async function getQuotationList(query: Query): Promise<QuotationListData> {
+  const state = readListState(query, QUOTATION_COLUMNS, { sort: 'quotation', dir: 'desc' })
+  return { ...await readListPage<QuotationRow, QuotationCounts>('quotation_list', { p_search: query.q?.trim() ?? '', p_status: query.status ?? '', p_sort: state.sort, p_dir: state.dir }, state.page), state }
+}
+
+export async function getOrderList(query: Query): Promise<OrderListData> {
+  const state = readListState(query, ORDER_COLUMNS, { sort: 'order', dir: 'desc' })
+  return { ...await readListPage<OrderRow, OrderCounts>('order_list', { p_search: query.q?.trim() ?? '', p_status: query.status ?? '', p_sort: state.sort, p_dir: state.dir }, state.page), state }
+}
+
+export async function getSalesCounts(): Promise<{ pipeline: number; quotations: number; orders: number }> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('sales_counts')
+  if (error || !data) throw new Error('The sales counts could not be loaded.')
+  return data as { pipeline: number; quotations: number; orders: number }
+}
+
+/** What the "New inquiry" form needs. Read only when the form is open. */
+export async function getInquiryFormOptions() {
+  const { fetchAll } = await import('@/lib/supabase/fetchAll')
+  const supabase = await createClient()
+  const [customers, contacts, courses, people] = await Promise.all([
+    fetchAll((from, to) => supabase.from('customers').select('id, name, email_domain, sap_customer_number').eq('status', 'active').order('name').order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('contacts').select('id, customer_id, full_name').eq('is_active', true).order('full_name').order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('courses').select('id, code, title').eq('is_active', true).order('title').order('id').range(from, to)),
+    supabase.from('profiles').select('id, full_name').eq('is_active', true).eq('role', 'sales').order('full_name'),
+  ])
+  if (customers.error || contacts.error || courses.error || people.error) throw new Error('The form data could not be loaded.')
+  return {
+    customers: (customers.data ?? []) as { id: string; name: string; email_domain: string | null; sap_customer_number: string | null }[],
+    contacts: (contacts.data ?? []) as { id: string; customer_id: string; full_name: string }[],
+    courses: (courses.data ?? []) as { id: string; code: string; title: string }[],
+    salesProfiles: people.data ?? [],
+  }
+}
+
+export interface DirectoryRow { id: string; name: string; email_domain: string | null; industry: string | null; address: string | null; sap_customer_number: string | null; status: string; active_contacts: number; first_contact: string | null; open_leads: number; first_open_lead: string | null; orders: number; stage: 'prospect' | 'customer' | 'archived' }
+export interface DirectoryCounts { companies: number; customers: number; prospects: number; without_sap: number; archived: number; all: number }
+export type DirectoryData = ListResult<DirectoryRow, DirectoryCounts> & { state: ListState<CustomerColumn>; industries: string[] }
+
+export async function getCustomerDirectory(query: Query): Promise<DirectoryData> {
+  const state = readListState(query, CUSTOMER_COLUMNS, { sort: 'customer', dir: 'asc' })
+  const result = await readListPage<DirectoryRow, DirectoryCounts>('customer_directory', { p_search: query.q?.trim() ?? '', p_stage: query.stage ?? '', p_industry: query.industry ?? '', p_missing_sap: query.sap === 'missing', p_sort: state.sort, p_dir: state.dir }, state.page)
+  return { ...result, state, industries: (result.raw.industries ?? []) as string[] }
+}

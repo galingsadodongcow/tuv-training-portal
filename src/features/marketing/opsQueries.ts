@@ -156,6 +156,18 @@ export async function getTouches(campaignId?: string): Promise<CampaignTouch[]> 
   }), 'Campaign contacts')
 }
 
+/** The newest leads linked to one campaign, with the count of all links. The page never reads every lead. */
+export async function getCampaignLeads(campaignId: string, limit = 100): Promise<{ touches: CampaignTouch[]; total: number; leads: { id: string; inquiry_number: number; status: string }[] }> {
+  const supabase = await createClient()
+  const found = await supabase.from('lead_campaign_touches').select('inquiry_id, campaign_id, touch_type, note, created_at', { count: 'exact' }).eq('campaign_id', campaignId).order('created_at', { ascending: false }).order('id').range(0, limit - 1)
+  if (found.error) throw new Error('Campaign contacts could not be loaded.')
+  const touches = (found.data ?? []) as CampaignTouch[]
+  if (!touches.length) return { touches, total: found.count ?? 0, leads: [] }
+  const leads = await supabase.from('inquiries').select('id, inquiry_number, status').in('id', touches.map((touch) => touch.inquiry_id))
+  if (leads.error) throw new Error('Leads could not be loaded.')
+  return { touches, total: found.count ?? touches.length, leads: (leads.data ?? []) as { id: string; inquiry_number: number; status: string }[] }
+}
+
 export interface CampaignOption { id: string; code: string; name: string; status: string; channel: string }
 
 /** Campaign names for tagging a lead. Empty until the database holds campaigns. */
