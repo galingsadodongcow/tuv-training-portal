@@ -22,7 +22,7 @@ export async function participantImportAction(_state: ParticipantImportState, fo
   const result = parseParticipantCsv(csv)
   // Every participant belongs to a customer. Without one the database refuses each row, so say it at the preview.
   if (!customerId && !(orderLineId ?? session.order_line_id)) result.fileErrors.push('Choose the customer or a seat allocation for these participants.')
-  const currentRoster = workspace.participants.filter((item) => item.session_id === sessionId)
+  const currentRoster = workspace.participants.filter((item) => item.session_id === sessionId && !['cancelled', 'transferred'].includes(item.status))
   const existingEmails = new Set(currentRoster.map((item) => item.email?.trim().toLowerCase()).filter(Boolean))
   const existingReferences = new Set(currentRoster.map((item) => item.employee_reference?.trim().toLowerCase()).filter(Boolean))
   for (const row of result.rows) {

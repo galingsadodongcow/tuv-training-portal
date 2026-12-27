@@ -344,7 +344,7 @@ export default async function OverviewPage({
             {countTable('Stage', 'Leads', report.funnel ?? [])}
           </article>
           <article className="workspace-section report-panel">
-            <div className="section-heading"><div><h2>Quotations by status</h2><p>Date range and customer apply. Course, trainer and venue do not.</p></div></div>
+            <div className="section-heading"><div><h2>Quotations by status</h2><p>Date range, customer and course apply. Trainer and venue do not.</p></div></div>
             {countTable('Status', 'Quotations', report.quotes ?? [])}
           </article>
           <article className="workspace-section report-panel">

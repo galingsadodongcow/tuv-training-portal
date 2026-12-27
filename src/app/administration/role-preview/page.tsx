@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
-import { capabilitiesForProfile, navigationForProfile } from '@/lib/permissions'
+import { capabilitiesForProfile, navigationGroupsForProfile } from '@/lib/permissions'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { ROLES, type Profile, type Role } from '@/types/auth'
 
@@ -15,7 +15,7 @@ export default async function RolePreviewPage({ searchParams }: { searchParams: 
   const role: Role = ROLES.includes(query.role as Role) ? query.role as Role : 'operations'
   const isSupervisor = role === 'sales' && query.sales_scope === 'supervisor'
   const preview: Profile = { id: 'role-preview', full_name: isSupervisor ? 'Sales supervisor preview' : `${role} preview`, role, is_active: true, is_sales_supervisor: isSupervisor }
-  const navigation = navigationForProfile(preview)
+  const navigation = navigationGroupsForProfile(preview).flatMap((group) => group.items)
   const capabilities = capabilitiesForProfile(preview)
   return <AppShell profile={profile} active="administration">
     <div className="breadcrumb"><Link href="/administration">Administration</Link><span>/</span><span>Role preview</span></div>
