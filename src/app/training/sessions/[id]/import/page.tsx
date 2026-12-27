@@ -13,7 +13,7 @@ export default async function ParticipantImportPage({ params }: { params: Promis
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
   if (!canManageDelivery(profile.role)) redirect('/training')
-  const [{ id }, workspace] = await Promise.all([params, getDeliveryWorkspace()])
+  const [{ id }, workspace] = await Promise.all([params, getDeliveryWorkspace({ participants: false })])
   const session = workspace.sessions.find((item) => item.id === id)
   if (!session) notFound()
   const course = workspace.courses.find((item) => item.id === session.course_id)

@@ -38,10 +38,10 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     tab.key === 'pipeline' ? getLeadList(query, profile) : null,
     tab.key === 'quotations' ? getQuotationList(query) : null,
     tab.key === 'orders' ? getOrderList(query) : null,
-    showNew ? getInquiryFormOptions() : null,
+    showNew ? getInquiryFormOptions(askedCustomer) : null,
   ])
   // "New inquiry" on a customer page opens the form with that customer chosen.
-  const forCustomer = form?.customers.find((item) => item.id === askedCustomer)
+  const forCustomer = form?.lookup.customers.find((item) => item.id === askedCustomer)
   const similar = forCustomer && check === '1' ? await getSimilarLeads(forCustomer.id, askedCourse ?? null) : []
   const ownerNames = new Map((form?.salesProfiles ?? []).map((item) => [item.id, item.full_name]))
   const keep = { tab: tab.key === 'pipeline' ? undefined : tab.key }
@@ -68,8 +68,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
             <div className="field-grid field-grid-three">
               <label className="field"><span>Channel</span><select name="channel" required defaultValue=""><option value="" disabled>Choose channel</option>{Object.entries(LEAD_CHANNELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
               <CustomerContactFields
-                customers={(form?.customers ?? []).map((item) => ({ id: item.id, name: item.name, sap: item.sap_customer_number, domain: item.email_domain }))}
-                contacts={(form?.contacts ?? []).map((item) => ({ id: item.id, customerId: item.customer_id, name: item.full_name }))}
+                lookup={form?.lookup ?? { customers: [], total: 0 }}
                 initialCustomerId={forCustomer?.id}
               />
               <label className="field"><span>Primary course <small>optional</small></span><select name="course_id" defaultValue=""><option value="">To be confirmed</option>{(form?.courses ?? []).map((item) => <option key={item.id} value={item.id}>{item.code} · {item.title}</option>)}</select></label>
@@ -80,7 +79,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
               {canAssignLeads(profile) ? <label className="field"><span>Sales owner</span><select name="owner_id" defaultValue=""><option value="">Assign later</option>{(form?.salesProfiles ?? []).map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select></label> : null}
             </div>
             {similar.length ? <label className="check-field"><input type="checkbox" name="confirm_duplicate" value="yes" /> <span>This is a new requirement, not a repeat</span></label> : null}
-            <SubmitButton disabled={!form?.customers.length}>Record inquiry</SubmitButton>
+            <SubmitButton disabled={!form?.lookup.total}>Record inquiry</SubmitButton>
           </ActionForm>
         </section>
       ) : null}

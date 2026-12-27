@@ -17,7 +17,7 @@ type Query = { trainer?: string; course?: string; from?: string; to?: string; sh
 export default async function AssignTrainersPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active || !canManageDelivery(profile.role)) redirect('/training')
-  const [workspace, query] = await Promise.all([getDeliveryWorkspace(), searchParams])
+  const [workspace, query] = await Promise.all([getDeliveryWorkspace({ participants: false }), searchParams])
   const today = currentManilaDate()
   const trainer = workspace.trainers.find((item) => item.id === query.trainer)
   const course = new Map(workspace.courses.map((item) => [item.id, item]))

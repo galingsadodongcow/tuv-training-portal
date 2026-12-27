@@ -43,7 +43,7 @@ export default async function SessionPnlPage({
   const mayReturn = canSignPnl(profile) && (pnl?.status === 'pending_approval' || pnl?.status === 'signed')
   let suggestion: number | null = currentOrderValue
   if (mayRevenue && suggestion === null) {
-    const commercial = await getCommercialWorkspace()
+    const commercial = await getCommercialWorkspace('orderLines', 'reservations')
     suggestion = suggestedRevenue(session, commercial.orderLines, commercial.reservations)
   }
   const margin = marginOf(pnl)

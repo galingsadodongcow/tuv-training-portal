@@ -36,7 +36,7 @@ export async function mailboxImportAction(state: MailboxImportState, formData: F
   }
 
   if (formData.get('intent') !== 'commit') {
-    const workspace = await getCommercialWorkspace()
+    const workspace = await getCommercialWorkspace('courses', 'customers', 'sessions')
     const customerName = email.kind === 'order' ? email.addressLines[0] ?? '' : email.company
     const customer = workspace.customers.find((item) => item.status === 'active' && item.name.trim().toLowerCase() === customerName.trim().toLowerCase())
     const session = (courseId: string | undefined, line: Parameters<typeof matchSession>[2]) => {

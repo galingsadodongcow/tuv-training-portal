@@ -7,8 +7,6 @@ import { NavIcon } from './NavIcon'
 import { ScrollRegions } from './ScrollRegions'
 import { ShellAssist } from './ShellAssist'
 
-const PORTAL_NAME = 'TÜV Rheinland Academy Portal'
-
 function NavGroups({ groups, active, idPrefix }: { groups: NavigationGroup[]; active?: WorkArea; idPrefix: string }) {
   return (
     <>
@@ -58,12 +56,13 @@ export function AppShell({
     <div className="app-shell" data-user={profile.id}>
       <a className="skip-link" href="#main-content">Skip to main content</a>
       <header className="topbar">
-        <Link href="/" className="brand" aria-label={`${PORTAL_NAME} home`}>
-          <span className="brand-name">TÜV Rheinland</span>
-          <span className="brand-product">Academy Portal</span>
+        <Link href="/" className="brand">
+          <span className="brand-name">TÜV Rheinland</span>{' '}
+          <span className="brand-product">Academy Portal</span>{' '}
+          <span className="sr-only">home</span>
         </Link>
         <details className="mobile-navigation">
-          <summary aria-label="Open navigation">Menu</summary>
+          <summary>Menu</summary>
           <nav aria-label="Mobile primary navigation">
             <NavGroups groups={groups} active={active} idPrefix="mobile-nav" />
           </nav>

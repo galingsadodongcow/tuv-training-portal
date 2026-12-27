@@ -1,34 +1,57 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
+import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { Pager, SortHeader } from '@/components/ui/ListParts'
 import { MetricCard } from '@/components/ui/MetricCard'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { displaySessionNumber, formatSessionDate } from '@/features/delivery/rules'
 import { getSessionPnls } from '@/features/pnl/queries'
 import { marginOf, pnlStatusLabel, totalCost } from '@/features/pnl/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
+import { listHref, pageRows, readListState, sortRows } from '@/lib/listState'
 import { canSignPnl, canViewPnl } from '@/lib/permissions'
 
 export const metadata = { title: 'PnL' }
 
 const money = (amount: number) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(amount)
 
-export default async function PnlPage() {
+const PATH = '/pnl'
+const COLUMNS = ['session', 'course', 'date', 'status'] as const
+type Query = Partial<Record<'q' | 'status' | 'sort' | 'dir' | 'page', string>>
+
+export default async function PnlPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active || !canViewPnl(profile)) redirect('/?refused=1')
-  const [delivery, pnls] = await Promise.all([getDeliveryWorkspace(), getSessionPnls()])
+  const [delivery, pnls, query] = await Promise.all([getDeliveryWorkspace({ participants: false }), getSessionPnls(), searchParams])
   const pnlBySession = new Map(pnls.map((item) => [item.session_id, item]))
   const courseName = new Map(delivery.courses.map((item) => [item.id, `${item.code} · ${item.title}`]))
   const rows = delivery.sessions
     .filter((session) => session.status !== 'cancelled' || pnlBySession.has(session.id))
-    .map((session) => ({ session, pnl: pnlBySession.get(session.id) }))
+    .map((session) => ({ session, pnl: pnlBySession.get(session.id), label: pnlStatusLabel(pnlBySession.get(session.id), session.status) }))
   const waiting = rows.filter(({ pnl }) => pnl?.status === 'pending_approval')
   const signed = pnls.filter((item) => item.status === 'signed')
   const signedRevenue = signed.reduce((sum, item) => sum + Number(item.revenue), 0)
   const signedMargin = signed.reduce((sum, item) => sum + (marginOf(item)?.amount ?? 0), 0)
 
-  const table = (items: typeof rows) => <div className="table-wrap"><table><thead><tr><th>Session</th><th>Course</th><th>Date</th><th>Delivery</th><th>Revenue</th><th>Cost</th><th>Margin</th><th>Status</th></tr></thead><tbody>{items.map(({ session, pnl }) => {
+  const state = readListState(query, COLUMNS, { sort: 'date', dir: 'asc' })
+  const sortProps = { path: PATH, query, state }
+  const labels = Array.from(new Set(rows.map((row) => row.label))).sort()
+  const status = labels.includes(query.status ?? '') ? query.status ?? '' : ''
+  const search = query.q?.trim().toLowerCase() ?? ''
+  const matching = rows.filter((row) => (!status || row.label === status)
+    && (!search || `${displaySessionNumber(row.session.session_number)} ${courseName.get(row.session.course_id) ?? ''}`.toLowerCase().includes(search)))
+  const page = pageRows(sortRows(matching, ({ session, label }) => state.sort === 'session' ? session.session_number
+    : state.sort === 'course' ? courseName.get(session.course_id) : state.sort === 'status' ? label : session.starts_at, state.dir), state.page)
+
+  const table = (items: typeof rows, sortable = false) => <div className="table-wrap"><table><thead><tr>
+    {sortable ? <SortHeader {...sortProps} column="session">Session</SortHeader> : <th scope="col">Session</th>}
+    {sortable ? <SortHeader {...sortProps} column="course">Course</SortHeader> : <th scope="col">Course</th>}
+    {sortable ? <SortHeader {...sortProps} column="date">Date</SortHeader> : <th scope="col">Date</th>}
+    <th scope="col">Delivery</th><th scope="col">Revenue</th><th scope="col">Cost</th><th scope="col">Margin</th>
+    {sortable ? <SortHeader {...sortProps} column="status">Status</SortHeader> : <th scope="col">Status</th>}
+  </tr></thead><tbody>{items.map(({ session, pnl, label }) => {
     const cost = totalCost(pnl)
     const margin = marginOf(pnl)
     return <tr key={session.id}>
@@ -39,7 +62,7 @@ export default async function PnlPage() {
       <td>{pnl?.revenue != null ? money(Number(pnl.revenue)) : '—'}</td>
       <td>{cost !== null ? money(cost) : '—'}</td>
       <td>{margin ? <>{money(margin.amount)}{margin.percent !== null ? <span className="cell-subtitle">{margin.percent.toFixed(0)}%</span> : null}</> : '—'}</td>
-      <td><span className={`workflow-status status-${pnl?.status ?? 'draft'}`}>{pnlStatusLabel(pnl, session.status)}</span></td>
+      <td><span className={`workflow-status status-${pnl?.status ?? 'draft'}`}>{label}</span></td>
     </tr>
   })}</tbody></table></div>
 
@@ -53,7 +76,15 @@ export default async function PnlPage() {
         <MetricCard label="Signed margin" value={money(signedMargin)} detail="Revenue less costs" />
       </section>
       <section className="workspace-section" aria-labelledby="pnl-waiting"><div className="section-heading"><div><h2 id="pnl-waiting">Waiting for sign-off</h2><p>{canSignPnl(profile) ? 'Open a session to sign or return its figures.' : 'The business owner or operations manager decides these.'}</p></div></div>{waiting.length ? table(waiting) : <EmptyState>No PnL waits for sign-off.</EmptyState>}</section>
-      <section className="workspace-section" aria-labelledby="pnl-all"><div className="section-heading"><div><h2 id="pnl-all">All sessions</h2><p>Open a session to confirm or review its figures.</p></div></div>{rows.length ? table(rows) : <EmptyState>No sessions are visible.</EmptyState>}</section>
+      <section className="workspace-section" aria-labelledby="pnl-all"><div className="section-heading"><div><h2 id="pnl-all">All sessions</h2><p>Open a session to confirm or review its figures.</p></div></div>
+        <AutoFilters path={PATH} keep={{ sort: query.sort, dir: query.dir }} label="Find sessions">
+          <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Session number or course" /></label>
+          <label className="field"><span>Status</span><select name="status" defaultValue={status}><option value="">All statuses</option>{labels.map((label) => <option key={label} value={label}>{label}</option>)}</select></label>
+          {search || status ? <Link className="button button-secondary" href={listHref(PATH, { sort: query.sort, dir: query.dir })}>Reset</Link> : null}
+        </AutoFilters>
+        {page.total ? table(page.rows, true) : <EmptyState>{rows.length ? 'No session matches this view.' : 'No sessions are visible.'}</EmptyState>}
+        <Pager path={PATH} query={query} page={page} noun="sessions" />
+      </section>
     </AppShell>
   )
 }

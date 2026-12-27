@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { customerChoices, matchCustomerChoices } from './customerChoice'
+import { containsFilter } from '../../lib/supabase/containsFilter'
+import { customerChoices, matchCustomerChoices, mergeChoices } from './customerChoice'
 
 const customers = [
   { id: '1', name: 'Harbor Foods', sap: '1234567', domain: 'harbor.example' },
@@ -30,5 +31,18 @@ describe('customer choices for a new inquiry', () => {
     const choices = customerChoices(customers)
     expect(matchCustomerChoices(choices, 'Harbor Foods').map((item) => item.id)).toEqual(['2'])
     expect(matchCustomerChoices(choices, 'Harbor Foods (2)').map((item) => item.id)).toEqual(['3'])
+  })
+
+  it('adds search results without a second line for one company or one line for two', () => {
+    const known = customerChoices(customers)
+    const merged = mergeChoices(known, [customers[3], { id: '5', name: 'Harbor Foods', sap: null, domain: null }, { id: '6', name: 'Cedar Mills', sap: null, domain: null }])
+    expect(merged.slice(0, 4)).toEqual(known)
+    expect(merged.slice(4).map((item) => [item.id, item.label])).toEqual([['5', 'Harbor Foods (3)'], ['6', 'Cedar Mills']])
+    expect(mergeChoices(known, [customers[0]])).toBe(known)
+  })
+
+  it('reads wildcards and quotes in a search as plain characters', () => {
+    expect(containsFilter('100% "A,B"')).toBe(String.raw`"%100\\% \"A,B\"%"`)
+    expect(containsFilter('a_b')).toBe(String.raw`"%a\\_b%"`)
   })
 })

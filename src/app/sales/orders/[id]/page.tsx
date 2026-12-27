@@ -31,7 +31,7 @@ export default async function OrderPage({
 }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
-  const [{ id }, notice, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace()])
+  const [{ id }, notice, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace('contacts', 'courses', 'customers', 'orderLines', 'orders', 'profiles', 'reservations', 'sessions')])
   const order = workspace.orders.find((item) => item.id === id)
   if (!order) return <AppShell profile={profile} active={profile.role === 'operations' ? 'my-work' : 'sales'}><RecordUnavailable what="order" backHref={profile.role === 'sales' || profile.role === 'administrator' ? '/sales?tab=orders' : '/my-work'} backLabel={profile.role === 'sales' || profile.role === 'administrator' ? 'Back to orders' : 'Back to My Work'} /></AppShell>
 

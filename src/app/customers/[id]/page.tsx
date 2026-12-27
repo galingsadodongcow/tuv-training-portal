@@ -34,7 +34,7 @@ export default async function CustomerPage({
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
   if (!canViewCustomers(profile.role)) redirect('/?refused=1')
-  const [{ id }, query, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace()])
+  const [{ id }, query, workspace] = await Promise.all([params, searchParams, getCommercialWorkspace('contacts', 'courses', 'customers', 'inquiries', 'orderLines', 'orders', 'profiles', 'quotations', 'reservations', 'sessions')])
   const customer = workspace.customers.find((item) => item.id === id)
   if (!customer) return <AppShell profile={profile} active="customers"><RecordUnavailable what="customer" backHref="/customers" backLabel="Open the customer directory" /></AppShell>
 

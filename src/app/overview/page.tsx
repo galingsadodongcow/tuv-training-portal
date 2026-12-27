@@ -5,6 +5,8 @@ import { AppShell } from '@/components/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { MetricCard } from '@/components/ui/MetricCard'
 import { getRecentAuditEvents } from '@/features/access/queries'
+import { CustomerFilterField } from '@/features/reporting/CustomerFilterField'
+import { getCustomerLookup } from '@/features/sales/customerLookup'
 import { addCalendarDays, currentManilaDate } from '@/features/delivery/calendar'
 import { getMarketingWorkspace } from '@/features/marketing/queries'
 import { isOpenRequest } from '@/features/marketing/rules'
@@ -80,7 +82,7 @@ export default async function OverviewPage({
 
   const [catalogue, commercial, delivery, query, auditEvents, pnls, bids, feedback] = await Promise.all([
     getTrainingCatalogue(),
-    getCommercialWorkspace(),
+    getCommercialWorkspace('customers', 'inquiries', 'quotations', 'orders', 'orderLines', 'profiles', 'quotationLines', 'reservations'),
     getDeliveryWorkspace(),
     searchParams,
     profile.role === 'administrator' || profile.role === 'auditor' ? getRecentAuditEvents() : Promise.resolve([]),
@@ -96,6 +98,7 @@ export default async function OverviewPage({
   const wantsMarketing = tab === 'overview' || query.report === 'marketing'
   const marketing = wantsMarketing && query.mode !== 'simulation' && allowedPaths.includes('/marketing') && (profile.role === 'administrator' || profile.role === 'manager') ? await getMarketingWorkspace() : null
   const thresholds = marketing ? (await getMarketingSettings()).thresholds : undefined
+  const customerLookup = tab === 'reports' ? await getCustomerLookup(query.customer) : { customers: [], total: 0 }
   const sections: OverviewSection[] = []
   if (tab === 'overview') {
     const isSalesSide = profile.role !== 'operations'
@@ -292,7 +295,7 @@ export default async function OverviewPage({
           <input type="hidden" name="tab" value="reports" /><input type="hidden" name="report" value={view === 'summary' ? '' : view} />
           <label className="field"><span>From</span><input type="date" name="from" defaultValue={filters.from} /></label>
           <label className="field"><span>To</span><input type="date" name="to" defaultValue={filters.to} /></label>
-          <label className="field"><span>Customer</span><select name="customer" defaultValue={filters.customerId}><option value="">All customers</option>{commercial.customers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+          <CustomerFilterField key={filters.customerId} lookup={customerLookup} customerId={filters.customerId} />
           <label className="field"><span>Course</span><select name="course" defaultValue={filters.courseId}><option value="">All courses</option>{delivery.courses.map((item) => <option value={item.id} key={item.id}>{item.code} · {item.title}</option>)}</select></label>
           <label className="field"><span>Trainer</span><select name="trainer" defaultValue={filters.trainerId}><option value="">All trainers</option>{delivery.trainers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
           <label className="field"><span>Venue</span><select name="venue" defaultValue={filters.venueId}><option value="">All venues</option>{delivery.venues.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>

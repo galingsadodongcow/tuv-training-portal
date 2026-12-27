@@ -48,22 +48,37 @@ function orderLineValue(participantCount: number, unitPrice: number): number {
 }
 
 function buildMonthlyDelivery(sessions: DeliverySession[], participants: Participant[], seats: (session: DeliverySession) => number = (session) => session.capacity): MonthlyDeliveryPoint[] {
-  const keys = Array.from(new Set(sessions.map(sessionMonthKey))).sort()
-  return keys.map((key) => {
-    const monthSessions = sessions.filter((session) => sessionMonthKey(session) === key && session.status !== 'cancelled')
-    const sessionIds = new Set(monthSessions.map((session) => session.id))
+  // Each month key is worked out once per session: a time zone conversion is the slow part here.
+  const byMonth = new Map<string, DeliverySession[]>()
+  for (const session of sessions) {
+    const key = sessionMonthKey(session)
+    byMonth.set(key, [...(byMonth.get(key) ?? []), session])
+  }
+  const rosters = bySession(participants)
+  return [...byMonth.keys()].sort().map((key) => {
+    const monthSessions = (byMonth.get(key) ?? []).filter((session) => session.status !== 'cancelled')
     return {
       key,
       label: monthLabel(key),
       sessions: monthSessions.length,
-      enrolled: participants.filter((participant) => sessionIds.has(participant.session_id) && participantIsEnrolled(participant)).length,
+      enrolled: monthSessions.reduce((total, session) => total + (rosters.get(session.id) ?? []).filter(participantIsEnrolled).length, 0),
       capacity: monthSessions.reduce((total, session) => total + seats(session), 0),
     }
   })
 }
 
+function bySession(participants: Participant[]): Map<string, Participant[]> {
+  const rosters = new Map<string, Participant[]>()
+  for (const participant of participants) {
+    const roster = rosters.get(participant.session_id)
+    if (roster) roster.push(participant)
+    else rosters.set(participant.session_id, [participant])
+  }
+  return rosters
+}
+
 export function buildManagementReport(
-  commercial: CommercialWorkspace,
+  commercial: Pick<CommercialWorkspace, 'inquiries' | 'orderLines' | 'orders' | 'profiles' | 'quotationLines' | 'quotations' | 'reservations'>,
   delivery: DeliveryWorkspace,
   filters: ReportingFilters,
 ): ManagementReport {
@@ -95,8 +110,7 @@ export function buildManagementReport(
 
   const blocksOf = new Map<string, DeliveryScheduleBlock[]>()
   for (const block of delivery.scheduleBlocks ?? []) blocksOf.set(block.session_id, [...(blocksOf.get(block.session_id) ?? []), block])
-  const participantsOf = new Map<string, Participant[]>()
-  for (const participant of delivery.participants) participantsOf.set(participant.session_id, [...(participantsOf.get(participant.session_id) ?? []), participant])
+  const participantsOf = bySession(delivery.participants)
 
   const sessionHasCustomer = (session: DeliverySession, customerId: string) =>
     [...(sessionOrders.get(session.id) ?? [])].some((orderId) => orderCustomer.get(orderId) === customerId)
@@ -121,6 +135,9 @@ export function buildManagementReport(
   // With a customer filter, only that customer's people count. Other companies in a public session stay out.
   const participants = delivery.participants.filter((participant) => sessionIds.has(participant.session_id)
     && (!filters.customerId || participant.customer_id === filters.customerId))
+  // The people in scope per session, so that no figure below walks the whole list once per session.
+  const scopedRoster = bySession(participants)
+  const rosterOf = (session: DeliverySession) => scopedRoster.get(session.id) ?? []
 
   // Seats in scope. With a customer filter on a session shared by several companies, the seats are
   // the ones that customer reserved, or the people it registered when no reservation exists.
@@ -128,7 +145,7 @@ export function buildManagementReport(
     if (!filters.customerId || session.offering_type !== 'public') return session.capacity
     const reserved = reservations.filter((item) => item.session_id === session.id && orderCustomer.get(lineOrderId.get(item.order_line_id) ?? '') === filters.customerId)
       .reduce((total, item) => total + item.requested_seats, 0)
-    return reserved || participants.filter((participant) => participant.session_id === session.id && participantIsEnrolled(participant)).length
+    return reserved || rosterOf(session).filter(participantIsEnrolled).length
   }
 
   const resourceFilter = Boolean(filters.trainerId || filters.venueId)
@@ -190,8 +207,7 @@ export function buildManagementReport(
 
   const courses: CoursePerformanceRow[] = delivery.courses.map((course) => {
     const courseSessions = sessions.filter((session) => session.course_id === course.id && session.status !== 'cancelled')
-    const courseSessionIds = new Set(courseSessions.map((session) => session.id))
-    const courseParticipants = participants.filter((participant) => courseSessionIds.has(participant.session_id))
+    const courseParticipants = courseSessions.flatMap(rosterOf)
     const courseEnrolled = courseParticipants.filter(participantIsEnrolled)
     const courseCapacity = courseSessions.reduce((total, session) => total + seatsInScope(session), 0)
     return {
@@ -213,8 +229,7 @@ export function buildManagementReport(
     // A trainer counts for a session through the blocks that are inside the trainer and venue filters.
     const unitsFor = (session: DeliverySession) => scopedUnits(session).filter((unit) => unit.trainerId === trainer.id)
     const trainerSessions = sessions.filter((session) => session.status !== 'cancelled' && unitsFor(session).length > 0)
-    const trainerSessionIds = new Set(trainerSessions.map((session) => session.id))
-    const trainerParticipants = participants.filter((participant) => trainerSessionIds.has(participant.session_id))
+    const trainerParticipants = trainerSessions.flatMap(rosterOf)
     // Scheduled hours come from the schedule blocks, each counted for the trainer of that block.
     // Nights and gaps between training days are not delivery time.
     const deliveryHours = trainerSessions.reduce((total, session) => {
@@ -237,7 +252,7 @@ export function buildManagementReport(
 
   const courseName = new Map(delivery.courses.map((course) => [course.id, course.title]))
   const followUps = sessions.filter((session) => session.status !== 'cancelled').map((session) => {
-    const roster = participants.filter((participant) => participant.session_id === session.id)
+    const roster = rosterOf(session)
     return {
       id: session.id,
       sessionNumber: session.session_number,

@@ -25,7 +25,7 @@ export default async function OrderQueuePage({ searchParams }: { searchParams: P
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
   if (!canViewOrderQueue(profile.role)) redirect('/?refused=1')
-  const [query, workspace] = await Promise.all([searchParams, getCommercialWorkspace()])
+  const [query, workspace] = await Promise.all([searchParams, getCommercialWorkspace('customers', 'orders', 'profiles')])
   const today = currentManilaDate()
   const rows = operationsQueue(workspace.orders, today, manilaDateKey, profile.id)
   const counts = queueCounts(rows)

@@ -6,6 +6,7 @@ import { LEAD_COLUMNS, LEAD_PAGE_SIZE, ownerView, type LeadColumn, type LeadQuer
 import { CUSTOMER_COLUMNS, type CustomerColumn } from '@/features/customers/customerList'
 import type { Inquiry } from './types'
 import { duplicateLeadsSince, OPEN_LEAD_STATUSES, similarLeads, type SimilarLead } from './duplicateLeads'
+import { getCustomerLookup } from './customerLookup'
 
 type Query = Record<string, string | undefined>
 
@@ -53,19 +54,17 @@ export async function getSalesCounts(): Promise<{ pipeline: number; quotations: 
 }
 
 /** What the "New inquiry" form needs. Read only when the form is open. */
-export async function getInquiryFormOptions() {
+export async function getInquiryFormOptions(customerId?: string) {
   const { fetchAll } = await import('@/lib/supabase/fetchAll')
   const supabase = await createClient()
-  const [customers, contacts, courses, people] = await Promise.all([
-    fetchAll((from, to) => supabase.from('customers').select('id, name, email_domain, sap_customer_number').eq('status', 'active').order('name').order('id').range(from, to)),
-    fetchAll((from, to) => supabase.from('contacts').select('id, customer_id, full_name').eq('is_active', true).order('full_name').order('id').range(from, to)),
+  const [lookup, courses, people] = await Promise.all([
+    getCustomerLookup(customerId),
     fetchAll((from, to) => supabase.from('courses').select('id, code, title').eq('is_active', true).order('title').order('id').range(from, to)),
     supabase.from('profiles').select('id, full_name').eq('is_active', true).eq('role', 'sales').order('full_name'),
   ])
-  if (customers.error || contacts.error || courses.error || people.error) throw new Error('The form data could not be loaded.')
+  if (courses.error || people.error) throw new Error('The form data could not be loaded.')
   return {
-    customers: (customers.data ?? []) as { id: string; name: string; email_domain: string | null; sap_customer_number: string | null }[],
-    contacts: (contacts.data ?? []) as { id: string; customer_id: string; full_name: string }[],
+    lookup,
     courses: (courses.data ?? []) as { id: string; code: string; title: string }[],
     salesProfiles: people.data ?? [],
   }

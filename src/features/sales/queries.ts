@@ -1,4 +1,5 @@
 import { fetchAll } from '@/lib/supabase/fetchAll'
+import { readCommercialList, type CommercialListName } from '@/lib/supabase/commercialList'
 import { createClient } from '@/lib/supabase/server'
 import type { CommercialWorkspace, Contact, Customer } from './types'
 
@@ -15,44 +16,49 @@ export async function hasEffectivePricing(): Promise<boolean> {
   return pricingKnown
 }
 
-export async function getCommercialWorkspace(): Promise<CommercialWorkspace> {
+type CommercialPart = keyof CommercialWorkspace
+
+/**
+ * The commercial lists this person sees. A page names the lists it needs, for example `getCommercialWorkspace('orders', 'customers')`,
+ * and the types refuse a list that was not read. Without names it reads all of them.
+ */
+export async function getCommercialWorkspace(): Promise<CommercialWorkspace>
+export async function getCommercialWorkspace<Part extends CommercialPart>(...parts: Part[]): Promise<Pick<CommercialWorkspace, Part>>
+export async function getCommercialWorkspace(...parts: CommercialPart[]): Promise<Partial<CommercialWorkspace>> {
   const supabase = await createClient()
-  const pricing = await hasEffectivePricing()
-  const quotationExtra = pricing ? ', effective_discount_percent, approval_basis, complimentary_reason' : ''
-  const lineExtra = pricing ? ', list_price' : ''
+  const needs = (part: CommercialPart) => parts.length === 0 || parts.includes(part)
   // One request returns at most 1,000 rows, so every list that grows is read in pages.
-  const results = await Promise.all([
-    fetchAll((from, to) => supabase.from('customers').select('id, name, email_domain, industry, address, sap_customer_number, status').order('name').order('id').range(from, to)),
-    fetchAll((from, to) => supabase.from('contacts').select('id, customer_id, full_name, job_title, email, phone, is_active').order('full_name').order('id').range(from, to)),
-    fetchAll((from, to) => supabase.from('inquiries').select('id, inquiry_number, customer_id, contact_id, course_id, owner_id, channel, status, requirement_summary, participant_estimate, next_action, follow_up_on, created_at').order('created_at', { ascending: false }).order('id').range(from, to)),
-    fetchAll((from, to) => supabase.from('quotations').select('id, quotation_number, inquiry_id, customer_id, contact_id, owner_id, status, discount_percent, approval_status, approved_by, approved_at, issued_at, valid_until, created_at' + quotationExtra).order('created_at', { ascending: false }).order('id').range(from, to)),
-    fetchAll((from, to) => supabase.from('quotation_lines').select('id, quotation_id, course_id, learning_type, participant_count, unit_price, currency, delivery_intent, session_id' + lineExtra).order('id').range(from, to)),
-    fetchAll((from, to) => supabase.from('orders').select('id, order_number, quotation_id, inquiry_id, customer_id, contact_id, sales_owner_id, operations_owner_id, operations_target_id, status, requested_start_date, delivery_notes, operations_note, handoff_sent_at, reviewed_at, created_at').order('created_at', { ascending: false }).order('id').range(from, to)),
-    fetchAll((from, to) => supabase.from('order_lines').select('id, order_id, course_id, learning_type, participant_count, unit_price, currency, delivery_intent, session_id').order('id').range(from, to)),
-    supabase.from('profiles').select('id, full_name, role, is_sales_supervisor').eq('is_active', true).order('full_name'),
-    fetchAll((from, to) => supabase.from('courses').select('id, code, title').eq('is_active', true).order('title').order('id').range(from, to)),
-    fetchAll((from, to) => supabase.from('course_prices').select('course_id, learning_type, amount, currency').eq('is_active', true).order('id').range(from, to)),
-    fetchAll((from, to) => supabase.from('sessions').select('id, session_number, course_id, learning_type, starts_at, capacity, minimum_participants, status, offering_type, publication_status').order('starts_at').order('id').range(from, to)),
-    fetchAll((from, to) => supabase.from('session_reservations').select('id, session_id, order_line_id, requested_seats, confirmed_seats, waitlisted_seats, status').order('id').range(from, to)),
-  ])
-
-  const failed = results.find((result) => result.error)
-  if (failed?.error) throw new Error('Commercial workspace data could not be loaded.')
-
-  return {
-    customers: (results[0].data ?? []) as CommercialWorkspace['customers'],
-    contacts: (results[1].data ?? []) as CommercialWorkspace['contacts'],
-    inquiries: (results[2].data ?? []) as CommercialWorkspace['inquiries'],
-    quotations: (results[3].data ?? []) as unknown as CommercialWorkspace['quotations'],
-    quotationLines: (results[4].data ?? []) as unknown as CommercialWorkspace['quotationLines'],
-    orders: (results[5].data ?? []) as CommercialWorkspace['orders'],
-    orderLines: (results[6].data ?? []) as CommercialWorkspace['orderLines'],
-    profiles: (results[7].data ?? []) as CommercialWorkspace['profiles'],
-    courses: (results[8].data ?? []) as CommercialWorkspace['courses'],
-    prices: (results[9].data ?? []) as CommercialWorkspace['prices'],
-    sessions: (results[10].data ?? []) as CommercialWorkspace['sessions'],
-    reservations: (results[11].data ?? []) as CommercialWorkspace['reservations'],
+  const quotationColumns = async () => await hasEffectivePricing() ? ', effective_discount_percent, approval_basis, complimentary_reason' : ''
+  const lineColumns = async () => await hasEffectivePricing() ? ', list_price' : ''
+  // The long lists come whole. Reading them in pages works out the access rules again for every page.
+  const whole = async (part: CommercialListName, inPages: () => PromiseLike<{ data: unknown; error: unknown }>) => {
+    const data = await readCommercialList(part)
+    return data ? { data, error: null } : inPages()
   }
+  const reads: Record<CommercialPart, () => PromiseLike<{ data: unknown; error: unknown }>> = {
+    customers: () => whole('customers', () => fetchAll((from, to) => supabase.from('customers').select('id, name, email_domain, industry, address, sap_customer_number, status').order('name').order('id').range(from, to))),
+    contacts: () => fetchAll((from, to) => supabase.from('contacts').select('id, customer_id, full_name, job_title, email, phone, is_active').order('full_name').order('id').range(from, to)),
+    inquiries: () => whole('inquiries', () => fetchAll((from, to) => supabase.from('inquiries').select('id, inquiry_number, customer_id, contact_id, course_id, owner_id, channel, status, requirement_summary, participant_estimate, next_action, follow_up_on, created_at').order('created_at', { ascending: false }).order('id').range(from, to))),
+    quotations: () => whole('quotations', async () => {
+      const quotationExtra = await quotationColumns()
+      return fetchAll((from, to) => supabase.from('quotations').select('id, quotation_number, inquiry_id, customer_id, contact_id, owner_id, status, discount_percent, approval_status, approved_by, approved_at, issued_at, valid_until, created_at' + quotationExtra).order('created_at', { ascending: false }).order('id').range(from, to))
+    }),
+    quotationLines: () => whole('quotationLines', async () => {
+      const lineExtra = await lineColumns()
+      return fetchAll((from, to) => supabase.from('quotation_lines').select('id, quotation_id, course_id, learning_type, participant_count, unit_price, currency, delivery_intent, session_id' + lineExtra).order('id').range(from, to))
+    }),
+    orders: () => whole('orders', () => fetchAll((from, to) => supabase.from('orders').select('id, order_number, quotation_id, inquiry_id, customer_id, contact_id, sales_owner_id, operations_owner_id, operations_target_id, status, requested_start_date, delivery_notes, operations_note, handoff_sent_at, reviewed_at, created_at').order('created_at', { ascending: false }).order('id').range(from, to))),
+    orderLines: () => whole('orderLines', () => fetchAll((from, to) => supabase.from('order_lines').select('id, order_id, course_id, learning_type, participant_count, unit_price, currency, delivery_intent, session_id').order('id').range(from, to))),
+    profiles: () => supabase.from('profiles').select('id, full_name, role, is_sales_supervisor').eq('is_active', true).order('full_name'),
+    courses: () => fetchAll((from, to) => supabase.from('courses').select('id, code, title').eq('is_active', true).order('title').order('id').range(from, to)),
+    prices: () => fetchAll((from, to) => supabase.from('course_prices').select('course_id, learning_type, amount, currency').eq('is_active', true).order('id').range(from, to)),
+    sessions: () => fetchAll((from, to) => supabase.from('sessions').select('id, session_number, course_id, learning_type, starts_at, capacity, minimum_participants, status, offering_type, publication_status').order('starts_at').order('id').range(from, to)),
+    reservations: () => fetchAll((from, to) => supabase.from('session_reservations').select('id, session_id, order_line_id, requested_seats, confirmed_seats, waitlisted_seats, status').order('id').range(from, to)),
+  }
+  const wanted = (Object.keys(reads) as CommercialPart[]).filter(needs)
+  const results = await Promise.all(wanted.map((part) => reads[part]()))
+  if (results.some((result) => result.error)) throw new Error('Commercial workspace data could not be loaded.')
+  return Object.fromEntries(wanted.map((part, index) => [part, results[index].data ?? []])) as Partial<CommercialWorkspace>
 }
 
 export interface CustomerDirectoryData {
