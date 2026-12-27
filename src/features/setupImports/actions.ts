@@ -73,7 +73,7 @@ export async function uploadSetupImportAction(formData: FormData) {
     if (kind === 'course_prices') {
       const prices = await fetchAll<PortalPrice>((from, to) => supabase.from('course_prices').select('course_id, learning_type, currency, amount, effective_from').eq('is_active', true).order('id').range(from, to))
       if (prices.error) finish('error', 'The prices could not be read. Try again.', here)
-      rows = matchPrices(parsed.rows, mapping.columns, courses.data, prices.data)
+      rows = matchPrices(parsed.rows, mapping.columns, courses.data, prices.data, currentManilaDate())
     } else {
       const [trainers, held] = await Promise.all([
         fetchAll<PortalTrainer>((from, to) => supabase.from('trainers').select('id, name, is_active').order('id').range(from, to)),
@@ -106,7 +106,7 @@ export async function applySetupImportAction(formData: FormData) {
   revalidatePath('/customers')
   const applied = Number(result.applied ?? 0)
   const stale = Number(result.stale ?? 0)
-  finish(applied ? 'message' : 'error', `${applied} ${applied === 1 ? 'row' : 'rows'} recorded.${stale ? ` ${stale} refused, because the portal record changed after the preview.` : ''}`, here)
+  finish(applied ? 'message' : 'error', `${applied} ${applied === 1 ? 'row' : 'rows'} recorded.${stale ? ` ${stale} refused. The reason stands in each row.` : ''}`, here)
 }
 
 export async function rollbackSetupImportAction(formData: FormData) {

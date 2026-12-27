@@ -33,6 +33,11 @@ export function setupReturnPath(raw: string | null | undefined, drop: string[] =
   return query ? `/administration?${query}` : '/administration'
 }
 
+/** A qualification counts while it is switched on, not ended, and its trainer is active. The matrix and the schedule use the same rule. */
+export function isValidQualification(item: { trainer_id: string; qualified_until: string | null; is_active: boolean }, activeTrainers: ReadonlySet<string>, today: string): boolean {
+  return item.is_active && activeTrainers.has(item.trainer_id) && (!item.qualified_until || item.qualified_until >= today)
+}
+
 /** Text search over the words of a row. */
 export function matchesText(words: (string | number | null | undefined)[], search: string): boolean {
   const needle = search.trim().toLowerCase()

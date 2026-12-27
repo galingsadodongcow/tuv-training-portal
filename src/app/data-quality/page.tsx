@@ -15,7 +15,7 @@ import { getRemediationItems, hasRemediation } from '@/features/quality/remediat
 import { AREA_LABELS, assess, CHECK_STATE_LABELS, CLASS_LABELS, filterFindings, matchesRecord, SEVERITY_LABELS, SOURCE_LABELS, SOURCE_STATE_LABELS, sortFindings, summarizeChecks, visibleAreas, withRoleLimits, type Finding, type SourceKey, type FindingClass, type QualityArea, type Severity } from '@/features/quality/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { listHref, pageRows } from '@/lib/listState'
-import { canManageRemediation, canViewCampaigns, canViewDataQuality } from '@/lib/permissions'
+import { canManageRemediation, canViewCampaigns, canViewDataQuality, opensPath } from '@/lib/permissions'
 
 export const metadata = { title: 'Data quality' }
 
@@ -47,13 +47,16 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
   const summary = summarizeChecks(checks)
   const open = checks.filter((item) => item.state !== 'evaluated')
   const troubled = (Object.keys(sources) as SourceKey[]).filter((key) => sources[key] !== 'loaded' && sources[key] !== 'empty' && open.some((item) => item.reason?.includes(SOURCE_LABELS[key])))
+  // A source the role does not read is a rule, not a fault. Loading again never helps there.
+  const refused = troubled.filter((key) => sources[key] === 'denied')
+  const failed = troubled.filter((key) => sources[key] !== 'denied')
   const area = areas.includes(query.area as QualityArea) ? query.area as QualityArea : undefined
   const severity = query.severity && query.severity in SEVERITY_LABELS ? query.severity as Severity : undefined
   const cls = query.cls && query.cls in CLASS_LABELS ? query.cls as FindingClass : undefined
   const place: Query = { area, severity, cls }
   const findings = filterFindings(all, place)
   const chosen: Finding | undefined = query.finding ? all.find((item) => item.key === query.finding) : undefined
-  const current = currentFindings(all, checks)
+  const current = currentFindings(all, checks, profile.role)
   const records = (item: Finding[]) => item.reduce((sum, finding) => sum + finding.records.length, 0)
 
   let detail = null
@@ -84,6 +87,7 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Reference or name" /></label>
           {query.q ? <Link className="button button-secondary" href={listHref(PATH, { ...place, finding: chosen.key })}>Reset</Link> : null}
         </AutoFilters>
+        {chosen.records.some((record) => !opensPath(profile, record.href)) ? <p className="muted">Your role does not open the page of these records. {chosen.department} corrects them.</p> : null}
         {page.total === 0 ? <EmptyState>No records match this search.</EmptyState> : (
           <div className="table-wrap"><table className="stack-table">
             <caption className="sr-only">Records of this finding. The reference opens the place to correct the record.</caption>
@@ -92,7 +96,7 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
               const item = tracked.get(`${chosen.key}|${record.id}`)
               return (
               <tr key={record.id}>
-                <td data-label="Reference"><Link className="cell-title" href={record.href}>{record.ref}</Link></td>
+                <td data-label="Reference">{opensPath(profile, record.href) ? <Link className="cell-title" href={record.href}>{record.ref}</Link> : <span className="cell-title">{record.ref}</span>}</td>
                 <td data-label="Record">{record.label || '—'}</td>
                 <td data-label="Detail">{record.detail ?? '—'}</td>
                 {dated ? <td data-label="Date">{record.due ? <span className={record.due < today ? 'cell-urgent' : undefined}>{day(record.due)}</span> : '—'}</td> : null}
@@ -131,8 +135,9 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
       <section className="workspace-section" aria-labelledby="checks-title">
         <div className="section-heading"><div><h2 id="checks-title">Check status</h2>
           <p>{summary.assessed} of {plural(summary.total, 'check', 'checks')} evaluated: {summary.clear} without a finding, {summary.withFindings} with findings.{summary.unable ? ` ${plural(summary.unable, 'check has', 'checks have')} no answer and ${summary.unable === 1 ? 'is' : 'are'} left out of every count and share.` : ''}{summary.clearShare === null ? '' : ` Share of evaluated checks without a finding: ${Math.round(summary.clearShare * 100)}%.`}</p></div></div>
-        {summary.unable ? <p role="alert"><strong className="cell-urgent">Some records did not load. A check without its records is not evaluated. The portal does not read a failed load as &quot;no records&quot;. Load the page again. If the state stays, tell the administrator.</strong></p> : null}
-        {troubled.length ? <ul className="plain-list">{troubled.map((key) => <li key={key}><strong>{SOURCE_LABELS[key]}</strong>: {SOURCE_STATE_LABELS[sources[key]]}</li>)}</ul> : null}
+        {failed.length ? <p role="alert"><strong className="cell-urgent">Some records did not load. A check without its records is not evaluated. The portal does not read a failed load as &quot;no records&quot;. Load the page again. If the state stays, tell the administrator.</strong></p> : null}
+        {refused.length ? <p>Your role does not read {refused.map((key) => SOURCE_LABELS[key].toLowerCase()).join(' and ')}. The checks on them show under the Administrator.</p> : null}
+        {failed.length ? <ul className="plain-list">{failed.map((key) => <li key={key}><strong>{SOURCE_LABELS[key]}</strong>: {SOURCE_STATE_LABELS[sources[key]]}</li>)}</ul> : null}
         {open.length ? (
           <div className="table-wrap"><table className="stack-table">
             <caption className="sr-only">Checks that were not fully evaluated, with the reason.</caption>

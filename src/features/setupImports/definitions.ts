@@ -14,7 +14,7 @@ export const SETUP_IMPORT_LABELS: Record<SetupImportKind, string> = {
 
 export const SETUP_IMPORT_NOTES: Record<SetupImportKind, string> = {
   trainer_qualifications: 'Adds a qualification or changes its end date. A file never switches a qualification off, and no row is recorded before a person chose it.',
-  course_prices: 'A new price ends the active price of the same course, delivery type and currency. The earlier price stays as history.',
+  course_prices: 'A new price ends the active price of the same course, delivery type and currency. The earlier price stays as history. A price with a later start date is recorded on that day, not before.',
   customer_sap_numbers: 'Fills the SAP number of a customer without one. A different number on file is never replaced. It is shown for review.',
 }
 
@@ -31,7 +31,7 @@ export const SETUP_FIELDS: Record<SetupImportKind, SetupField[]> = {
     { key: 'delivery_type', label: 'Delivery type', required: true, aliases: ['delivery mode', 'learning type', 'mode', 'type'], example: 'classroom' },
     { key: 'amount', label: 'Price', required: true, aliases: ['price', 'unit price', 'net price'], example: '18500.00' },
     { key: 'currency', label: 'Currency', required: false, aliases: ['ccy'], example: 'PHP' },
-    { key: 'effective_from', label: 'Effective from', required: false, aliases: ['valid from', 'from', 'start date'], example: '2027-01-01' },
+    { key: 'effective_from', label: 'Effective from', required: false, aliases: ['valid from', 'from', 'start date'], example: '2026-01-01' },
   ],
   customer_sap_numbers: [
     { key: 'customer_name', label: 'Customer name', required: true, aliases: ['customer', 'company', 'name', 'account name'], example: 'Sample Customer Corporation' },
@@ -42,7 +42,7 @@ export const SETUP_FIELDS: Record<SetupImportKind, SetupField[]> = {
 /** Rows made of invented values, to try the import with. None of them names a real trainer, course or customer. */
 const SAMPLE_ROWS: Record<SetupImportKind, string[][]> = {
   trainer_qualifications: [['Sample Trainer One', 'SAMPLE-COURSE-01', '2028-12-31'], ['Sample Trainer One', 'SAMPLE-COURSE-02', ''], ['Sample Trainer Two', 'SAMPLE-COURSE-01', '2027-06-30']],
-  course_prices: [['SAMPLE-COURSE-01', 'classroom', '18500.00', 'PHP', '2027-01-01'], ['SAMPLE-COURSE-01', 'virtual', '15500.00', 'PHP', '2027-01-01'], ['SAMPLE-COURSE-02', 'e_learning', '4500.00', 'PHP', '']],
+  course_prices: [['SAMPLE-COURSE-01', 'classroom', '18500.00', 'PHP', '2026-01-01'], ['SAMPLE-COURSE-01', 'virtual', '15500.00', 'PHP', '2026-01-01'], ['SAMPLE-COURSE-02', 'e_learning', '4500.00', 'PHP', '']],
   customer_sap_numbers: [['Sample Customer Corporation', '1234567'], ['Sample Trading Inc', '2345678']],
 }
 
@@ -140,7 +140,7 @@ export function matchQualifications(rows: string[][], columns: Record<string, nu
 
 export interface PortalPrice { course_id: string; learning_type: string; currency: string; amount: number; effective_from: string | null }
 
-export function matchPrices(rows: string[][], columns: Record<string, number>, courses: PortalCourseRef[], prices: PortalPrice[]): SetupRow[] {
+export function matchPrices(rows: string[][], columns: Record<string, number>, courses: PortalCourseRef[], prices: PortalPrice[], today: string): SetupRow[] {
   const byCode = new Map(courses.map((item) => [same(item.code), item]))
   const held = new Map(prices.map((item) => [`${item.course_id}|${item.learning_type}|${item.currency}`, item]))
   const seen = new Set<string>()
@@ -166,6 +166,8 @@ export function matchPrices(rows: string[][], columns: Record<string, number>, c
     if (seen.has(key)) return { target, value, status: 'duplicate', message: 'The same course, delivery type and currency are in an earlier row.' }
     seen.add(key)
     const now = held.get(key)
+    // The portal holds one active price and no price that waits for a date. Recording a later price now would replace today's price at once.
+    if (from > today && Number(now?.amount) !== amount) return { target, value, status: 'review', message: `This price starts on ${from}. A recorded price counts at once, so the row is not recorded today. Load the file again on that day.` }
     if (!now) return { target, value, status: 'new', message: `New price ${currency} ${money(amount)}.` }
     if (Number(now.amount) === amount) return { target, value, status: 'unchanged', message: `The portal holds ${currency} ${money(amount)}.` }
     return { target, value, status: 'change', message: `${currency} ${money(Number(now.amount))} in the portal, ${money(amount)} in the file. The earlier price stays as history.` }

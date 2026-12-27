@@ -58,6 +58,24 @@ function dirtyValues(form: HTMLFormElement): Record<string, string> {
   return values
 }
 
+/** Moments to try a list again that did not have its choice yet, in milliseconds. */
+const LATE_CHOICES = [0, 300, 1200]
+
+/**
+ * A list can depend on another field, as the contacts of a customer do. Its choices then arrive after that field is filled.
+ * The list is found by name each time, because it can be a new element by then. A choice made in the meantime stays.
+ */
+function fillLate(form: HTMLFormElement, field: string, value: string) {
+  for (const wait of LATE_CHOICES) {
+    setTimeout(() => {
+      const control = form.elements.namedItem(field)
+      if (!form.isConnected || !(control instanceof HTMLSelectElement) || control.value || !Array.from(control.options).some((option) => option.value === value)) return
+      control.value = value
+      control.dispatchEvent(new Event('input', { bubbles: true }))
+    }, wait)
+  }
+}
+
 function fill(form: HTMLFormElement, values: Record<string, string>) {
   for (const [field, value] of Object.entries(values)) {
     const control = form.elements.namedItem(field)
@@ -69,6 +87,7 @@ function fill(form: HTMLFormElement, values: Record<string, string>) {
       control.value = value
       // Lets a field that shows a hint for its value, such as the seat limit, catch up.
       control.dispatchEvent(new Event('input', { bubbles: true }))
+      if (control instanceof HTMLSelectElement && control.value !== value) fillLate(form, field, value)
     }
   }
 }

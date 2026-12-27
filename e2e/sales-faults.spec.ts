@@ -95,6 +95,17 @@ test('an order without a contact gets one, and Send to Operations keeps what was
   await rep.getByRole('button', { name: 'Save contact' }).click()
   await expect(rep.getByText('Contact saved.')).toBeVisible()
 
+  // The sample customer has no SAP number until a test records one, and this test does not count on another.
+  const facts = rep.getByRole('region', { name: 'Handoff facts' })
+  if (await facts.getByText('Missing').count()) {
+    await facts.getByRole('link').last().click()
+    await expect(rep).toHaveURL(/\/customers\/[0-9a-f-]{36}/)
+    await rep.goto(`${new URL(rep.url()).pathname}?edit=sap`)
+    await rep.locator('input[name="sap_customer_number"]').fill('7700103')
+    await rep.getByRole('button', { name: 'Save SAP number' }).click()
+    await expect(rep.getByText('SAP customer number saved.')).toBeVisible()
+    await rep.goto(order)
+  }
   await rep.locator('textarea[name="delivery_notes"]').fill('Third version, sent without a separate save.')
   await rep.getByRole('button', { name: 'Send to Operations' }).click()
   await expect(rep.getByText('Order sent to Operations.')).toBeVisible()
@@ -165,7 +176,7 @@ test('a refused inquiry keeps its contact, and the follow-up of a lead moves on'
   await next.getByRole('button', { name: 'Save follow-up' }).click()
   await expect(rep.getByText('Follow-up saved.')).toBeVisible()
   await expect(rep.getByRole('region', { name: 'Lead details' })).toContainText('Send the offer')
-  await expect(rep.getByRole('region', { name: 'Lead details' })).toContainText('2031-01-06')
+  await expect(rep.getByRole('region', { name: 'Lead details' })).toContainText('Jan 6, 2031')
 })
 
 test('a second Outlook file on the same page brings its own customer and contact', async ({ browser }) => {

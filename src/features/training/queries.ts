@@ -9,7 +9,7 @@ export async function getTrainingCatalogue(): Promise<TrainingCatalogue> {
     fetchAll((from, to) => supabase.from('courses').select('id, category_id, code, title, duration_minutes, default_capacity, default_min_participants, is_active').order('title').order('id').range(from, to)),
     fetchAll((from, to) => supabase.from('course_prices').select('id, course_id, learning_type, amount, currency, effective_from, is_active').order('effective_from', { ascending: false }).order('id').range(from, to)),
     supabase.from('trainers').select('id, name, is_active').order('name'),
-    fetchAll((from, to) => supabase.from('trainer_courses').select('id, trainer_id, course_id, is_active').order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('trainer_courses').select('id, trainer_id, course_id, qualified_until, is_active').order('id').range(from, to)),
     supabase.from('venues').select('id, name, venue_type, capacity, address, is_active').order('name'),
     supabase.from('venue_rooms').select('id, venue_id, name, capacity, equipment, is_active').order('name'),
     fetchAll((from, to) => supabase.from('trainer_unavailability').select('id, trainer_id, starts_at, ends_at, reason, is_active').order('starts_at').order('id').range(from, to)),

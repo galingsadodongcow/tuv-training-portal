@@ -56,7 +56,6 @@ function formatMoney(value: number, currency: string): string {
     style: 'currency',
     currency,
     maximumFractionDigits: 0,
-    notation: value >= 1_000_000 ? 'compact' : 'standard',
   }).format(value)
 }
 
@@ -286,7 +285,7 @@ export default async function OverviewPage({
           {availableCurrencies.length > 1 ? <label className="field"><span>Currency</span><select name="currency" defaultValue={report.currency}>{availableCurrencies.map((item) => <option value={item} key={item}>{item}</option>)}</select></label> : null}
           <div className="report-filter-actions"><button className="button" type="submit">Apply filters</button><Link className="button button-quiet" href={reportHref(view, { from: undefined, to: undefined, customer: undefined, course: undefined, trainer: undefined, venue: undefined, currency: undefined })}>Reset</Link></div>
         </form>
-          <p className="muted report-period">{period}. Commercial records by creation date, sessions by start date in Asia/Manila.</p>
+          {filters.from && filters.to && filters.to < filters.from ? <p role="alert"><strong className="cell-urgent">The end date is before the start date, so no record fits. Correct the dates.</strong></p> : null}<p className="muted report-period">{period}. Commercial records by creation date, sessions by start date in Asia/Manila.</p>
         </>
       </> : null}
 
@@ -329,7 +328,7 @@ export default async function OverviewPage({
           </article>
           <article className="workspace-section report-panel">
             <div className="section-heading"><div><h2>Quotations by status</h2><p>Date range, customer and course apply. Trainer and venue do not.</p></div></div>
-            {countTable('Status', 'Quotations', report.quotes ?? [])}
+            {profile.role === 'operations' && mode === 'live' ? <EmptyState>Your role does not read quotations.</EmptyState> : countTable('Status', 'Quotations', report.quotes ?? [])}
           </article>
           <article className="workspace-section report-panel">
             <div className="section-heading"><div><h2>Orders by status</h2><p>Order count and order line value, in {report.currency}.</p></div></div>
@@ -373,9 +372,9 @@ export default async function OverviewPage({
             {report.trainers.length > shownTrainers.length ? <p className="action-note"><Link className="table-link" href={reportHref('training', { all: 'trainers' })} scroll={false}>Show all {report.trainers.length} trainers</Link></p> : null}
           </article>
           <article className="workspace-section">
-            <div className="section-heading"><div><h2>Sessions to follow up</h2><p>Full, with a waitlist, or with outcomes not yet recorded. The first ten by date.</p></div></div>
+            <div className="section-heading"><div><h2>Sessions to follow up</h2><p>Full, with a waitlist, or started with outcomes not yet recorded. {report.followUpTotal && report.followUpTotal > report.followUps.length ? `The first ${report.followUps.length} of ${report.followUpTotal} by date.` : 'By date.'}</p></div></div>
             {report.followUps.length ? <div className="report-follow-up-list">{report.followUps.map((item) => {
-            const content = <><div><span className="code">{displaySessionNumber(item.sessionNumber)}</span><strong>{item.course}</strong><span>{formatSessionDate(item.startsAt)} · {item.enrolled}/{item.capacity} seats</span></div><div><span className={`workflow-status status-${item.status}`}>{item.status.replaceAll('_', ' ')}</span><span>{item.waitlisted ? `${item.waitlisted} waiting` : `${item.pendingOutcomes} outcomes pending`}</span></div></>
+            const content = <><div><span className="code">{displaySessionNumber(item.sessionNumber)}</span><strong>{item.course}</strong><span>{formatSessionDate(item.startsAt)} · {item.enrolled}/{item.capacity} seats</span></div><div><span className={`workflow-status status-${item.status}`}>{item.status.replaceAll('_', ' ')}</span><span>{[item.waitlisted ? `${item.waitlisted} waiting` : null, item.pendingOutcomes ? `${item.pendingOutcomes} ${item.pendingOutcomes === 1 ? 'outcome' : 'outcomes'} pending` : null].filter(Boolean).join(', ') || 'Full'}</span></div></>
             return mode === 'live' ? <Link className="report-follow-up" href={`/training/sessions/${item.id}`} key={item.id}>{content}</Link> : <div className="report-follow-up" key={item.id}>{content}</div>
           })}</div> :<EmptyState>No session in this scope needs follow-up.</EmptyState>}
           </article>
