@@ -92,7 +92,7 @@ export default async function CustomerPage({
       <RememberCustomer id={id} name={customer.name} href={here} />
       <div className="breadcrumb"><BackToList href="/customers">Customers</BackToList><span>/</span><span>{customer.name}</span></div>
       <div className="page-heading">
-        <div><p className="eyebrow">Customer</p><h1>{customer.name}</h1>
+        <div><h1>{customer.name}</h1>
           <p>SAP number: {customer.sap_customer_number ? <span className="code">{customer.sap_customer_number}</span> : 'not recorded'} · {customer.industry ?? 'Industry not recorded'} · <span className={`workflow-status status-${stageClass}`}>{STAGE_LABELS[stage]}</span></p></div>
         {mayWrite && stage !== 'archived' ? <div className="heading-actions">{!customer.sap_customer_number && orders.length ? <Link className="button" href={`/customers/${id}?edit=sap#sap-title`}>Add SAP number</Link> : <Link className="button" href={`/sales?new=1&customer=${id}`}>New inquiry</Link>}</div> : null}
       </div>

@@ -14,6 +14,8 @@ export interface WorkItem {
   /** Label of the link that opens the place where the work is done. */
   action: string
   href: string
+  /** The work needs the fields of the full page, so the action goes straight there and not to the panel. */
+  onPage?: boolean
   /** The next step is with someone else. The person only follows it. */
   waiting: boolean
 }

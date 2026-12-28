@@ -13,6 +13,7 @@ import { parseAmount } from '@/features/pnl/rules'
 import { getSimilarLeads } from './listQueries'
 import { constraintMessage, isLeadChannel, isSapCustomerNumber, isStalePrice, PRICE_CHANGED } from './rules'
 import { isDateKey } from '@/features/delivery/calendar'
+import { listReturnPath, withoutOpen } from '@/features/records/open'
 
 type NoticeKind = 'message' | 'error'
 
@@ -92,9 +93,10 @@ export async function createCustomerAction(formData: FormData) {
 
 export async function updateSapNumberAction(formData: FormData) {
   const customerId = value(formData, 'customer_id')
-  const returnPath = customerReturnPath(customerId, value(formData, 'tab'))
-  // A refused save returns with the form still open.
-  const formPath = `${returnPath}${returnPath.includes('?') ? '&' : '?'}edit=sap`
+  const list = listReturnPath(value(formData, 'return_to'))
+  const returnPath = list ?? customerReturnPath(customerId, value(formData, 'tab'))
+  // A refused save returns with the form still open. The panel beside a list keeps its form anyway.
+  const formPath = list ?? `${returnPath}${returnPath.includes('?') ? '&' : '?'}edit=sap`
   await requireCommercialWriter(returnPath)
   const sapNumber = value(formData, 'sap_customer_number')
   if (!isSapCustomerNumber(sapNumber)) finish(formPath, 'error', 'Enter an SAP customer number of 5 to 10 digits.')
@@ -195,16 +197,12 @@ export async function createInquiryAction(formData: FormData) {
 function leadReturnPath(formData: FormData): string {
   const path = value(formData, 'return_to')
   if (/^\/leads\/[0-9a-f-]{36}$/.test(path)) return path
-  const [base, query = ''] = path.split('?')
-  if (base !== '/leads' && base !== '/sales') return '/sales'
-  const params = new URLSearchParams(query)
-  const kept = new URLSearchParams()
-  for (const key of ['tab', 'q', 'owner', 'status', 'sort', 'dir', 'page']) {
-    const raw = params.get(key)
-    if (raw && raw.length <= 120) kept.set(key, raw)
-  }
-  const text = kept.toString()
-  return text ? `${base}?${text}` : base
+  return listReturnPath(path) ?? '/sales'
+}
+
+/** Where a save on a quotation, an order or a customer returns to: the list it was opened beside, or its own page. */
+function recordReturnPath(formData: FormData, page: string): string {
+  return listReturnPath(value(formData, 'return_to')) ?? page
 }
 
 /**
@@ -356,7 +354,8 @@ export async function updateComplimentaryReasonAction(formData: FormData) {
 
 export async function transitionQuotationAction(formData: FormData) {
   const quotationId = value(formData, 'quotation_id')
-  const returnPath = `/sales/quotes/${quotationId}`
+  const recordPath = `/sales/quotes/${quotationId}`
+  const returnPath = recordReturnPath(formData, recordPath)
   const action = value(formData, 'transition')
   // A Manager decides a net price more than 10% below the list price; every other step belongs to Sales.
   if (['approve', 'reject'].includes(action)) {
@@ -384,7 +383,7 @@ export async function transitionQuotationAction(formData: FormData) {
   revalidatePath('/sales')
   revalidatePath('/my-work')
   revalidatePath('/overview')
-  revalidatePath(returnPath)
+  revalidatePath(recordPath)
   const message = action === 'submit' ? (step.data === 'sent' ? 'Quotation submitted. Its status is Sent.' : 'Quotation submitted. A Manager decides the price first.')
     : action === 'approve' ? (before?.approval_basis === 'complimentary' ? 'Complimentary training approved and quotation issued.' : 'Price approved and quotation issued.')
     : action === 'reject' ? 'Price rejected. Sales sees your reason.' : 'Quotation marked accepted.'
@@ -393,7 +392,7 @@ export async function transitionQuotationAction(formData: FormData) {
 
 export async function convertQuotationAction(formData: FormData) {
   const quotationId = value(formData, 'quotation_id')
-  const returnPath = `/sales/quotes/${quotationId}`
+  const returnPath = recordReturnPath(formData, `/sales/quotes/${quotationId}`)
   await requireCommercialWriter(returnPath)
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('convert_quotation_to_order', { p_quotation_id: quotationId })
@@ -503,7 +502,8 @@ export async function setOrderOperationsOwnerAction(formData: FormData) {
 
 export async function transitionOrderAction(formData: FormData) {
   const orderId = value(formData, 'order_id')
-  const returnPath = `/sales/orders/${orderId}`
+  const recordPath = `/sales/orders/${orderId}`
+  const returnPath = recordReturnPath(formData, recordPath)
   const profile = await getCurrentProfile()
   if (!profile?.is_active) finish('/', 'error', 'Sign in is required.')
   const action = value(formData, 'transition')
@@ -524,7 +524,8 @@ export async function transitionOrderAction(formData: FormData) {
   if (error) finish(returnPath, 'error', databaseMessage(error.code, error.message))
   revalidatePath('/sales')
   revalidatePath('/my-work')
-  revalidatePath(returnPath)
+  revalidatePath('/order-queue')
+  revalidatePath(recordPath)
   const messages: Record<string, string> = {
     send: 'Order sent to Operations.',
     accept: 'Handoff accepted. Operations now owns delivery.',
@@ -533,7 +534,7 @@ export async function transitionOrderAction(formData: FormData) {
     complete: 'Order marked completed.',
     cancel: 'Order cancelled and its public-session reservations released.',
   }
-  // When the person no longer reads the order after the step, the result shows on My Work.
+  // When the person no longer reads the order after the step, the result shows on the list, or on My Work.
   const { data: stillReadable } = await supabase.from('orders').select('id').eq('id', orderId).maybeSingle()
-  finish(stillReadable ? returnPath : '/my-work', 'message', messages[action] ?? 'Order updated.')
+  finish(stillReadable ? returnPath : returnPath === recordPath ? '/my-work' : withoutOpen(returnPath), 'message', messages[action] ?? 'Order updated.')
 }

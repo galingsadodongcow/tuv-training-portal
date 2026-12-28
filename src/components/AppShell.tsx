@@ -3,6 +3,7 @@ import Link from 'next/link'
 import type { Profile } from '@/types/auth'
 import { navigationGroupsForProfile, type NavigationGroup, type WorkArea } from '@/lib/permissions'
 import { NotificationLink } from '@/features/notifications/NotificationLink'
+import { RecordPanel } from '@/features/records/RecordPanel'
 import { Button } from './ui/Button'
 import { NavIcon } from './NavIcon'
 import { ScrollRegions } from './ScrollRegions'
@@ -104,6 +105,7 @@ export function AppShell({
           </div>
         </nav>
         <main id="main-content" className="main-content" tabIndex={-1}>{/* No Suspense here: inside one it starts after the links, and a fast click then loses the list address and the question about unsaved entries. */}<ShellAssist />{children}</main>
+        <RecordPanel />
         <Suspense fallback={null}><ScrollRegions /></Suspense>
       </div>
     </div>

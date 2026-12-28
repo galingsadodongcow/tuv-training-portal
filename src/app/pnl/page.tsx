@@ -68,7 +68,7 @@ export default async function PnlPage({ searchParams }: { searchParams: Promise<
 
   return (
     <AppShell profile={profile} active="pnl">
-      <div className="page-heading"><div><p className="eyebrow">PnL</p><h1>Session PnL and sign-off</h1><p>Before delivery the figures are an estimate or a forecast. After delivery the Sales Supervisor confirms revenue, Operations confirms costs and one Manager signs the final PnL. SAP remains the financial record.</p></div><div className="summary-chip">{waiting.length} for sign-off</div></div>
+      <div className="page-heading"><div><h1>Session PnL and sign-off</h1><p>Before delivery the figures are an estimate or a forecast. After delivery the Sales Supervisor confirms revenue, Operations confirms costs and one Manager signs the final PnL. SAP remains the financial record.</p></div><div className="summary-chip">{waiting.length} for sign-off</div></div>
       <section className="metric-grid" aria-label="PnL summary">
         <MetricCard label="For sign-off" value={waiting.length} detail="Delivered, both teams confirmed" />
         <MetricCard label="Approved final" value={signed.length} detail="Signed by a Manager" />

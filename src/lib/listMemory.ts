@@ -1,6 +1,6 @@
 const KEY = 'academy:lists'
-/** Results of a save. They belong to one visit, not to the list. */
-const PASSING = ['message', 'error', 'refused', 'stale', 'form', 'tried', 'clash', 'add', 'edit', 'new']
+/** Results of a save and the record in the panel. They belong to one visit, not to the list. */
+const PASSING = ['message', 'error', 'refused', 'stale', 'form', 'tried', 'clash', 'add', 'edit', 'new', 'open']
 
 /** The address of a list without the parts that belong to one save or one open form. */
 export function listAddress(path: string, search: string): string {

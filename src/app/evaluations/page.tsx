@@ -34,7 +34,7 @@ export default async function EvaluationsPage() {
 
   return (
     <AppShell profile={profile} active="evaluations">
-      <div className="page-heading"><div><p className="eyebrow">Evaluations</p><h1>Participant surveys and evaluations</h1><p>Each participant answers once, with a personal link and no login. Results show after a survey closes with at least 3 answers.</p></div><div className="summary-chip">{pending} to complete</div></div>
+      <div className="page-heading"><div><h1>Participant surveys and evaluations</h1><p>Each participant answers once, with a personal link and no login. Results show after a survey closes with at least 3 answers.</p></div><div className="summary-chip">{pending} to complete</div></div>
       <section className="metric-grid" aria-label="Evaluation summary">
         <MetricCard label="Course rating" value={formatRating(averageRating(responses, 'course_rating'))} detail={`${responses.length} answers in closed surveys`} />
         <MetricCard label="Trainer rating" value={formatRating(averageRating(responses, 'trainer_rating'))} detail="All surveyed sessions" />

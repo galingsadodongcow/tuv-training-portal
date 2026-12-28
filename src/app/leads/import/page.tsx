@@ -15,7 +15,7 @@ export default async function MailboxImportPage() {
   const workspace = await getCommercialWorkspace('courses', 'customers')
   return <AppShell profile={profile} active="leads">
     <div className="breadcrumb"><Link href="/leads">Leads</Link><span>/</span><span>Import Outlook email</span></div>
-    <div className="page-heading"><div><p className="eyebrow">Shared mailbox</p><h1>Import an Outlook email</h1><p>Upload a webshop booking confirmation or a training request. You check the details before the portal saves them.</p></div></div>
+    <div className="page-heading"><div><h1>Import an Outlook email</h1><p>Upload a webshop booking confirmation or a training request. You check the details before the portal saves them.</p></div></div>
     <MailboxImportForm
       courses={workspace.courses.map((course) => ({ id: course.id, label: `${course.code} · ${course.title}` }))}
       customers={workspace.customers.filter((item) => item.status === 'active').map((item) => ({ id: item.id, name: item.name }))}

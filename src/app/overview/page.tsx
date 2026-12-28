@@ -196,13 +196,12 @@ export default async function OverviewPage({
 
   return (
     <AppShell profile={profile} active="overview">
-      <div className="page-heading report-heading">
+      <div className="page-heading">
         <div>
-          <p className="eyebrow">{isAuditor ? 'Governance and reporting' : 'Management reporting'}</p>
           <h1>{tab === 'overview' ? 'Overview' : navigation.find((item) => item.area === 'overview')?.label ?? 'Reports'}</h1>
           <p>{tab === 'overview' ? 'What waits for you, and where the work stands today. Each count opens its records.' : 'Commercial flow, delivery capacity, participant outcomes and follow-up. Read only.'}</p>
         </div>
-{tab === 'reports' ? <nav className="report-mode-switch" aria-label="Reporting data mode">
+        {tab === 'reports' ? <nav className="report-mode-switch" aria-label="Reporting data mode">
           <Link href="/overview?tab=reports" className={mode === 'live' ? 'active' : ''} aria-current={mode === 'live' ? 'page' : undefined}>Live data</Link>
           <Link href="/overview?mode=simulation" className={mode === 'simulation' ? 'active' : ''} aria-current={mode === 'simulation' ? 'page' : undefined}>Simulation</Link>
         </nav> : null}

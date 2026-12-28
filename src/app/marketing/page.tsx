@@ -445,7 +445,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
 
   return (
     <AppShell profile={profile} active="marketing">
-      <div className="page-heading"><div><p className="eyebrow">Marketing</p><h1>{TITLES[tab][0]}</h1><p>{TITLES[tab][1]}</p></div>
+      <div className="page-heading"><div><h1>{TITLES[tab][0]}</h1><p>{TITLES[tab][1]}</p></div>
         {mayRequest && !(tab === 'queue' && query.new === '1') ? <div className="heading-actions"><Link className="button" href={to('queue', { new: '1' })}>{mayManage ? 'New request' : 'Ask Marketing'}</Link></div> : null}
       </div>
       <Notice message={query.message} error={query.error} />
