@@ -8,6 +8,7 @@ import { canManageDelivery, canSignCertificates } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 import { getAttendanceDetails } from './queries'
 import { encodeProblems, readOutcomeSheet, outcomeMark, rowDecision, SESSION_TABS, type SessionTab, type SheetProblem } from './outcomeSheet'
+import { formatSessionDate, refusalText, tooEarly } from './rules'
 import { BULK_LIMIT, type BulkAnswer, type BulkOutcome } from './bulkTrainer'
 import type { Participant } from './types'
 
@@ -96,10 +97,25 @@ async function requireDeliveryManager(returnPath: string) {
 function databaseMessage(error: { code?: string; message?: string } | null): string {
   const knownWorkflowMessage = error?.message?.split('\n')[0]
   if (['23514', '23505', '23503', '23P01', 'P0002'].includes(error?.code ?? '') && knownWorkflowMessage) {
-    return knownWorkflowMessage
+    return refusalText(knownWorkflowMessage)
   }
   if (error?.code === '42501') return 'Database authorization rejected this action.'
   return 'The requested delivery change could not be saved.'
+}
+
+/** Names the days when start and end fall on different dates: every date is one training day. */
+function daysText(startsAt: string, endsAt: string): string {
+  const days = Math.round((Date.parse(`${endsAt.slice(0, 10)}T00:00:00Z`) - Date.parse(`${startsAt.slice(0, 10)}T00:00:00Z`)) / 86_400_000) + 1
+  return days > 1 && endsAt.slice(11, 16) > startsAt.slice(11, 16) ? ` with ${days} training days, one per date` : ''
+}
+
+function early(moment: string | undefined, which: 'first' | 'last'): string {
+  return moment && tooEarly(moment) ? ` before its ${which} day, ${formatSessionDate(moment)}` : ''
+}
+
+async function isWaiting(supabase: Awaited<ReturnType<typeof createClient>>, participantId: unknown): Promise<boolean> {
+  const { data } = await supabase.rpc('list_participants').eq('id', String(participantId)).maybeSingle()
+  return (data as { status?: string } | null)?.status === 'waitlisted'
 }
 
 function refreshSession(sessionId?: string) {
@@ -139,7 +155,7 @@ export async function createCatalogueSessionAction(formData: FormData) {
   })
   if (error || !data) finish('/training', 'error', databaseMessage(error))
   refreshSession(String(data))
-  finish(`/training/sessions/${String(data)}`, 'message', 'Session created as draft inventory. Review its blocks and publish when ready.')
+  finish(`/training/sessions/${String(data)}`, 'message', `Session created as draft inventory${daysText(startsAt, endsAt)}. Review its blocks and publish when ready.`)
 }
 
 export async function addScheduleBlockAction(formData: FormData) {
@@ -160,7 +176,7 @@ export async function addScheduleBlockAction(formData: FormData) {
   })
   if (error) finish(returnPath, 'error', databaseMessage(error))
   refreshSession(sessionId)
-  finish(returnPath, 'message', 'Schedule block added after trainer, room, and availability checks.')
+  finish(returnPath, 'message', `Schedule block added${daysText(startsAt, endsAt)} after trainer, room, and availability checks.`)
 }
 
 export async function removeScheduleBlockAction(formData: FormData) {
@@ -227,7 +243,7 @@ export async function decideGoNoGoAction(formData: FormData) {
   })
   if (error) finish(returnPath, 'error', databaseMessage(error))
   refreshSession(sessionId)
-  finish(returnPath, 'message', decision === 'go' ? 'Go decision recorded. Named registration and delivery can proceed.' : 'No-Go recorded; the session is closed and cancelled.')
+  finish(returnPath, 'message', decision === 'go' ? 'Go decision recorded. Open named registration next, then start the session on its first day.' : 'No-Go recorded; the session is closed and cancelled.')
 }
 
 export async function issueEligibleCertificatesAction(formData: FormData) {
@@ -258,7 +274,7 @@ export async function requestCertificateSignoffAction(formData: FormData) {
   const { error } = await supabase.rpc('request_certificate_signoff', { p_session_id: sessionId })
   if (error) finish(returnPath, 'error', databaseMessage(error))
   refreshSession(sessionId)
-  finish(returnPath, 'message', 'Sign-off requested. A manager sees the request on the reports page.')
+  finish(returnPath, 'message', 'Sign-off requested. A Manager sees the request under Approvals.')
 }
 
 /** A manager signs off the certificates. Operations issues them after that. */
@@ -323,7 +339,7 @@ export async function createSessionAction(formData: FormData) {
   })
   if (error || !data) finish('/training', 'error', databaseMessage(error))
   refreshSession(String(data))
-  finish(`/training/sessions/${String(data)}`, 'message', 'Session scheduled and added to the delivery calendar.')
+  finish(`/training/sessions/${String(data)}`, 'message', `Session scheduled and added to the delivery calendar${daysText(startsAt, endsAt)}.`)
 }
 
 export async function rescheduleSessionAction(formData: FormData) {
@@ -350,7 +366,7 @@ export async function rescheduleSessionAction(formData: FormData) {
   })
   if (error) finish(returnPath, 'error', databaseMessage(error))
   refreshSession(sessionId)
-  finish(returnPath, 'message', 'Session plan updated after conflict and capacity checks.')
+  finish(returnPath, 'message', 'Session plan updated after conflict and capacity checks. The blocks below show every training day.')
 }
 
 export async function moveSessionAction(formData: FormData) {
@@ -399,6 +415,7 @@ export async function transitionSessionAction(formData: FormData) {
   await requireDeliveryManager(returnPath)
   const action = value(formData, 'transition')
   const supabase = await createClient()
+  const { data: dates } = await supabase.from('sessions').select('starts_at, ends_at').eq('id', sessionId).maybeSingle()
   const { error } = await supabase.rpc('transition_session', {
     p_session_id: sessionId,
     p_action: action,
@@ -408,9 +425,9 @@ export async function transitionSessionAction(formData: FormData) {
   refreshSession(sessionId)
   const messages: Record<string, string> = {
     open: 'Registration opened.',
-    start: 'Session started. Attendance and outcomes can now be recorded.',
-    complete: 'Session completed. Eligible certificates can now be issued.',
-    cancel: 'Session cancelled with an audit reason.',
+    start: `Session started${early(dates?.starts_at, 'first')}. Record attendance and outcomes now.`,
+    complete: `Session completed${early(dates?.ends_at, 'last')}. Ask a Manager to sign off the certificates next.`,
+    cancel: 'Session cancelled with an audit reason. Seats are released. An order line of its own is free to schedule again.',
   }
   finish(returnPath, 'message', messages[action] ?? 'Session updated.')
 }
@@ -422,7 +439,7 @@ export async function registerParticipantAction(formData: FormData) {
   const fullName = tidyName(value(formData, 'full_name'))
   if (fullName.length < 2) finish(returnPath, 'error', 'Enter the participant’s full name.')
   const supabase = await createClient()
-  const { error } = await supabase.rpc('register_participant_v2', {
+  const { data, error } = await supabase.rpc('register_participant_v2', {
     p_session_id: sessionId,
     p_customer_id: optional(formData, 'customer_id'),
     p_order_line_id: optional(formData, 'order_line_id'),
@@ -433,7 +450,9 @@ export async function registerParticipantAction(formData: FormData) {
   })
   if (error) finish(returnPath, 'error', databaseMessage(error))
   refreshSession(sessionId)
-  finish(returnPath, 'message', 'Participant added. Full sessions place new registrations on the waitlist automatically.')
+  finish(returnPath, 'message', await isWaiting(supabase, data)
+    ? `${fullName} is on the waitlist, because no seat is free. A free seat moves the next person up.`
+    : `${fullName} is on the roster with a seat.`)
 }
 
 export async function transitionParticipantAction(formData: FormData) {
@@ -495,13 +514,13 @@ export async function transferParticipantAction(formData: FormData) {
   const returnPath = sessionPath(formData, sessionId)
   await requireDeliveryManager(returnPath)
   const supabase = await createClient()
-  const { error } = await supabase.rpc('transfer_participant', {
+  const { data, error } = await supabase.rpc('transfer_participant', {
     p_participant_id: value(formData, 'participant_id'),
     p_target_session_id: value(formData, 'target_session_id'),
   })
   if (error) finish(returnPath, 'error', databaseMessage(error))
   refreshSession(sessionId)
-  finish(returnPath, 'message', 'Participant transferred. Capacity and the source waitlist were reconciled.')
+  finish(returnPath, 'message', `Participant transferred. ${await isWaiting(supabase, data) ? 'The person waits for a seat there, because the session is full.' : 'The person has a seat there.'} The waitlist of this session was checked.`)
 }
 
 export async function recordParticipantOutcomeAction(formData: FormData) {
@@ -548,19 +567,20 @@ export async function recordOutcomeSheetAction(formData: FormData) {
   const refused: SheetProblem[] = [...problems]
   let saved = 0
   let toPartial = 0
+  const below: string[] = []
   for (const row of rows) {
     const participant = current.get(row.participantId)
     if (!participant) {
       refused.push({ participantId: row.participantId, reason: 'This participant is not on this session.' })
       continue
     }
-    const decision = rowDecision(row, value(formData, `seen_${row.participantId}`), outcomeMark(participant, details?.get(row.participantId) ?? null))
+    const decision = rowDecision(row, value(formData, `seen_${row.participantId}`), outcomeMark(participant, details?.get(row.participantId) ?? null), fullMinutes)
     if (decision === 'skip') continue
     if (decision === 'refuse') {
       refused.push({ participantId: row.participantId, reason: `A colleague recorded ${participant.attendance_status}, ${participant.attended_minutes ?? 0} minutes, after you opened this sheet. Check with them, or save again to replace it.` })
       continue
     }
-    const { error } = await supabase.rpc('record_participant_outcome', {
+    const { data: eligibility, error } = await supabase.rpc('record_participant_outcome', {
       p_participant_id: row.participantId,
       p_attendance_status: row.attendance,
       p_attended_minutes: row.minutes,
@@ -573,15 +593,18 @@ export async function recordOutcomeSheetAction(formData: FormData) {
     else {
       saved += 1
       if (row.attendance === 'present' && row.minutes < fullMinutes) toPartial += 1
+      if (participant.certificate_status === 'issued' && eligibility === 'not_eligible') below.push(`${participant.full_name} (${participant.certificate_number})`)
     }
   }
   if (saved) refreshSession(sessionId)
   const people = (count: number) => `${count} participant${count === 1 ? '' : 's'}`
+  // The certificate stays issued until an administrator revokes it. The person who saved hears about it here.
+  const revoke = below.length ? ` Check the issued certificate of ${below.slice(0, 5).join(', ')}${below.length > 5 ? ` and ${below.length - 5} more` : ''}: the result no longer meets the course rule. An administrator revokes a certificate.` : ''
   if (refused.length) {
     const separator = returnPath.includes('?') ? '&' : '?'
-    finish(`${returnPath}${separator}rows=${encodeURIComponent(encodeProblems(refused))}`, 'error', `Saved ${people(saved)}. Not saved: ${people(refused.length)}. Each row below shows its reason.`)
+    finish(`${returnPath}${separator}rows=${encodeURIComponent(encodeProblems(refused))}`, 'error', `Saved ${people(saved)}. Not saved: ${people(refused.length)}. Each row below shows its reason.${revoke}`)
   }
-  finish(returnPath, 'message', saved ? `Attendance saved for ${people(saved)}. Certificate eligibility is updated.${toPartial ? ` ${people(toPartial)} marked present attended less than the full time and now ${toPartial === 1 ? 'shows' : 'show'} as partial.` : ''}` : 'Nothing to save. No row was changed.')
+  finish(returnPath, 'message', saved ? `Attendance saved for ${people(saved)}. Certificate eligibility is updated.${toPartial ? ` ${people(toPartial)} marked present attended less than the full time and now ${toPartial === 1 ? 'shows' : 'show'} as partial.` : ''}${revoke}` : 'Nothing to save. No row was changed.')
 }
 
 export async function issueCertificateAction(formData: FormData) {

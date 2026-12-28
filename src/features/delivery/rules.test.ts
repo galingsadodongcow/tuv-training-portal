@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { monthCalendarDays, moveCalendarAnchor, sessionDateKey, weekCalendarDays } from './calendar'
-import { awaitsScheduling, formatMoment, hasIncompleteOutcome, sessionSeatSummary } from './rules'
+import { awaitsScheduling, formatMoment, hasIncompleteOutcome, isBookable, manilaStamp, refusalText, scheduledLines, sessionSeatSummary, tooEarly, transferTargetsFor } from './rules'
 import type { DeliveryOrderLine, DeliverySession, Participant, SessionReservation } from './types'
 
 const session = { id: 's1', capacity: 2 } as DeliverySession
@@ -86,5 +86,43 @@ describe('moments', () => {
   it('shows Manila time, also across midnight', () => {
     expect(formatMoment('2026-12-27T06:05:00Z')).toMatch(/Dec 27, 2026.*2:05\s?PM/i)
     expect(formatMoment('2026-12-31T20:30:00Z')).toMatch(/Jan 1, 2027.*4:30\s?AM/i)
+  })
+})
+
+describe('training rules of Wave 13J', () => {
+  it('writes Manila time for a spreadsheet', () => {
+    expect(manilaStamp('2026-12-27T16:02:00Z')).toBe('2026-12-28 00:02')
+    expect(manilaStamp(null)).toBeNull()
+  })
+
+  it('says a refused roster entry in plain words and keeps a sentence of the database', () => {
+    expect(refusalText('new row for relation "participants" violates check constraint "participants_phone_check"')).toBe('Phone must be 5 to 40 characters.')
+    expect(refusalText('duplicate key value violates unique constraint "participants_session_email_active_key"')).toBe('This email is already on the roster of this session.')
+    expect(refusalText('duplicate key value violates unique constraint "other_key"')).not.toContain('constraint')
+    expect(refusalText('Record a Go decision before starting the session')).toBe('Record a Go decision before starting the session')
+  })
+
+  it('names the training day only while it lies ahead, by the Manila date', () => {
+    const day = '2027-03-16T01:00:00Z'
+    expect(tooEarly(day, new Date('2027-03-15T15:59:00Z'))).toContain('2027')
+    expect(tooEarly(day, new Date('2027-03-15T16:01:00Z'))).toBeNull()
+  })
+
+  it('gives the line of a cancelled session back', () => {
+    const lines = scheduledLines([{ order_line_id: 'a', status: 'cancelled' }, { order_line_id: 'b', status: 'scheduled' }])
+    expect([lines.has('a'), lines.has('b')]).toEqual([false, true])
+  })
+
+  it('counts a session as bookable only while it is planned and has a seat', () => {
+    expect(isBookable({ status: 'open', go_status: 'go' }, 1)).toBe(true)
+    expect(isBookable({ status: 'open', go_status: 'go' }, 0)).toBe(false)
+    expect(isBookable({ status: 'cancelled', go_status: 'pending' }, 9)).toBe(false)
+    expect(isBookable({ status: 'scheduled', go_status: 'no_go' }, 9)).toBe(false)
+  })
+
+  it('offers no private session of another customer', () => {
+    const targets = [{ id: 'p', offering_type: 'public', order_id: null }, { id: 'own', offering_type: 'private', order_id: 'o1' }, { id: 'other', offering_type: 'private', order_id: 'o2' }] as DeliverySession[]
+    const orders = [{ id: 'o1', customer_id: 'c1' }, { id: 'o2', customer_id: 'c2' }]
+    expect(transferTargetsFor({ customer_id: 'c1' }, targets, orders).map((item) => item.id)).toEqual(['p', 'own'])
   })
 })

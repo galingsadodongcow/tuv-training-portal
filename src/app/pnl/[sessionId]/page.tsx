@@ -35,6 +35,10 @@ export default async function SessionPnlPage({
   const pnl = pnls.find((item) => item.session_id === sessionId)
   const course = delivery.courses.find((item) => item.id === session.course_id)
   const seats = sessionSeatSummary(session, delivery.participants, delivery.reservations)
+  const roster = delivery.participants.filter((item) => item.session_id === sessionId)
+  const attended = roster.filter((item) => ['present', 'partial'].includes(item.attendance_status)).length
+  // Once the session ran, the people who came count, not the reserved seats.
+  const people = session.status === 'completed' ? `${attended} attended, ${session.capacity} seats` : `${seats.occupied} of ${session.capacity} seats filled`
   const names = new Map(delivery.profiles.map((item) => [item.id, item.full_name]))
   const editable = pnl?.status !== 'signed' && session.status !== 'cancelled'
   const mayRevenue = editable && canConfirmRevenue(profile)
@@ -58,13 +62,13 @@ export default async function SessionPnlPage({
   return (
     <AppShell profile={profile} active="pnl">
       <div className="breadcrumb"><BackToList href="/pnl">PnL</BackToList><span>/</span><span>{displaySessionNumber(session.session_number)}</span></div>
-      <div className="page-heading"><div><h1>{course?.title}</h1><p>{displaySessionNumber(session.session_number)} · {formatSessionDate(session.starts_at)} · {seats.occupied} of {session.capacity} seats filled</p></div><span className={`workflow-status status-${pnl?.status ?? 'draft'}`} data-testid="pnl-stage" data-stage={stage}>{pnlStatusLabel(pnl, session.status)}</span></div>
+      <div className="page-heading"><div><h1>{course?.title}</h1><p>{displaySessionNumber(session.session_number)} · {formatSessionDate(session.starts_at)} · {people}</p></div><span className={`workflow-status status-${pnl?.status ?? 'draft'}`} data-testid="pnl-stage" data-stage={stage}>{pnlStatusLabel(pnl, session.status)}</span></div>
       <Notice message={notice.message} error={notice.error} />
       {pnl?.status === 'returned' ? <div className="alert alert-error"><strong>Returned:</strong> {pnl.return_reason}</div> : null}
 
       <div className="detail-layout">
         <section className="workspace-section" aria-labelledby="pnl-figures">
-          <div className="section-heading"><div><h2 id="pnl-figures">Figures: <span data-testid="pnl-basis">{figuresBasis(pnl)}</span></h2><p>Amounts in Philippine pesos. {delivered ? 'The session is completed, so confirmed figures are actual figures.' : 'The session is not completed yet. Figures entered now are a forecast and do not go to sign-off.'}</p></div><Link className="table-link" href={`/training/sessions/${session.id}`}>Open session</Link></div>
+          <div className="section-heading"><div><h2 id="pnl-figures">Figures: <span data-testid="pnl-basis">{figuresBasis(pnl)}</span></h2><p>Amounts in Philippine pesos. {session.status === 'cancelled' ? 'The session is cancelled. Its figures do not go to sign-off.' : delivered ? figuresBasis(pnl) === 'Actual PnL' ? 'Both teams confirmed the actual figures.' : 'The session is completed. The figures count as actual once both teams confirm them.' : 'The session is not completed yet. Figures entered now are a forecast and do not go to sign-off.'}</p></div><Link className="table-link" href={`/training/sessions/${session.id}`}>Open session</Link></div>
           <div className="table-wrap"><table><thead><tr><th>Item</th><th>Amount</th></tr></thead><tbody>
             <tr><td className="cell-strong">Revenue</td><td>{money(pnl?.revenue)}</td></tr>
             <tr><td>Order value of this session<span className="cell-subtitle">Confirmed seats and private order lines at their net price</span></td><td data-testid="pnl-order-value">{orderValue == null ? 'Not available' : money(orderValue)}</td></tr>

@@ -45,6 +45,50 @@ export function formatMoment(value: string): string {
   return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
+/** Date and time in Manila for a spreadsheet: 2027-03-16 09:00. Empty stays empty. */
+export function manilaStamp(value: string | null): string | null {
+  if (!value) return null
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
+}
+
+const ROSTER_RULES: [string, string][] = [
+  ['participants_phone_check', 'Phone must be 5 to 40 characters.'],
+  ['participants_email_check', 'Enter a complete email address, for example name@company.com.'],
+  ['participants_full_name_check', 'The name must be 2 to 160 characters.'],
+  ['participants_employee_reference_check', 'The employee reference has at most 80 characters.'],
+  ['participants_session_email_active_key', 'This email is already on the roster of this session.'],
+  ['participants_session_reference_active_key', 'This employee reference is already on the roster of this session.'],
+  ['Choose an active customer for an unreserved public registration', 'Choose the customer of this person, or a seat allocation.'],
+]
+
+/** A refusal of the database in the words of the page. The first line names a rule or is a sentence already. */
+export function refusalText(message: string): string {
+  const line = message.split('\n')[0]
+  const known = ROSTER_RULES.find(([part]) => line.includes(part))
+  if (known) return known[1]
+  return /violates (check|unique|foreign key|exclusion) constraint|violates row-level|duplicate key/.test(line) ? 'One value is not allowed or is already in use. Check the fields and save again.' : line
+}
+
+/** Said before and after a step that comes earlier than its training day. Null when the day is there. */
+export function tooEarly(moment: string, now = new Date()): string | null {
+  return manilaStamp(moment)!.slice(0, 10) > manilaStamp(now.toISOString())!.slice(0, 10) ? formatSessionDate(moment) : null
+}
+
+/** The order lines that hold a session. A cancelled session gives its line back. */
+export function scheduledLines(sessions: Pick<DeliverySession, 'order_line_id' | 'status'>[]): Set<string | null> {
+  return new Set(sessions.filter((item) => item.status !== 'cancelled').map((item) => item.order_line_id))
+}
+
+/** True while a new booking still fits: planned, not refused by a No-Go, and with a free seat. */
+export function isBookable(session: Pick<DeliverySession, 'status' | 'go_status'>, available: number): boolean {
+  return ['scheduled', 'open'].includes(session.status) && session.go_status !== 'no_go' && available > 0
+}
+
+/** Sessions a person moves to: the same course, still planned, and no private session of another customer. */
+export function transferTargetsFor(participant: Pick<Participant, 'customer_id'>, targets: DeliverySession[], orders: Pick<DeliveryOrder, 'id' | 'customer_id'>[]): DeliverySession[] {
+  return targets.filter((target) => target.offering_type !== 'private' || orders.find((item) => item.id === target.order_id)?.customer_id === participant.customer_id)
+}
+
 /** True when Operations still schedules a session of its own for this order line. The database refuses every other line. */
 export function awaitsScheduling(line: DeliveryOrderLine, order: Pick<DeliveryOrder, 'status'> | undefined, scheduledLineIds: Set<string | null>): boolean {
   return !!order && ['with_operations', 'fulfillment'].includes(order.status)
