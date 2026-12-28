@@ -1,12 +1,12 @@
 import { manilaDateKey } from '@/features/delivery/calendar'
 import { toCsv } from '@/features/exports/csv'
-import { filterItems, listItems, displayItemNumber, QUEUES, REMEDIATION_STATUS_LABELS, sortItems, SOURCE_CHECK_LABELS, type Queue } from '@/features/quality/remediation'
+import { filterItems, listItems, displayItemNumber, QUEUES, REMEDIATION_STATUS_LABELS, orderItems, SOURCE_CHECK_LABELS, type Queue } from '@/features/quality/remediation'
 import { getPeople, getQualityNow, getRemediationItems, hasRemediation } from '@/features/quality/remediationQueries'
 import { AREA_LABELS, SEVERITY_LABELS } from '@/features/quality/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canViewDataQuality } from '@/lib/permissions'
 
-/** The remediation register as a file, with the queue and filters of the page. Read only. */
+/** The remediation register as a file, with the queue, filters and order of the page. Read only. */
 export async function GET(request: Request) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) return new Response('Authentication required.', { status: 401 })
@@ -19,9 +19,9 @@ export async function GET(request: Request) {
   const names = new Map(people.map((person) => [person.id, person.full_name]))
   const name = (id: string | null) => (id ? names.get(id) ?? 'Unknown person' : '')
   const queue = QUEUES.includes(params.get('queue') as Queue) ? params.get('queue') as Queue : 'work'
-  const rows = sortItems(filterItems(listItems(register.items.filter((item) => now.areas.includes(item.area)), now.current, now.today), {
+  const rows = orderItems(filterItems(listItems(register.items.filter((item) => now.areas.includes(item.area)), now.current, now.today), {
     queue, department: params.get('department') ?? undefined, area: params.get('area') ?? undefined, owner: params.get('owner') ?? undefined, severity: params.get('severity') ?? undefined, search: params.get('q') ?? undefined,
-  }, profile.id))
+  }, profile.id), { sort: params.get('sort') ?? undefined, dir: params.get('dir') ?? undefined }, (id) => names.get(id))
   const csv = toCsv(rows, [
     { header: 'Item', value: (row) => displayItemNumber(row.item.item_number) },
     { header: 'Finding reference', value: (row) => row.item.finding_key },

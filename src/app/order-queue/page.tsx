@@ -4,6 +4,7 @@ import { AppShell } from '@/components/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FocusBox } from '@/components/ui/FocusBox'
 import { Notice } from '@/components/ui/Notice'
+import { SortTable, type SortColumn } from '@/components/ui/SortTable'
 import { currentManilaDate, formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
 import { filterQueue, operationsQueue, QUEUE_FILTERS, queueCounts, type QueueFilter } from '@/features/sales/operationsQueue'
 import { OpenButton } from '@/features/records/OpenButton'
@@ -16,6 +17,9 @@ export const metadata = { title: 'Order queue' }
 
 const PATH = '/order-queue'
 type Query = Record<string, string | undefined>
+/** Age counts from the moment Sales sent the order. The most urgent order is the one with the earliest requested start. */
+// The column shows the days an order waits, so the longest wait is the highest value.
+const ORDERS = [['waited.desc', 'Oldest first'], ['waited.asc', 'Newest first'], ['start.asc', 'Most urgent first']] as const
 
 const day = (dateKey: string | null) => dateKey ? formatCalendarDay(dateKey, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set'
 
@@ -41,7 +45,12 @@ export default async function OrderQueuePage({ searchParams }: { searchParams: P
   const waited = (days: number | null) => days === null ? 'Not sent' : days === 0 ? 'Sent today' : `${days} day${days === 1 ? '' : 's'}`
   // The oldest handoff this person decides without taking it from a colleague.
   const first = rows.find((row) => decides(row) && (row.group === 'unassigned' || row.mine))
-  const note = view === 'returned' ? 'Sales holds these orders. They come back here when Sales sends them again.' : view === 'accepted' ? 'The named person holds the order. A colleague takes over on the order page, with a reason.' : 'The oldest handoff is first. A handoff addressed to a colleague needs a reason to take over.'
+  const note = view === 'returned' ? 'Sales holds these orders. They come back here when Sales sends them again.' : view === 'accepted' ? 'The named person holds the order. A colleague takes over on the order page, with a reason.' : 'A handoff addressed to a colleague needs a reason to take over.'
+
+  const columns: SortColumn[] = [
+    { label: <span className="sr-only">Show</span> }, { label: 'Order', sort: 'order', kind: 'number' }, { label: 'Customer', sort: 'customer' }, { label: 'Sales owner', sort: 'owner', className: 'col-extra' },
+    { label: 'Requested start', sort: 'start', kind: 'due' }, view === 'returned' ? { label: 'Returned with' } : { label: 'Waiting', sort: 'waited', kind: 'number' }, { label: 'Held by', sort: 'holder' }, { label: 'Action', className: 'col-extra' },
+  ]
 
   return (
     <AppShell profile={profile} active="order-queue">
@@ -62,10 +71,8 @@ export default async function OrderQueuePage({ searchParams }: { searchParams: P
       <section className="workspace-section" aria-labelledby="queue-title">
         <h2 id="queue-title" className="sr-only">{QUEUE_FILTERS[view]}</h2>
         {shown.length === 0 ? <EmptyState>{view === 'all' ? 'No order waits for acceptance.' : 'No order in this view.'}</EmptyState> : (
-          <div className="table-wrap"><table className="stack-table record-table" aria-label={`Order queue, ${QUEUE_FILTERS[view]}`}><thead><tr>
-            <th scope="col"><span className="sr-only">Show</span></th><th scope="col">Order</th><th scope="col">Customer</th><th scope="col" className="col-extra">Sales owner</th><th scope="col">Requested start</th><th scope="col">{view === 'returned' ? 'Returned with' : 'Waiting'}</th><th scope="col">Held by</th><th scope="col" className="col-extra">Action</th>
-          </tr></thead><tbody>
-            {shown.map((row) => (
+          <SortTable name="order-queue" label={`Order queue, ${QUEUE_FILTERS[view]}`} className="stack-table record-table" columns={columns} usual="waited.desc" choices={ORDERS} extra={{ waited: 'number' }} rows={shown.map((row) => ({
+            id: row.order.id, sort: { order: row.order.order_number, customer: customerName.get(row.order.customer_id), owner: profileName.get(row.order.sales_owner_id), start: row.order.requested_start_date, waited: row.order.handoff_sent_at ? -Date.parse(row.order.handoff_sent_at) : null, holder: row.holderId ? profileName.get(row.holderId) : null }, row: (
               <tr key={row.order.id} data-open={`order:${row.order.id}`}>
                 <td className="cell-open"><OpenButton open={`order:${row.order.id}`} label={displayNumber('ORD', row.order.order_number)} /></td>
                 <td data-label="Order"><Link className="table-link code" href={`/sales/orders/${row.order.id}`}>{displayNumber('ORD', row.order.order_number)}</Link></td>
@@ -76,8 +83,7 @@ export default async function OrderQueuePage({ searchParams }: { searchParams: P
                 <td data-label="Held by">{row.group === 'returned' ? 'Sales' : row.holderId ? <>{profileName.get(row.holderId) ?? 'A colleague who is no longer active'}{row.mine ? <span className="cell-subtitle">You</span> : null}</> : <span className="workflow-status status-pending">Shared queue</span>}</td>
                 <td data-label="Action" className="cell-action col-extra"><Link className="button button-secondary button-small" href={`/sales/orders/${row.order.id}`} data-open={`order:${row.order.id}`} aria-label={`${decides(row) ? 'Review handoff' : 'Open order'} ${displayNumber('ORD', row.order.order_number)}`}>{decides(row) ? 'Review handoff' : 'Open order'}</Link></td>
               </tr>
-            ))}
-          </tbody></table></div>
+            ) }))} />
         )}
         <p className="list-note">{note}</p>
       </section>

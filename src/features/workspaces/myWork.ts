@@ -11,6 +11,8 @@ export interface WorkItem {
   owner: string
   /** Date key of the deadline, when the record has one. */
   due: string | null
+  /** The moment the work came in, as far as the record holds it: recorded, sent, released, or the last training day. A line for many records has none. */
+  since: string | null
   /** Label of the link that opens the place where the work is done. */
   action: string
   href: string
@@ -45,6 +47,16 @@ export function workWhen(item: Pick<WorkItem, 'due'>, today: string): WorkWhen {
 }
 
 const WHEN_ORDER: Record<WorkWhen, number> = { overdue: 0, today: 1, upcoming: 2, undated: 3 }
+
+/** Columns the work list sorts by. */
+export const WORK_COLUMNS = ['due', 'since', 'record', 'owner'] as const
+export type WorkColumn = (typeof WORK_COLUMNS)[number]
+export const WORK_ORDERS = [['due.asc', 'Most urgent first'], ['since.desc', 'Newest first'], ['since.asc', 'Oldest first']] as const
+
+/** The value of a line in a column. Due dates count up, so overdue lines come before today and later ones. */
+export function workValue(item: Pick<WorkItem, 'due' | 'since' | 'what' | 'owner'>, column: WorkColumn): string | null {
+  return column === 'since' ? item.since : column === 'record' ? item.what : column === 'owner' ? item.owner : item.due
+}
 
 /** Overdue first, then by due date. Items without a date keep the order they were built in. */
 export function sortWork<Item extends Pick<WorkItem, 'due'>>(items: Item[], today: string): Item[] {

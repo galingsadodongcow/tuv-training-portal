@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   if (!canViewAudit(profile.role)) return new Response('Not permitted.', { status: 403 })
   const params = new URL(request.url).searchParams
   const text = (key: string) => params.get(key) ?? undefined
-  const { events, profiles, references } = await getAuditExport({ q: text('q'), from: text('from'), to: text('to'), actor: text('actor'), module: text('module'), action: text('action'), entity: text('entity') })
+  const { events, profiles, references } = await getAuditExport({ q: text('q'), from: text('from'), to: text('to'), actor: text('actor'), module: text('module'), action: text('action'), entity: text('entity'), dir: text('dir') })
   const people = new Map(profiles.map((item) => [item.id, item]))
   const csv = toCsv(events, [
     { header: 'Entry', value: (row) => row.id },

@@ -19,4 +19,5 @@ export interface BidRequest {
   submitted_at: string | null
   outcome_reason: string | null
   version: number
+  created_at?: string
 }

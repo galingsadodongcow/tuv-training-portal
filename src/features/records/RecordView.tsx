@@ -7,7 +7,7 @@ import { ActionForm } from '@/components/ui/ActionForm'
 import { Notice } from '@/components/ui/Notice'
 import { RecordSelect } from '@/components/ui/RecordSelect'
 import { SubmitButton } from '@/components/ui/SubmitButton'
-import { listAddress } from '@/lib/listMemory'
+import { LIST_ORDER, listAddress } from '@/lib/listMemory'
 import {
   assignInquiryAction, claimInquiryAction, convertQuotationAction, createQuotationAction, qualifyInquiryAction, transitionOrderAction,
   transitionQuotationAction, updateFollowUpAction, updateSapNumberAction, closeLeadAction,
@@ -82,7 +82,11 @@ function neighbours(name: string): string {
   const after = names[place.index] === place.name ? place.index + 1 : place.index
   return `${names[place.index - 1] ?? ''} ${names[after] ?? ''}`
 }
-const never = () => () => {}
+/** A table that sorts on the page changes the neighbours without a new address. */
+const onListOrder = (changed: () => void) => {
+  window.addEventListener(LIST_ORDER, changed)
+  return () => window.removeEventListener(LIST_ORDER, changed)
+}
 
 type State = { for: string; record: RecordDetail | null; failed: '' | 'gone' | 'unreachable' | 'signed-out'; old?: boolean }
 
@@ -147,7 +151,7 @@ export default function RecordView({ open, address, onClose, onShow, onPlaced, o
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const [previous, next] = useSyncExternalStore(never, () => neighbours(name)).split(' ')
+  const [previous, next] = useSyncExternalStore(onListOrder, () => neighbours(name)).split(' ')
   const step = (to: string) => {
     if (!to || busy) return
     const link = document.querySelector<HTMLElement>(`tr[data-open="${to}"] a[data-open="${to}"]`) ?? document.querySelector<HTMLElement>(`a[data-open="${to}"]`)

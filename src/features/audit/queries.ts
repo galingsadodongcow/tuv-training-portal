@@ -10,7 +10,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const pad = (prefix: string, value: number) => `${prefix}-${String(value).padStart(5, '0')}`
 
-/** The entries of a view in the address, newest first. The page on screen and its export use the same filters. */
+/** The entries of a view in the address, in the order it names, newest first by default. The page on screen and its export use the same filters. */
 async function auditQuery(supabase: Supabase, filters: AuditFilters) {
   const search = filterText(filters.q ?? '')
   const byNumber = search ? numberSearch(search) : null
@@ -36,7 +36,8 @@ async function auditQuery(supabase: Supabase, filters: AuditFilters) {
     if (filters.entity && AUDIT_ENTITIES.includes(filters.entity)) query = query.eq('entity_type', filters.entity)
     if (numberedId) query = query.or(`entity_id.eq.${numberedId},details->>session_id.eq.${numberedId}`)
     else if (search) query = query.or(`reason.ilike.*${search}*,action.ilike.*${search}*,entity_id.ilike.*${search}*`)
-    return query.order('occurred_at', { ascending: false }).order('id', { ascending: false })
+    const ascending = filters.dir === 'asc'
+    return query.order('occurred_at', { ascending }).order('id', { ascending })
   }
 }
 

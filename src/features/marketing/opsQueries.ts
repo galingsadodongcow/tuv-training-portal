@@ -82,7 +82,8 @@ export async function getRequestPage(filter: RequestFilter, sort: { column: stri
     if (parts.length) query = query.or(parts.join(','))
   }
   const from = (page - 1) * size
-  const result = await query.order(sort.column, { ascending: sort.ascending }).order('id').range(from, from + size - 1)
+  // Requests of the same priority or status stand by due date.
+  const result = await query.order(sort.column, { ascending: sort.ascending }).order('needed_by').order('id').range(from, from + size - 1)
   // A page past the end is not an error. The caller shows the last page instead.
   if (result.error && (result.error as { code?: string }).code === 'PGRST103') return { rows: [], total: result.count ?? 0 }
   return { rows: rows<OpsRequest>(result, 'Marketing requests'), total: result.count ?? 0 }

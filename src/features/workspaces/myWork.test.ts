@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { filterWork, groupedLine, sortWork, workCounts, workWhen, type WorkItem } from './myWork'
+import { sortRows } from '../../lib/listState'
+import { filterWork, groupedLine, sortWork, WORK_ORDERS, workCounts, workValue, workWhen, type WorkItem } from './myWork'
 
 const today = '2027-03-10'
 const item = (id: string, due: string | null, extra: Partial<WorkItem> = {}): WorkItem => ({
-  id, queue: 'sales', what: id, context: null, why: 'Follow up', owner: 'You', due, action: 'Open', href: '/', waiting: false, ...extra,
+  id, queue: 'sales', what: id, context: null, why: 'Follow up', owner: 'You', due, since: null, action: 'Open', href: '/', waiting: false, ...extra,
 })
 
 describe('workWhen', () => {
@@ -23,6 +24,17 @@ describe('sortWork', () => {
   it('puts overdue first, then today, then upcoming by date, then undated in their own order', () => {
     const sorted = sortWork([item('none-1', null), item('later', '2027-04-01'), item('today', today), item('old', '2027-01-05'), item('none-2', null), item('soon', '2027-03-12'), item('older', '2026-12-30')], today)
     expect(sorted.map((entry) => entry.id)).toEqual(['older', 'old', 'today', 'soon', 'later', 'none-1', 'none-2'])
+  })
+})
+
+describe('the orders of the work list', () => {
+  const list = [item('b', '2027-04-01', { since: '2027-03-09T01:00:00Z' }), item('a', null, { since: '2027-01-02T01:00:00Z' }), item('c', '2027-01-05', { since: '2027-03-01T01:00:00Z' }), item('many', null)]
+  it('offers the same order as the usual one, newest and oldest first, and leaves undated lines at the end', () => {
+    const order = (value: string) => { const [column, dir] = value.split('.'); return sortRows(list, (entry) => workValue(entry, column as 'due'), dir as 'asc').map((entry) => entry.id) }
+    expect(WORK_ORDERS.map(([value]) => value)).toEqual(['due.asc', 'since.desc', 'since.asc'])
+    expect(order('due.asc')).toEqual(sortWork(list, today).map((entry) => entry.id))
+    expect(order('since.desc')).toEqual(['b', 'c', 'a', 'many'])
+    expect(order('since.asc')).toEqual(['a', 'c', 'b', 'many'])
   })
 })
 

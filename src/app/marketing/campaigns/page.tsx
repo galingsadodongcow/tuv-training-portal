@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
+import { SortSelect } from '@/components/ui/SortSelect'
 import { currentManilaDate, formatCalendarDay } from '@/features/delivery/calendar'
 import { CampaignForm } from '@/features/marketing/CampaignForm'
 import { CAMPAIGN_CHANNELS, CAMPAIGN_STATUSES, CAMPAIGN_STATUS_CLASS, CAMPAIGN_STATUS_LABELS, campaignRatios, displayCampaignNumber, type Campaign, type CampaignResult, type CampaignStatus, type Ratio } from '@/features/marketing/campaigns'
@@ -25,6 +26,7 @@ const VIEWS = ['directory', 'performance', 'tracking'] as const
 type View = (typeof VIEWS)[number]
 const WHEN = { running: 'Running today', upcoming: 'Starts later', ended: 'Ended' } as const
 const COLUMNS = ['campaign', 'channel', 'starts', 'status', 'budget', 'leads', 'orders'] as const
+const ORDERS = [['starts.desc', 'Latest start first'], ['starts.asc', 'Earliest start first'], ['orders.desc', 'Most orders first'], ['leads.desc', 'Most leads first'], ['budget.desc', 'Highest budget first'], ['campaign.asc', 'Name, A to Z']] as const
 
 type Query = Partial<Record<'view' | 'q' | 'status' | 'channel' | 'owner' | 'when' | 'sort' | 'dir' | 'page' | 'new' | 'message' | 'error', string>>
 
@@ -88,14 +90,15 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   const place: Query = { view: view === 'directory' ? undefined : view, q: query.q, status: query.status, channel: channel || undefined, owner: owner || undefined, when: timing || undefined, sort: query.sort, dir: query.dir, page: query.page }
   const sortProps = { path: PATH, query: place, state }
   const filtered = Boolean(needle || status || channel || owner || timing)
-  const item = (label: string, value: number, changes: Query) => <Link key={label} href={listHref(PATH, { view: view === 'directory' ? undefined : view, ...changes })} className={`summary-item${value === 0 ? ' summary-item-empty' : ''}`} scroll={false}><strong>{value}</strong> {label}</Link>
+  const item = (label: string, value: number, changes: Query) => <Link key={label} href={listHref(PATH, { view: view === 'directory' ? undefined : view, ...changes, sort: query.sort, dir: query.dir })} className={`summary-item${value === 0 ? ' summary-item-empty' : ''}`} scroll={false}><strong>{value}</strong> {label}</Link>
   const nameCell = (campaign: Campaign) => <><Link className="code table-link" href={`${PATH}/${campaign.id}`}>{displayCampaignNumber(campaign.campaign_number)}</Link><span className="cell-title">{campaign.name}</span><span className="cell-subtitle">{campaign.code} · {CAMPAIGN_CHANNELS[campaign.channel]}</span></>
-  const filters = <AutoFilters path={PATH} keep={{ view: view === 'directory' ? undefined : view, sort: query.sort, dir: query.dir }} label="Find campaigns">
+  const filters = <AutoFilters path={PATH} keep={{ view: view === 'directory' ? undefined : view }} label="Find campaigns">
     <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Number, code, name, reference" /></label>
     <label className="field"><span>Status</span><select name="status" defaultValue={status}><option value="">All</option><option value="open">Not closed</option>{CAMPAIGN_STATUSES.map((key) => <option key={key} value={key}>{CAMPAIGN_STATUS_LABELS[key]}</option>)}</select></label>
     <label className="field"><span>Channel</span><select name="channel" defaultValue={channel}><option value="">All</option>{Object.entries(CAMPAIGN_CHANNELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
     <label className="field"><span>Owner</span><select name="owner" defaultValue={owner}><option value="">Anyone</option>{people.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</select></label>
     <label className="field"><span>Dates</span><select name="when" defaultValue={timing}><option value="">Any</option>{Object.entries(WHEN).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+    <SortSelect state={state} usual="starts.desc" choices={ORDERS} />
     {filtered ? <Link className="button button-secondary" href={listHref(PATH, { view: view === 'directory' ? undefined : view })}>Reset</Link> : null}
   </AutoFilters>
   const empty = <EmptyState>{counts.all === 0 ? 'No campaign is on record yet.' : 'No campaign matches this view.'}</EmptyState>
@@ -119,8 +122,8 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
         </nav>
         {filters}
         {page.total === 0 ? empty : <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
-          <SortHeader {...sortProps} column="campaign">Campaign</SortHeader><th scope="col">Owner</th><SortHeader {...sortProps} column="starts">Dates</SortHeader><SortHeader {...sortProps} column="status">Status</SortHeader>
-          <SortHeader {...sortProps} column="budget">Budget and spend</SortHeader><SortHeader {...sortProps} column="leads">Leads</SortHeader><SortHeader {...sortProps} column="orders">Orders</SortHeader>
+          <SortHeader {...sortProps} column="campaign">Campaign</SortHeader><th scope="col">Owner</th><SortHeader {...sortProps} column="starts" kind="date">Dates</SortHeader><SortHeader {...sortProps} column="status">Status</SortHeader>
+          <SortHeader {...sortProps} column="budget" kind="number">Budget and spend</SortHeader><SortHeader {...sortProps} column="leads" kind="number">Leads</SortHeader><SortHeader {...sortProps} column="orders" kind="number">Orders</SortHeader>
         </tr></thead><tbody>{page.rows.map((campaign) => <tr key={campaign.id}>
           <td data-label="Campaign">{nameCell(campaign)}</td>
           <td data-label="Owner">{campaign.owner_id ? names.get(campaign.owner_id) ?? 'Former Marketing owner' : <span className="cell-urgent">No owner</span>}</td>
@@ -145,7 +148,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
         </nav>
         {filters}
         {page.total === 0 ? empty : <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
-          <SortHeader {...sortProps} column="campaign">Campaign</SortHeader><SortHeader {...sortProps} column="leads">Leads</SortHeader><th scope="col">Qualified</th><th scope="col">Quotations</th><SortHeader {...sortProps} column="orders">Orders</SortHeader>
+          <SortHeader {...sortProps} column="campaign">Campaign</SortHeader><SortHeader {...sortProps} column="leads" kind="number">Leads</SortHeader><th scope="col">Qualified</th><th scope="col">Quotations</th><SortHeader {...sortProps} column="orders" kind="number">Orders</SortHeader>
           <th scope="col">Booking value</th><th scope="col">Lead-to-customer conversion</th><th scope="col">Orders per lead</th><th scope="col">Cost per lead</th><th scope="col">Cost per order</th><th scope="col">Booking value per spend</th>
         </tr></thead><tbody>{page.rows.map((campaign) => { const row = result(campaign); const ratios = campaignRatios(campaign, row); return <tr key={campaign.id}>
           <td data-label="Campaign">{nameCell(campaign)}</td>

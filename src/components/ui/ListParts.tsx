@@ -1,13 +1,16 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { listHref, type ListState, type Page } from '@/lib/listState'
+import { firstDirection, listHref, type ListState, type Page, type SortKind } from '@/lib/listState'
 
 type Query = Record<string, string | undefined>
 
-/** A column heading that sorts the list. A second use of the same heading turns the order around. */
-export function SortHeader<Key extends string>({ path, query, state, column, className, children }: { path: string; query: Query; state: ListState<Key>; column: Key; className?: string; children: ReactNode }) {
+/**
+ * A column heading that sorts the list. The first use starts at the end that matters for its kind:
+ * names from A, dates from the newest, due dates from the soonest. A second use turns the order around.
+ */
+export function SortHeader<Key extends string>({ path, query, state, column, kind = 'text', className, children }: { path: string; query: Query; state: ListState<Key>; column: Key; kind?: SortKind; className?: string; children: ReactNode }) {
   const active = state.sort === column
-  const next = active && state.dir === 'asc' ? 'desc' : 'asc'
+  const next = active ? (state.dir === 'asc' ? 'desc' : 'asc') : firstDirection(kind)
   return (
     <th scope="col" className={className} aria-sort={active ? (state.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
       <Link className="sort-link" href={listHref(path, query, { sort: column, dir: next, page: '1' })} scroll={false}>

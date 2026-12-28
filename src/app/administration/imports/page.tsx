@@ -4,6 +4,7 @@ import { AppShell } from '@/components/AppShell'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Notice } from '@/components/ui/Notice'
+import { SortTable } from '@/components/ui/SortTable'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
 import { MAX_IMPORT_ROWS } from '@/features/marketing/importing'
@@ -48,20 +49,14 @@ export default async function SetupImportsPage({ searchParams }: { searchParams:
     const fields = SETUP_FIELDS[batch.kind]
     const open = batch.status === 'preview'
     const table = (
-      <div className="table-wrap"><table className="stack-table">
-        <caption className="sr-only">Rows of the file with what the portal would do with each.</caption>
-        <thead><tr>{open ? <th scope="col">Record</th> : null}<th scope="col">Row</th>{fields.map((field) => <th key={field.key} scope="col">{field.label}</th>)}<th scope="col">Result</th><th scope="col">What happens</th>{open ? null : <th scope="col">Outcome</th>}</tr></thead>
-        <tbody>{shown.map((row) => (
-          <tr key={row.id}>
+      <SortTable name={`setup-import-rows-${batch.kind}`} className="stack-table" caption="Rows of the file with what the portal would do with each." columns={[...(open ? [{ label: 'Record' }] : []), { label: 'Row', sort: 'row', kind: 'number' as const }, ...fields.map((field) => ({ label: field.label })), { label: 'Result', sort: 'result' }, { label: 'What happens' }, ...(open ? [] : [{ label: 'Outcome' }])]} usual="row.asc" rows={shown.map((row) => ({ id: row.id, sort: { row: row.row_number, result: SETUP_STATUS_LABELS[row.status] }, row: (<tr>
             {open ? <td data-label="Record">{RECORDABLE.includes(row.status) && row.decision === 'pending' ? <input type="checkbox" name="row" value={row.id} aria-label={`Record row ${row.row_number}`} /> : <span aria-hidden="true">—</span>}</td> : null}
             <td data-label="Row">{row.row_number}</td>
             {fields.map((field) => <td key={field.key} data-label={field.label}>{row.source[field.key] || '—'}</td>)}
             <td data-label="Result"><span className={`status ${ROW_STYLE[row.status]}`}>{SETUP_STATUS_LABELS[row.status]}</span></td>
             <td data-label="What happens">{row.message ?? '—'}</td>
             {open ? null : <td data-label="Outcome">{DECISION_LABELS[row.decision]}</td>}
-          </tr>
-        ))}</tbody>
-      </table></div>
+          </tr>) }))} />
     )
     preview = (
       <section className="workspace-section" aria-labelledby="batch-title">
@@ -139,19 +134,13 @@ export default async function SetupImportsPage({ searchParams }: { searchParams:
           ) : null}
           <h3 style={{ marginTop: 22 }}>History</h3>
           {history.batches.filter((item) => item.kind === kind).length === 0 ? <EmptyState>No file has been read for this import.</EmptyState> : (
-            <div className="table-wrap"><table className="stack-table">
-              <caption className="sr-only">Files read for this import, newest first.</caption>
-              <thead><tr><th scope="col">Import</th><th scope="col">File</th><th scope="col" className="numeric">Rows</th><th scope="col">Read</th><th scope="col">State</th></tr></thead>
-              <tbody>{history.batches.filter((item) => item.kind === kind).map((item) => (
-                <tr key={item.id} aria-current={opened?.batch.id === item.id ? 'true' : undefined}>
+            <SortTable name={`setup-imports-${kind}`} className="stack-table" caption="Files read for this import." columns={[{ label: 'Import', sort: 'import', kind: 'date' }, { label: 'File', sort: 'file' }, { label: 'Rows', sort: 'rows', kind: 'number', className: 'numeric' }, { label: 'Read', sort: 'read', kind: 'date' }, { label: 'State', sort: 'state' }]} usual="import.desc" rows={history.batches.filter((item) => item.kind === kind).map((item) => ({ id: item.id, sort: { import: item.batch_number, file: item.file_name, rows: item.row_count, read: item.created_at, state: BATCH_STATUS[item.status].label }, row: (<tr aria-current={opened?.batch.id === item.id ? 'true' : undefined}>
                   <td data-label="Import"><Link className="cell-title" href={`${PATH}?kind=${kind}&batch=${item.id}`} scroll={false}>{displaySetupBatch(item.batch_number)}</Link></td>
                   <td data-label="File">{item.file_name}</td>
                   <td data-label="Rows" className="numeric">{item.row_count}</td>
                   <td data-label="Read">{moment(item.created_at)}</td>
                   <td data-label="State"><span className={`status ${BATCH_STATUS[item.status].style}`}>{BATCH_STATUS[item.status].label}</span></td>
-                </tr>
-              ))}</tbody>
-            </table></div>
+                </tr>) }))} />
           )}
         </section>
       ) : null}

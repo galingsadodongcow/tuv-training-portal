@@ -76,7 +76,7 @@ export function buildMatrix(courses: MatrixCourse[], trainers: MatrixTrainer[], 
   return { cells, courses: courseLines, trainers: trainerLines.sort((a, b) => Number(b.trainer.is_active) - Number(a.trainer.is_active) || a.trainer.name.localeCompare(b.trainer.name)) }
 }
 
-const COVERAGE_RANK: Record<Coverage, number> = { none: 0, single: 1, covered: 2 }
+export const COVERAGE_RANK: Record<Coverage, number> = { none: 0, single: 1, covered: 2 }
 
 /** Courses with planned sessions and the thinnest cover first. */
 export function sortCourseLines(lines: CourseLine[]): CourseLine[] {

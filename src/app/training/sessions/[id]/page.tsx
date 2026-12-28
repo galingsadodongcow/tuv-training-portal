@@ -6,6 +6,7 @@ import { AppShell } from '@/components/AppShell'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Notice } from '@/components/ui/Notice'
+import { SortTable } from '@/components/ui/SortTable'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import {
   addScheduleBlockAction,
@@ -44,6 +45,8 @@ import { getCurrentProfile } from '@/lib/auth/profile'
 import { canManageDelivery, canSignCertificates, canViewDelivery } from '@/lib/permissions'
 
 export const metadata = { title: 'Session' }
+
+const ROSTER_ORDERS = [['participant.asc', 'Name, A to Z'], ['registered.desc', 'Newest first'], ['registered.asc', 'Oldest first']] as const
 
 function dateTimeLocal(value: string): string {
   return (manilaStamp(value) ?? '').replace(' ', 'T')
@@ -186,7 +189,7 @@ export default async function SessionDetailPage({
             </div>
           </section>
 
-          {reservations.length ? <section className="workspace-section" aria-labelledby="reservation-title"><div className="section-heading"><div><h2 id="reservation-title">Commercial seat reservations</h2><p>Reserved seats count once; named participants consume the matching allocation.</p></div></div><div className="table-wrap"><table className="stack-table"><thead><tr><th>Order</th><th>Requested</th><th>Confirmed</th><th>Waitlisted</th><th>Status</th></tr></thead><tbody>{reservations.map((reservation) => { const line = workspace.orderLines.find((item) => item.id === reservation.order_line_id); const reservationOrder = workspace.orders.find((item) => item.id === line?.order_id); return <tr key={reservation.id}><td data-label="Order">{reservationOrder ? displayNumber('ORD', reservationOrder.order_number) : '—'}</td><td data-label="Requested">{reservation.requested_seats}</td><td data-label="Confirmed">{reservation.confirmed_seats}</td><td data-label="Waitlisted">{reservation.waitlisted_seats}</td><td data-label="Status"><span className={`workflow-status status-${reservation.status}`}>{reservation.status}</span></td></tr> })}</tbody></table></div></section> : null}
+          {reservations.length ? <section className="workspace-section" aria-labelledby="reservation-title"><div className="section-heading"><div><h2 id="reservation-title">Commercial seat reservations</h2><p>Reserved seats count once; named participants consume the matching allocation.</p></div></div><SortTable name="session-reservations" className="stack-table" columns={[{ label: 'Order', sort: 'order', kind: 'date' }, { label: 'Requested', sort: 'requested', kind: 'number' }, { label: 'Confirmed', sort: 'confirmed', kind: 'number' }, { label: 'Waitlisted', sort: 'waitlisted', kind: 'number' }, { label: 'Status', sort: 'status' }]} rows={reservations.map((reservation) => { const line = workspace.orderLines.find((item) => item.id === reservation.order_line_id); const reservationOrder = workspace.orders.find((item) => item.id === line?.order_id); return { id: reservation.id, sort: { order: reservationOrder?.order_number, requested: reservation.requested_seats, confirmed: reservation.confirmed_seats, waitlisted: reservation.waitlisted_seats, status: reservation.status }, row: <tr><td data-label="Order">{reservationOrder ? displayNumber('ORD', reservationOrder.order_number) : '—'}</td><td data-label="Requested">{reservation.requested_seats}</td><td data-label="Confirmed">{reservation.confirmed_seats}</td><td data-label="Waitlisted">{reservation.waitlisted_seats}</td><td data-label="Status"><span className={`workflow-status status-${reservation.status}`}>{reservation.status}</span></td></tr> } })} /></section> : null}
         </div>
 
         {canManage && !['scheduled', 'open', 'in_progress'].includes(session.status) ? (
@@ -223,9 +226,7 @@ export default async function SessionDetailPage({
           <section className="workspace-section" aria-labelledby="roster-title">
             <div className="section-heading"><div><h2 id="roster-title">Participant roster</h2><p>Seats and registrations. Attendance and certificates sit on the next tab.</p></div><Link prefetch={false} className="button button-secondary button-small" href={`/api/exports/participants?session=${session.id}`}>Export roster</Link></div>
             {roster.length === 0 ? <EmptyState>No participants are registered.</EmptyState> : (
-              <div className="table-wrap"><table className="roster-table stack-table"><thead><tr><th>Participant</th><th>Employee ref</th><th>Seat</th>{canManage ? <th>Actions</th> : null}</tr></thead><tbody>
-                {roster.map((participant) => (
-                  <tr key={participant.id}>
+              <SortTable name="session-roster" className="roster-table stack-table" columns={[{ label: 'Participant', sort: 'participant' }, { label: 'Employee ref', sort: 'reference' }, { label: 'Seat', sort: 'seat' }, ...(canManage ? [{ label: 'Actions' }] : [])]} usual="participant.asc" choices={ROSTER_ORDERS} extra={{ registered: 'date' }} rows={roster.map((participant) => ({ id: participant.id, sort: { participant: participant.full_name, registered: participant.participant_number, reference: participant.employee_reference, seat: words(participant.status) }, row: (<tr>
                     <td data-label="Participant"><span className="code">{displayParticipantNumber(participant.participant_number)}</span><span className="cell-title">{participant.full_name}</span><span className="cell-subtitle">{participant.email ?? participant.phone ?? 'No contact detail'}</span></td>
                     <td data-label="Employee ref">{participant.employee_reference ?? '—'}</td>
                     <td data-label="Seat"><span className={`workflow-status status-${participant.status}`}>{words(participant.status)}</span>{waitlist?.has(participant.id) ? <span className="cell-subtitle">Place {waitlist.get(participant.id)?.position} in line{participant.order_line_id ? ' for its order' : ''}{waitlist.get(participant.id)?.movedForward ? ', moved forward' : ''}</span> : null}</td>
@@ -243,9 +244,7 @@ export default async function SessionDetailPage({
                         {participant.certificate_status === 'issued' ? <p className="action-note">A new name replaces certificate {participant.certificate_number}. The old number is revoked and a new certificate is issued.</p> : null}
                         <SubmitButton className="button-small">Save correction</SubmitButton></ActionForm></details> : null}
                     </div></td> : null}
-                  </tr>
-                ))}
-              </tbody></table></div>
+                  </tr>) }))} />
             )}
           </section>
 
@@ -286,18 +285,14 @@ export default async function SessionDetailPage({
                 <div className="sheet-actions"><SubmitButton pendingLabel="Saving attendance…">Save attendance</SubmitButton><p className="action-note">Only changed rows are saved. A refused row shows its reason and does not hold back the other rows.</p></div>
               </ActionForm>
             ) : (
-              <div className="table-wrap"><table><thead><tr><th>Participant</th><th>Attendance</th><th>Minutes</th><th>Assessment</th><th>Score</th></tr></thead><tbody>
-                {sheetRows.map((participant) => <tr key={participant.id}><td><span className="cell-title">{participant.full_name}</span><span className="cell-subtitle">{displayParticipantNumber(participant.participant_number)}</span></td><td><span className={`workflow-status status-${participant.attendance_status}`}>{attendanceLabel(participant.attendance_status, details?.get(participant.id))}</span></td><td>{participant.attended_minutes ?? '—'}</td><td>{words(participant.assessment_status)}</td><td>{participant.assessment_score !== null ? `${participant.assessment_score}%` : '—'}</td></tr>)}
-              </tbody></table></div>
+              <SortTable name="session-attendance" columns={[{ label: 'Participant', sort: 'participant' }, { label: 'Attendance', sort: 'attendance' }, { label: 'Minutes', sort: 'minutes', kind: 'number' }, { label: 'Assessment', sort: 'assessment' }, { label: 'Score', sort: 'score', kind: 'number' }]} usual="participant.asc" rows={sheetRows.map((participant) => ({ id: participant.id, sort: { participant: participant.full_name, attendance: attendanceLabel(participant.attendance_status, details?.get(participant.id)), minutes: participant.attended_minutes, assessment: words(participant.assessment_status), score: participant.assessment_score }, row: <tr><td><span className="cell-title">{participant.full_name}</span><span className="cell-subtitle">{displayParticipantNumber(participant.participant_number)}</span></td><td><span className={`workflow-status status-${participant.attendance_status}`}>{attendanceLabel(participant.attendance_status, details?.get(participant.id))}</span></td><td>{participant.attended_minutes ?? '—'}</td><td>{words(participant.assessment_status)}</td><td>{participant.assessment_score !== null ? `${participant.assessment_score}%` : '—'}</td></tr> }))} />
             )}
           </section>
 
           <section className="workspace-section" aria-labelledby="certificate-title">
             <div className="section-heading"><div><h2 id="certificate-title">Certificates</h2><p data-testid="attendance-rule">{minutesDecide ? `${attendanceRuleText(attendanceRule, durationMinutes)}${assessed ? ' A passed assessment is also needed.' : ' This course has no assessment.'}` : <>{assessed ? 'A participant is ready after attendance on all days and a passed assessment.' : 'A participant is ready after attendance on all days. This course has no assessment.'}{workspace.decisionRule ? ' After missed time a manager decides.' : ''}</>}{workspace.signoffRule ? ' A manager signs off before certificates are issued.' : ''}{signoff?.signed_at ? ` Signed off by ${nameOf(signoff.signed_by)} on ${formatMoment(signoff.signed_at)}.` : ''}</p></div></div>
             {certificateRows.length === 0 ? <EmptyState>{cancelled ? 'A cancelled session gives no certificates.' : 'No certificate is ready yet.'}</EmptyState> : (
-              <div className="table-wrap"><table><thead><tr><th>Participant</th><th>Status</th><th>Certificate</th>{canManage || canSign ? <th>Actions</th> : null}</tr></thead><tbody>
-                {certificateRows.map((participant) => (
-                  <tr key={participant.id}>
+              <SortTable name="session-certificates" columns={[{ label: 'Participant', sort: 'participant' }, { label: 'Status', sort: 'status', kind: 'rank' as const }, { label: 'Certificate', sort: 'issued', kind: 'date' as const }, ...(canManage || canSign ? [{ label: 'Actions' }] : [])]} usual="participant.asc" rows={certificateRows.map((participant) => ({ id: participant.id, sort: { participant: participant.full_name, status: awaitsDecision(participant) ? 0 : participant.certificate_status === 'eligible' ? 1 : 2, issued: participant.certificate_issued_at }, row: (<tr>
                     <td><span className="cell-title">{participant.full_name}</span><span className="cell-subtitle">{displayParticipantNumber(participant.participant_number)}</span></td>
                     <td>{awaitsDecision(participant) ? <><span className="workflow-status status-pending">Pending Manager review</span><span className="cell-subtitle">{(participant.attended_minutes ?? 0).toLocaleString()} of {durationMinutes.toLocaleString()} minutes. A manager decides.</span></> : minutesDecide ? <><span className={`workflow-status status-${participant.certificate_status}`}>{CERTIFICATION_LABEL[certificationState(participant, attendanceRule)]}</span><span className="cell-subtitle">{attendanceLabel(participant.attendance_status, details?.get(participant.id))}, {(participant.attended_minutes ?? 0).toLocaleString()} of {durationMinutes.toLocaleString()} minutes</span></> : <span className={`workflow-status status-${participant.certificate_status}`}>{words(participant.certificate_status)}</span>}{decisionOf.has(participant.id) ? <span className="cell-subtitle">Granted after missed time by {nameOf(decisionOf.get(participant.id)?.decided_by)}: {decisionOf.get(participant.id)?.reason}</span> : null}</td>
                     <td>{participant.certificate_number ? <Link className="table-link code" href={`/certificates/${participant.id}`}>{participant.certificate_number}</Link> : '—'}</td>
@@ -309,9 +304,7 @@ export default async function SessionDetailPage({
                       {awaitsDecision(participant) ? <details><summary>Grant certificate</summary><ActionForm name={`grant-${participant.id}`} action={grantPartialCertificateAction} className="action-form"><input type="hidden" name="session_id" value={session.id} />{tabField}<input type="hidden" name="participant_id" value={participant.id} /><label className="field"><span>Reason <em>required</em></span><input name="reason" minLength={5} maxLength={500} required /></label><SubmitButton className="button-small">Grant certificate</SubmitButton></ActionForm></details> : null}
                       {decisionOf.has(participant.id) && participant.certificate_status === 'eligible' ? <ActionForm name={`withdraw-${participant.id}`} action={withdrawPartialCertificateAction}><input type="hidden" name="session_id" value={session.id} />{tabField}<input type="hidden" name="participant_id" value={participant.id} /><SubmitButton className="button-quiet button-small" aria-label={`Withdraw decision for ${participant.full_name}`}>Withdraw decision</SubmitButton></ActionForm> : null}
                     </div></td> : null}
-                  </tr>
-                ))}
-              </tbody></table></div>
+                  </tr>) }))} />
             )}
           </section>
         </>

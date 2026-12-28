@@ -259,9 +259,9 @@ td > .table-link:hover, td > .row-actions > .table-link:hover { text-decoration:
 .report-subheading { margin: 22px 0 10px; }
 .report-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .report-detail-grid .workspace-section { min-width: 0; }
-.report-follow-up-list { display: grid; border: 1px solid var(--line); background: white; }
+.report-follow-up-list { display: grid; margin: 0; padding: 0; border: 1px solid var(--line); background: white; list-style: none; }
 .report-follow-up { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 16px; color: inherit; text-decoration: none; }
-.report-follow-up + .report-follow-up { border-top: 1px solid var(--line); }
+.report-follow-up-list li + li { border-top: 1px solid var(--line); }
 a.report-follow-up:hover { background: var(--tint); }
 .report-follow-up > div { display: grid; gap: 4px; }
 .report-follow-up > div:first-child strong { color: var(--navy); font-size: var(--text-sm); }
@@ -793,16 +793,24 @@ a.timeline-item:hover { background: var(--tint); }
 .summary-item strong { color: var(--navy); font-variant-numeric: tabular-nums; }
 .summary-item:hover { border-color: var(--navy); }
 .summary-item-active { border-color: var(--navy); background: var(--blue-soft); }
-.list-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 12px; }
+.list-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 12px; }
 /* The name of a filter stands beside it, so the filters take one line. */
 .list-filters .field { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--text-xs); font-weight: 400; white-space: nowrap; }
 .list-filters .field input, .list-filters .field select { min-height: 36px; padding-block: 6px; font-size: var(--text-sm); }
-.list-filters .field select { width: auto; max-width: 240px; text-overflow: ellipsis; }
+.list-filters .field select { width: auto; max-width: 200px; text-overflow: ellipsis; }
 .list-filters a[download] { margin-left: auto; }
-.list-filters .field:has(input[type="search"]) { flex: 1 1 260px; max-width: 420px; }
+.list-filters .field:has(input[type="search"]) { flex: 1 1 230px; max-width: 420px; }
 .sort-link { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: none; }
 .sort-link:hover { color: var(--navy); text-decoration: underline; }
 .sort-mark { color: var(--muted); font-size: 0.7em; }
+button.sort-link { min-height: 24px; padding: 0; border: 0; background: none; font: inherit; text-align: left; white-space: inherit; cursor: pointer; }
+.sort-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* "Sort by" above a table. On a wide screen the headings sort, so it shows only where it offers more than they do. */
+.table-sort { display: none; margin-bottom: 8px; }
+.table-sort-wide { display: flex; justify-content: flex-end; }
+.table-sort .field { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: var(--text-xs); font-weight: 400; white-space: nowrap; }
+.table-sort select { width: auto; max-width: 260px; min-height: 36px; padding-block: 6px; font-size: var(--text-sm); text-overflow: ellipsis; }
+@media (max-width: 720px) { .table-sort { display: flex; } }
 th[aria-sort] { color: var(--ink); }
 th[aria-sort] .sort-mark { color: var(--navy); }
 .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; color: var(--muted); font-size: var(--text-sm); }

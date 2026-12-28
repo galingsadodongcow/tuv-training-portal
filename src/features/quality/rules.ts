@@ -516,7 +516,7 @@ export function withRoleLimits(sources: SourceStates, role: string, readsCampaig
   return next
 }
 
-const SEVERITY_RANK: Record<Severity, number> = { high: 0, medium: 1, low: 2 }
+export const SEVERITY_RANK: Record<Severity, number> = { high: 0, medium: 1, low: 2 }
 
 export function sortFindings(findings: Finding[]): Finding[] {
   return [...findings].sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.records.length - a.records.length || a.title.localeCompare(b.title))

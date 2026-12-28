@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { listHref, pageRows, readListState, sortRows } from './listState'
+import { columnChoices, firstDirection, listHref, orderValue, pageRows, readListState, sortByKind, sortRows, splitOrder } from './listState'
 
 describe('list state', () => {
   const keys = ['name', 'session', 'status'] as const
@@ -33,5 +33,23 @@ describe('list state', () => {
   it('builds addresses that keep filters and drop empty values and old results', () => {
     expect(listHref('/participants', { q: 'cruz', status: '', message: 'Saved' }, { sort: 'name', dir: 'desc', page: '1' })).toBe('/participants?q=cruz&sort=name&dir=desc')
     expect(listHref('/participants', {}, {})).toBe('/participants')
+  })
+
+  it('reads the order the "Sort by" list sends without scripts, and names it the same way', () => {
+    expect(splitOrder('session.desc')).toEqual({ sort: 'session', dir: 'desc' })
+    expect(splitOrder('session')).toEqual({ sort: 'session', dir: null })
+    expect(readListState({ sort: 'session.desc' }, keys, { sort: 'name', dir: 'asc' })).toEqual({ sort: 'session', dir: 'desc', page: 1 })
+    expect(readListState({ sort: 'drop.desc' }, keys, { sort: 'name', dir: 'asc' }).sort).toBe('name')
+    expect(orderValue({ sort: 'session', dir: 'desc' })).toBe('session.desc')
+  })
+
+  it('starts dates with the newest, due dates with the soonest and priorities with the highest', () => {
+    expect((['text', 'number', 'date', 'due', 'rank'] as const).map(firstDirection)).toEqual(['asc', 'desc', 'desc', 'asc', 'desc'])
+    expect(columnChoices('asked', 'Asked', 'date')).toEqual([['asked.desc', 'Asked, newest first'], ['asked.asc', 'Asked, oldest first']])
+    expect(columnChoices('priority', 'Priority', 'rank')[0]).toEqual(['priority.desc', 'Priority, highest first'])
+    const rows = [{ rank: 2 }, { rank: 0 }, { rank: null }, { rank: 1 }]
+    expect(sortByKind(rows, (row) => row.rank, 'rank', 'desc').map((row) => row.rank)).toEqual([0, 1, 2, null])
+    expect(sortByKind(rows, (row) => row.rank, 'rank', 'asc').map((row) => row.rank)).toEqual([2, 1, 0, null])
+    expect(sortByKind([{ day: '2027-01-02' }, { day: '2027-02-01' }], (row) => row.day, 'date', 'desc')[0].day).toBe('2027-02-01')
   })
 })

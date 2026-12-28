@@ -4,23 +4,26 @@ import { AppShell } from '@/components/AppShell'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { Pager } from '@/components/ui/ListParts'
+import { Pager, SortHeader } from '@/components/ui/ListParts'
 import { Notice } from '@/components/ui/Notice'
+import { SortSelect } from '@/components/ui/SortSelect'
+import { SortTable } from '@/components/ui/SortTable'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { currentManilaDate, formatCalendarDay } from '@/features/delivery/calendar'
 import { getQualityData } from '@/features/quality/queries'
 import { currentFindings, displayItemNumber, REMEDIATION_STATUS_LABELS, standing, trackedKey, type RemediationItem } from '@/features/quality/remediation'
 import { trackFindingAction } from '@/features/quality/remediationActions'
 import { getRemediationItems, hasRemediation } from '@/features/quality/remediationQueries'
-import { AREA_LABELS, assess, CHECK_STATE_LABELS, CLASS_LABELS, filterFindings, matchesRecord, SEVERITY_LABELS, SOURCE_LABELS, SOURCE_STATE_LABELS, sortFindings, summarizeChecks, visibleAreas, withRoleLimits, type Finding, type SourceKey, type FindingClass, type QualityArea, type Severity } from '@/features/quality/rules'
+import { AREA_LABELS, assess, CHECK_STATE_LABELS, CLASS_LABELS, filterFindings, matchesRecord, SEVERITY_LABELS, SEVERITY_RANK, SOURCE_LABELS, SOURCE_STATE_LABELS, sortFindings, summarizeChecks, visibleAreas, withRoleLimits, type Finding, type SourceKey, type FindingClass, type QualityArea, type Severity } from '@/features/quality/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { listHref, pageRows } from '@/lib/listState'
+import { listHref, pageRows, readListState, sortRows, type SortChoice } from '@/lib/listState'
 import { canManageRemediation, canViewCampaigns, canViewDataQuality, opensPath } from '@/lib/permissions'
 
 export const metadata = { title: 'Data quality' }
 
 const PATH = '/data-quality'
-type Query = { area?: string; severity?: string; cls?: string; finding?: string; q?: string; page?: string; message?: string; error?: string }
+type Query = { area?: string; severity?: string; cls?: string; finding?: string; q?: string; sort?: string; dir?: string; page?: string; message?: string; error?: string }
+const FINDING_ORDERS = [['priority.desc', 'Highest priority first'], ['priority.asc', 'Lowest priority first'], ['records.desc', 'Most records first'], ['finding.asc', 'Finding, A to Z']] as const
 
 const SEVERITY_CLASS: Record<Severity, string> = { high: 'status-returned', medium: 'status-draft', low: 'status-inactive' }
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
@@ -62,9 +65,21 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
   let detail = null
   if (chosen) {
     const matching = chosen.records.filter((record) => matchesRecord(record, query.q ?? ''))
-    const page = pageRows(matching, Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1))
-    const keep: Query = { ...place, finding: chosen.key, q: query.q }
     const dated = chosen.records.some((record) => record.due)
+    // The usual order is the one of the check. It keeps records together that belong together, such as two clashing sessions.
+    const state = readListState(query, ['date', 'ref', 'record', 'check'] as const, { sort: 'check', dir: 'asc' })
+    // Numbers run in the order the records were made. A code or a name does not.
+    const numbered = chosen.records.every((record) => /^[A-Z]+-\d{5,}$/.test(record.ref))
+    const labels = new Set(chosen.records.map((record) => record.label)).size > 1
+    const orders: SortChoice[] = [
+      ['check.asc', 'Usual order'],
+      ...(dated ? [['date.asc', 'Earliest date first'], ['date.desc', 'Latest date first']] as const : []),
+      ...(numbered ? [['ref.desc', 'Newest first'], ['ref.asc', 'Oldest first']] as const : [['ref.asc', 'Reference, A to Z'], ['ref.desc', 'Reference, Z to A']] as const),
+      ...(labels ? [['record.asc', 'Record, A to Z']] as const : []),
+    ]
+    const page = pageRows(state.sort === 'check' ? matching : sortRows(matching, (record) => state.sort === 'date' ? record.due : state.sort === 'ref' ? record.ref : record.label, state.dir), state.page)
+    const keep: Query = { ...place, finding: chosen.key, q: query.q, sort: query.sort, dir: query.dir }
+    const sortProps = { path: PATH, query: { ...keep }, state }
     const untracked = chosen.records.filter((record) => !tracked.has(`${chosen.key}|${record.id}`)).length
     const back = listHref(PATH, { ...keep, page: query.page })
     detail = (
@@ -85,13 +100,14 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
         {chosen.partial ? <p role="status"><strong>Partially available. The records are complete. Some names are missing because a linked source did not load.</strong></p> : null}
         <AutoFilters path={PATH} keep={{ ...place, finding: chosen.key }} label="Find records">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Reference or name" /></label>
+          <SortSelect state={state} usual="check.asc" choices={orders} />
           {query.q ? <Link className="button button-secondary" href={listHref(PATH, { ...place, finding: chosen.key })}>Reset</Link> : null}
         </AutoFilters>
         {chosen.records.some((record) => !opensPath(profile, record.href)) ? <p className="muted">Your role does not open the page of these records. {chosen.department} corrects them.</p> : null}
         {page.total === 0 ? <EmptyState>No records match this search.</EmptyState> : (
           <div className="table-wrap"><table className="stack-table">
             <caption className="sr-only">Records of this finding. The reference opens the place to correct the record.</caption>
-            <thead><tr><th scope="col">Reference</th><th scope="col">Record</th><th scope="col">Detail</th>{dated ? <th scope="col">Date</th> : null}<th scope="col">Remediation</th></tr></thead>
+            <thead><tr><SortHeader {...sortProps} column="ref" kind={numbered ? 'date' : 'text'}>Reference</SortHeader><SortHeader {...sortProps} column="record">Record</SortHeader><th scope="col">Detail</th>{dated ? <SortHeader {...sortProps} column="date" kind="due">Date</SortHeader> : null}<th scope="col">Remediation</th></tr></thead>
             <tbody>{page.rows.map((record) => {
               const item = tracked.get(`${chosen.key}|${record.id}`)
               return (
@@ -139,19 +155,13 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
         {refused.length ? <p>Your role does not read {refused.map((key) => SOURCE_LABELS[key].toLowerCase()).join(' and ')}. The checks on them show under the Administrator.</p> : null}
         {failed.length ? <ul className="plain-list">{failed.map((key) => <li key={key}><strong>{SOURCE_LABELS[key]}</strong>: {SOURCE_STATE_LABELS[sources[key]]}</li>)}</ul> : null}
         {open.length ? (
-          <div className="table-wrap"><table className="stack-table">
-            <caption className="sr-only">Checks that were not fully evaluated, with the reason.</caption>
-            <thead><tr><th scope="col">Check</th><th scope="col">Area</th><th scope="col">State</th><th scope="col">Reason</th><th scope="col" className="numeric">Records</th></tr></thead>
-            <tbody>{open.map((item) => (
-              <tr key={item.key}>
+          <SortTable name="quality-checks" className="stack-table" caption="Checks that were not fully evaluated, with the reason." columns={[{ label: 'Check', sort: 'check' }, { label: 'Area', sort: 'area' }, { label: 'State', sort: 'state' }, { label: 'Reason' }, { label: 'Records', sort: 'records', kind: 'number', className: 'numeric' }]} rows={open.map((item) => ({ id: item.key, sort: { check: item.title, area: AREA_LABELS[item.area], state: CHECK_STATE_LABELS[item.state], records: item.records }, row: (<tr>
                 <td data-label="Check">{item.title}</td>
                 <td data-label="Area">{AREA_LABELS[item.area]}</td>
                 <td data-label="State"><span className={`status ${item.state === 'unable' ? 'status-returned' : 'status-draft'}`}>{CHECK_STATE_LABELS[item.state]}</span></td>
                 <td data-label="Reason">{item.reason}</td>
                 <td data-label="Records" className="numeric">{item.records === null ? 'Unknown' : item.records}</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
+              </tr>) }))} />
         ) : null}
       </section>
       {detail}
@@ -164,11 +174,7 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
           {area || severity || cls ? <Link className="button button-secondary" href={PATH}>Reset</Link> : null}
         </AutoFilters>
         {findings.length === 0 ? <EmptyState>{all.length > 0 ? 'No finding matches these filters.' : summary.unable ? `No finding among the ${summary.assessed} checks that ran. ${plural(summary.unable, 'check was', 'checks were')} not evaluated.` : 'No finding. Every check on this page passes for the records your role reads.'}</EmptyState> : (
-          <div className="table-wrap"><table className="stack-table">
-            <caption className="sr-only">Findings, highest priority first. The finding opens its records.</caption>
-            <thead><tr><th scope="col">Finding</th><th scope="col">Area</th><th scope="col">Priority</th><th scope="col">Classification</th><th scope="col">Responsible</th><th scope="col" className="numeric">Records</th><th scope="col">Correction</th></tr></thead>
-            <tbody>{findings.map((finding) => (
-              <tr key={finding.key} aria-current={chosen?.key === finding.key ? 'true' : undefined}>
+          <SortTable name="quality-findings" className="stack-table" caption="Findings. The finding opens its records." columns={[{ label: 'Finding', sort: 'finding' }, { label: 'Area', sort: 'area' }, { label: 'Priority', sort: 'priority', kind: 'rank' }, { label: 'Classification', sort: 'class' }, { label: 'Responsible', sort: 'department' }, { label: 'Records', sort: 'records', kind: 'number', className: 'numeric' }, { label: 'Correction' }]} usual="priority.desc" choices={FINDING_ORDERS} rows={findings.map((finding) => ({ id: finding.key, sort: { finding: finding.title, area: AREA_LABELS[finding.area], priority: SEVERITY_RANK[finding.severity], class: CLASS_LABELS[finding.cls], department: finding.department, records: finding.records.length }, row: (<tr aria-current={chosen?.key === finding.key ? 'true' : undefined}>
                 <td data-label="Finding"><Link className="cell-title table-link" href={listHref(PATH, { ...place, finding: finding.key })}>{finding.title}</Link><span className="cell-subtitle">{finding.impact}</span></td>
                 <td data-label="Area">{AREA_LABELS[finding.area]}</td>
                 <td data-label="Priority"><Priority severity={finding.severity} /></td>
@@ -176,9 +182,7 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
                 <td data-label="Responsible">{finding.department}</td>
                 <td data-label="Records" className="numeric">{finding.records.length}</td>
                 <td data-label="Correction">{finding.action}</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
+              </tr>) }))} />
         )}
       </section>
     </AppShell>

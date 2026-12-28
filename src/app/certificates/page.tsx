@@ -4,6 +4,7 @@ import { AppShell } from '@/components/AppShell'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
+import { SortSelect } from '@/components/ui/SortSelect'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { displaySessionNumber, formatSessionDate } from '@/features/delivery/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
@@ -13,7 +14,8 @@ import { canViewDelivery } from '@/lib/permissions'
 export const metadata = { title: 'Certificates' }
 
 const PATH = '/certificates'
-const COLUMNS = ['certificate', 'name', 'course', 'session', 'issued', 'status'] as const
+const COLUMNS = ['certificate', 'name', 'course', 'session', 'issued', 'status', 'ready'] as const
+const ORDERS = [['issued.desc', 'Newest first'], ['issued.asc', 'Oldest first'], ['ready.asc', 'Ready to issue first'], ['name.asc', 'Participant, A to Z']] as const
 
 export default async function CertificatesPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; sort?: string; dir?: string; page?: string }> }) {
   const profile = await getCurrentProfile()
@@ -41,6 +43,8 @@ export default async function CertificatesPage({ searchParams }: { searchParams:
     if (state.sort === 'course') return courseOf(item.session_id)?.title
     if (state.sort === 'session') return sessions.get(item.session_id)?.starts_at
     if (state.sort === 'status') return item.certificate_status
+    // The certificate that waits longest since its training leads. The others are done.
+    if (state.sort === 'ready') return item.certificate_status === 'eligible' ? sessions.get(item.session_id)?.starts_at : null
     return item.certificate_issued_at
   }, state.dir)
   const page = pageRows(sorted, state.page)
@@ -61,9 +65,10 @@ export default async function CertificatesPage({ searchParams }: { searchParams:
     </nav>
     <section className="workspace-section" aria-labelledby="register-title">
       <h2 id="register-title" className="sr-only">Certificate records</h2>
-      <AutoFilters path={PATH} keep={{ sort: query.sort, dir: query.dir }} label="Find certificates">
+      <AutoFilters path={PATH} label="Find certificates">
         <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Participant, certificate, course, customer" /></label>
         <label className="field"><span>Status</span><select name="status" defaultValue={status}><option value="">All statuses</option><option value="eligible">Ready to issue</option><option value="issued">Issued</option><option value="revoked">Revoked</option></select></label>
+        <SortSelect state={state} usual="issued.desc" choices={ORDERS} />
         {search || status ? <Link className="button button-secondary" href={listHref(PATH, { sort: query.sort, dir: query.dir })}>Reset</Link> : null}
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{all.length === 0 ? 'No certificate is ready or issued yet. A participant becomes ready after attendance is recorded.' : 'No certificates match this view.'}</EmptyState> : (
@@ -71,8 +76,8 @@ export default async function CertificatesPage({ searchParams }: { searchParams:
           <SortHeader {...sortProps} column="certificate">Certificate</SortHeader>
           <SortHeader {...sortProps} column="name">Participant</SortHeader>
           <SortHeader {...sortProps} column="course">Course</SortHeader>
-          <SortHeader {...sortProps} column="session">Session</SortHeader>
-          <SortHeader {...sortProps} column="issued">Issued</SortHeader>
+          <SortHeader {...sortProps} column="session" kind="date">Session</SortHeader>
+          <SortHeader {...sortProps} column="issued" kind="date">Issued</SortHeader>
           <SortHeader {...sortProps} column="status">Status</SortHeader>
         </tr></thead><tbody>{page.rows.map((item) => {
           const session = sessions.get(item.session_id)

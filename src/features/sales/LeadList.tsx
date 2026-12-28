@@ -6,12 +6,13 @@ import { ExportLink } from '@/components/ui/ExportLink'
 import { OpenButton } from '@/features/records/OpenButton'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
+import { SortSelect } from '@/components/ui/SortSelect'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { listHref } from '@/lib/listState'
 import { canAssignLeads, canManageLead, canTakeLeads, canViewSales } from '@/lib/permissions'
 import type { Profile } from '@/types/auth'
 import { leadRowAction } from './actions'
-import { defaultOwnerView, type LeadQuery } from './leadList'
+import { defaultOwnerView, LEAD_ORDERS, type LeadQuery } from './leadList'
 import type { LeadListData, LeadRow } from './listQueries'
 import { canReassignInquiry, displayNumber, isUnassignedLead, LEAD_CHANNELS } from './rules'
 
@@ -58,13 +59,14 @@ export function LeadList({ path, query, keep = {}, data, profile }: {
           return <Link key={item.label} href={listHref(path, all, { owner: ownerParam(item.owner), status: item.status || undefined, page: undefined })} className={`summary-item${active ? ' summary-item-active' : ''}`} aria-current={active ? 'true' : undefined}><strong>{item.value}</strong> {item.label}</Link>
         })}
       </nav>
-      <AutoFilters path={path} keep={{ ...keep, sort: query.sort, dir: query.dir }} label="Find leads">
+      <AutoFilters path={path} keep={keep} label="Find leads">
         <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Customer, contact, number, course" /></label>
         <label className="field"><span>Owner</span><select name="owner" defaultValue={ownerParam(owner) ?? ''}>
           {[...(mayTake ? [['desk', 'Mine and unassigned'], ['mine', 'Mine']] : []), ['unassigned', 'Unassigned'], ['all', 'All owners']].map(([key, label]) => <option key={key} value={ownerParam(key) ?? ''}>{label}</option>)}
           {salesProfiles.filter((item) => item.id !== profile.id).map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}
         </select></label>
         <label className="field"><span>Status</span><select name="status" defaultValue={status}><option value="">Open</option><option value="overdue">Open, follow-up overdue</option><option value="new">New</option><option value="qualified">Qualified</option><option value="quoted">Quoted</option><option value="won">Won</option><option value="lost">Lost</option><option value="all">All, with won and lost</option></select></label>
+        <SortSelect state={state} usual="lead.desc" choices={LEAD_ORDERS} />
         {filtered ? <Link className="button button-secondary" href={listHref(path, { ...keep, sort: query.sort, dir: query.dir })}>Reset</Link> : null}
         {canViewSales(profile.role) ? <ExportLink kind="leads" query={query} total={page.total} /> : null}
       </AutoFilters>
@@ -73,10 +75,10 @@ export function LeadList({ path, query, keep = {}, data, profile }: {
           <input type="hidden" name="return_to" value={returnTo} />
           <div className="table-wrap"><table className="stack-table record-table" aria-label="Leads"><thead><tr>
             <th scope="col"><span className="sr-only">Show</span></th>
-            <SortHeader {...sortProps} column="lead">Lead</SortHeader>
+            <SortHeader {...sortProps} column="lead" kind="date">Lead</SortHeader>
             <SortHeader {...sortProps} column="customer">Customer and requirement</SortHeader>
             <SortHeader {...sortProps} column="owner">Sales owner</SortHeader>
-            <SortHeader {...sortProps} column="follow_up" className="col-extra">Follow-up</SortHeader>
+            <SortHeader {...sortProps} column="follow_up" kind="due" className="col-extra">Follow-up</SortHeader>
             <SortHeader {...sortProps} column="status">Status</SortHeader>
             <th scope="col" className="col-extra">Next step</th>
           </tr></thead><tbody>{page.rows.map((inquiry) => {

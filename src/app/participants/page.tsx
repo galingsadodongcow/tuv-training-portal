@@ -4,6 +4,7 @@ import { AppShell } from '@/components/AppShell'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
+import { SortSelect } from '@/components/ui/SortSelect'
 import { displayParticipantNumber, displaySessionNumber, formatSessionDate } from '@/features/delivery/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { listHref, readListState } from '@/lib/listState'
@@ -13,7 +14,8 @@ import { canManageDelivery, canViewDelivery } from '@/lib/permissions'
 export const metadata = { title: 'Participants and certificates' }
 
 const PATH = '/participants'
-const COLUMNS = ['name', 'customer', 'session', 'status', 'outcome', 'certificate'] as const
+const COLUMNS = ['name', 'customer', 'session', 'status', 'outcome', 'certificate', 'registered'] as const
+const ORDERS = [['name.asc', 'Name, A to Z'], ['registered.desc', 'Newest registration first'], ['registered.asc', 'Oldest registration first'], ['session.desc', 'Latest session first'], ['session.asc', 'Earliest session first']] as const
 
 interface ParticipantRow {
   id: string; participant_number: number; session_id: string; customer_id: string; full_name: string; email: string | null; employee_reference: string | null
@@ -54,16 +56,17 @@ export default async function ParticipantsPage({
       </nav>
       <section className="workspace-section" aria-labelledby="registry-title">
         <h2 id="registry-title" className="sr-only">Registrations</h2>
-        <AutoFilters path={PATH} keep={{ sort: query.sort, dir: query.dir }} label="Find participants">
+        <AutoFilters path={PATH} label="Find participants">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Name, customer, course, session number, certificate" /></label>
           <label className="field"><span>Status</span><select name="status" defaultValue={status}><option value="">All statuses</option><option value="active">Active seats</option><option value="registered">Registered</option><option value="confirmed">Confirmed</option><option value="waitlisted">Waitlisted</option><option value="completed">Completed</option><option value="no_show">No show</option><option value="cancelled">Cancelled</option><option value="eligible">Certificate eligible</option><option value="issued">Certificate issued</option></select></label>
+          <SortSelect state={state} usual="name.asc" choices={ORDERS} />
           {search || status ? <Link className="button button-secondary" href={listHref(PATH, { sort: query.sort, dir: query.dir })}>Reset</Link> : null}
         </AutoFilters>
         {page.total === 0 ? <EmptyState>No participants match this view.</EmptyState> : (
           <div className="table-wrap"><table className="stack-table" aria-label="Participants"><thead><tr>
             <SortHeader {...sortProps} column="name">Participant</SortHeader>
             <SortHeader {...sortProps} column="customer">Customer</SortHeader>
-            <SortHeader {...sortProps} column="session">Session</SortHeader>
+            <SortHeader {...sortProps} column="session" kind="date">Session</SortHeader>
             <SortHeader {...sortProps} column="status">Registration</SortHeader>
             <SortHeader {...sortProps} column="outcome">Outcome</SortHeader>
             <SortHeader {...sortProps} column="certificate">Certificate</SortHeader>

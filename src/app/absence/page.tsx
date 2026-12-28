@@ -5,6 +5,7 @@ import { ActionForm } from '@/components/ui/ActionForm'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Notice } from '@/components/ui/Notice'
 import { RecordSelect } from '@/components/ui/RecordSelect'
+import { SortTable } from '@/components/ui/SortTable'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { createDelegationAction, endDelegationAction } from '@/features/absence/actions'
 import { getCoverPeople, getDelegations } from '@/features/absence/queries'
@@ -57,13 +58,11 @@ export default async function AbsencePage({ searchParams }: { searchParams: Prom
         ) : <p className="muted">{profile.role === 'auditor' ? 'You read the covers here.' : 'No colleague holds the same role, so nobody covers your work. An administrator adds a second person to the role.'}</p>}
 
         <section className="workspace-section" aria-labelledby="covers-title">
-          <div className="section-heading"><div><h2 id="covers-title">Covers</h2><p>Running first, then planned, then ended. The audit trail keeps every change and names the person who did the work.</p></div></div>
+          <div className="section-heading"><div><h2 id="covers-title">Covers</h2><p>The audit trail keeps every change and names the person who did the work.</p></div></div>
           {shown.length === 0 ? <EmptyState>No cover is planned.</EmptyState> : (
-            <div className="table-wrap"><table className="stack-table" aria-label="Covers">
-              <thead><tr><th scope="col">Away</th><th scope="col">Covered by</th><th scope="col">Work</th><th scope="col">Days</th><th scope="col">Reason</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
-              <tbody>{shown.map((item) => {
+            <SortTable name="covers" label="Covers" className="stack-table" columns={[{ label: 'Away', sort: 'away' }, { label: 'Covered by', sort: 'by' }, { label: 'Work', sort: 'work' }, { label: 'Days', sort: 'days', kind: 'date' }, { label: 'Reason', sort: 'reason' }, { label: 'Status', sort: 'status', kind: 'rank' }, { label: 'Action' }]} usual="status.desc" choices={[['status.desc', 'Running first'], ['days.desc', 'Newest first'], ['days.asc', 'Oldest first']]} rows={shown.map((item) => {
                 const state = coverState(item, today)
-                return <tr key={item.id}>
+                return { id: item.id, sort: { away: name(item.owner_id), by: name(item.delegate_id), work: COVER_SCOPES[item.scope].label, days: item.starts_on, reason: COVER_REASONS[item.reason], status: ['running', 'planned', 'ended'].indexOf(state) }, row: (<tr>
                   <td data-label="Away">{name(item.owner_id)}</td>
                   <td data-label="Covered by">{name(item.delegate_id)}</td>
                   <td data-label="Work">{COVER_SCOPES[item.scope].label}</td>
@@ -73,9 +72,8 @@ export default async function AbsencePage({ searchParams }: { searchParams: Prom
                   <td data-label="Action" className="cell-action">{state !== 'ended' && mayEnd(profile, item) ? (
                     <ActionForm name={`end-${item.id}`} action={endDelegationAction}><input type="hidden" name="id" value={item.id} /><SubmitButton className="button-secondary button-small" pendingLabel="Ending…" aria-label={`End now: cover of ${names.get(item.owner_id) ?? 'a colleague'}`}>End now</SubmitButton></ActionForm>
                   ) : '—'}</td>
-                </tr>
-              })}</tbody>
-            </table></div>
+                </tr>) }
+              })} />
           )}
         </section>
       </>}

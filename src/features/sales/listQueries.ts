@@ -63,9 +63,12 @@ export async function getUnassignedLeadCount(): Promise<number> {
   return (await readListPage<LeadRow, LeadCounts>('lead_list', args, 1, 1)).counts.unassigned
 }
 
-export const QUOTATION_COLUMNS = ['quotation', 'customer', 'owner', 'discount', 'approval', 'status'] as const
-export const ORDER_COLUMNS = ['order', 'customer', 'owner', 'requested', 'status'] as const
-export interface QuotationRow { id: string; quotation_number: number; customer_id: string; owner_id: string; status: string; discount_percent: number; effective_discount_percent?: number | null; approval_status: string; customer_name: string | null; owner_name: string | null }
+export const QUOTATION_COLUMNS = ['quotation', 'customer', 'owner', 'discount', 'approval', 'status', 'priority'] as const
+export const ORDER_COLUMNS = ['order', 'customer', 'owner', 'requested', 'status', 'priority'] as const
+/** "Sort by": the most urgent quotation is the open one that ends soonest, the most urgent order the active one that starts soonest. */
+export const QUOTATION_ORDERS = [['quotation.desc', 'Newest first'], ['quotation.asc', 'Oldest first'], ['priority.asc', 'Most urgent first']] as const
+export const ORDER_ORDERS = [['order.desc', 'Newest first'], ['order.asc', 'Oldest first'], ['priority.asc', 'Most urgent first']] as const
+export interface QuotationRow { id: string; quotation_number: number; customer_id: string; owner_id: string; status: string; valid_until: string | null; discount_percent: number; effective_discount_percent?: number | null; approval_status: string; customer_name: string | null; owner_name: string | null }
 export interface QuotationCounts { open: number; pending: number; accepted: number; all: number }
 export interface OrderRow { id: string; order_number: number; customer_id: string; sales_owner_id: string; status: string; requested_start_date: string | null; customer_name: string | null; owner_name: string | null }
 export interface OrderCounts { active: number; draft: number; returned: number; all: number }

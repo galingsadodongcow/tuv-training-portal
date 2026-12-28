@@ -3,7 +3,9 @@ import { redirect } from 'next/navigation'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { Pager } from '@/components/ui/ListParts'
+import { Pager, SortHeader } from '@/components/ui/ListParts'
+import { SortSelect } from '@/components/ui/SortSelect'
+import { SortTable } from '@/components/ui/SortTable'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { formatCalendarDay, sessionDateKey } from '@/features/delivery/calendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
@@ -17,7 +19,7 @@ import { displayBatchNumber, type ImportBatchRow } from '@/features/marketing/op
 import { getMarketingWorkspace } from '@/features/marketing/queries'
 import { RECONCILIATION_LABELS, RECONCILIATION_ORDER, RECONCILIATION_WORK, reconciliationClass, type ReconciliationClass } from '@/features/marketing/reconcile'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { listHref, pageRows } from '@/lib/listState'
+import { listHref, pageRows, readListState, sortRows, type ListState } from '@/lib/listState'
 import { canManageMarketingAs } from '@/lib/permissions'
 
 export const metadata = { title: 'Webshop reconciliation' }
@@ -27,10 +29,14 @@ const VIEWS = ['sessions', 'courses', 'imports'] as const
 type View = (typeof VIEWS)[number]
 const VIEW_LABELS: Record<View, string> = { sessions: 'Sessions', courses: 'By course', imports: 'Import files' }
 const CLASS_STATUS: Record<ReconciliationClass, string> = { removal_required: 'rejected', publication_discrepancy: 'rejected', awaiting_matching: 'pending', missing_listing: 'pending', pending_publication: 'pending', published_public: 'active', unpublished_public: 'draft', private: 'draft', internal: 'draft', cancelled: 'cancelled', completed: 'completed' }
+const COLUMNS = ['starts', 'session', 'course', 'class'] as const
+const ORDERS = [['starts.asc', 'Earliest session first'], ['starts.desc', 'Latest session first'], ['class.asc', 'Highest priority first'], ['course.asc', 'Course, A to Z']] as const
+const COURSE_COLUMNS = ['sessions', 'course'] as const
+const COURSE_ORDERS = [['sessions.desc', 'Most sessions first'], ['sessions.asc', 'Fewest sessions first'], ['course.asc', 'Course, A to Z']] as const
 const MATCHES: MatchStatus[] = ['matched', 'review', 'deactivation', 'unchanged', 'unmatched', 'ambiguous', 'duplicate', 'invalid']
 const MATCH_CLASS: Record<MatchStatus, string> = { matched: 'active', unchanged: 'completed', unmatched: 'pending', ambiguous: 'pending', duplicate: 'draft', invalid: 'rejected', review: 'pending', deactivation: 'rejected' }
 
-type Query = Partial<Record<'view' | 'q' | 'cls' | 'page' | 'batch' | 'match' | 'act' | 'flag' | 'row' | 'upload' | 'undo' | 'message' | 'error', string>>
+type Query = Partial<Record<'view' | 'q' | 'cls' | 'sort' | 'dir' | 'page' | 'batch' | 'match' | 'act' | 'flag' | 'row' | 'upload' | 'undo' | 'message' | 'error', string>>
 
 const day = (key: string) => formatCalendarDay(key, { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -71,26 +77,30 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
   const matching = lines.filter(wanted)
   const count = (key: ReconciliationClass) => lines.filter((line) => line.cls === key).length
   const work = lines.filter((line) => RECONCILIATION_WORK.includes(line.cls)).length
-  const place: Query = { view: view === 'sessions' ? undefined : view, q: query.q, cls: query.cls, page: query.page }
+  const place: Query = { view: view === 'sessions' ? undefined : view, q: query.q, cls: query.cls, sort: query.sort, dir: query.dir, page: query.page }
   const tabs = <nav className="month-tabs" aria-label="Reconciliation views">{VIEWS.filter((key) => key !== 'imports' || mayManage || !ops).map((key) => <Link key={key} className={key === view ? 'active' : ''} aria-current={key === view ? 'true' : undefined} href={listHref(PATH, { view: key === 'sessions' ? undefined : key, cls: key === 'imports' ? undefined : query.cls })}>{VIEW_LABELS[key]}</Link>)}</nav>
   const summary = <nav className="summary-line" aria-label="Sessions by class">
-    <Link href={listHref(PATH, { view: place.view })} className={`summary-item${cls === 'work' ? ' summary-item-active' : ''}${work === 0 ? ' summary-item-empty' : ''}`} aria-current={cls === 'work' ? 'true' : undefined} scroll={false}><strong>{work}</strong> to work on</Link>
-    {RECONCILIATION_ORDER.map((key) => { const value = count(key); return <Link key={key} href={listHref(PATH, { view: place.view, cls: key })} className={`summary-item${cls === key ? ' summary-item-active' : ''}${value === 0 ? ' summary-item-empty' : ''}`} aria-current={cls === key ? 'true' : undefined} scroll={false}><strong>{value}</strong> {RECONCILIATION_LABELS[key].toLowerCase()}</Link> })}
+    <Link href={listHref(PATH, { view: place.view, sort: query.sort, dir: query.dir })} className={`summary-item${cls === 'work' ? ' summary-item-active' : ''}${work === 0 ? ' summary-item-empty' : ''}`} aria-current={cls === 'work' ? 'true' : undefined} scroll={false}><strong>{work}</strong> to work on</Link>
+    {RECONCILIATION_ORDER.map((key) => { const value = count(key); return <Link key={key} href={listHref(PATH, { view: place.view, cls: key, sort: query.sort, dir: query.dir })} className={`summary-item${cls === key ? ' summary-item-active' : ''}${value === 0 ? ' summary-item-empty' : ''}`} aria-current={cls === key ? 'true' : undefined} scroll={false}><strong>{value}</strong> {RECONCILIATION_LABELS[key].toLowerCase()}</Link> })}
   </nav>
+  // Each view has its own columns, so a change of view starts with the usual order again.
+  const state = view === 'courses' ? readListState(query, COURSE_COLUMNS, { sort: 'sessions', dir: 'desc' }) : readListState(query, COLUMNS, { sort: 'starts', dir: 'asc' })
+  const sortProps = { path: PATH, query: place, state: state as ListState<string> }
   const filters = <AutoFilters path={PATH} keep={{ view: place.view }} label="Find sessions">
     <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Session, course, Docebo ID" /></label>
     <label className="field"><span>Class</span><select name="cls" defaultValue={cls === 'work' ? '' : cls}><option value="">To work on</option><option value="all">All sessions</option>{RECONCILIATION_ORDER.map((key) => <option key={key} value={key}>{RECONCILIATION_LABELS[key]}</option>)}</select></label>
+    <SortSelect state={state} usual={view === 'courses' ? 'sessions.desc' : 'starts.asc'} choices={view === 'courses' ? COURSE_ORDERS : ORDERS} />
     {needle || query.cls ? <Link className="button button-secondary" href={listHref(PATH, { view: place.view })}>Reset</Link> : null}
   </AutoFilters>
   const intro = 'Every session of the calendar in one class. A session without a Docebo record counts as a missing listing only when it is public, published and still to come. Nothing here creates a task or changes a webshop.'
 
   let content
   if (view === 'sessions') {
-    const page = pageRows(matching, Math.max(1, Number(query.page) || 1))
+    const page = pageRows(sortRows(matching, (line) => state.sort === 'session' ? line.session.session_number : state.sort === 'course' ? line.title : state.sort === 'class' ? RECONCILIATION_ORDER.indexOf(line.cls) : line.session.starts_at, state.dir), state.page)
     content = <section className="workspace-section" aria-labelledby="reconcile-title">
       <div className="section-heading"><div><h2 id="reconcile-title">Sessions against the webshop record</h2><p>{intro}</p></div>{tabs}</div>
       {summary}{filters}
-      {page.total === 0 ? <EmptyState>No session matches this view.</EmptyState> : <div className="table-wrap"><table className="stack-table marketing-table" aria-label="Sessions by reconciliation class"><thead><tr><th scope="col">Session</th><th scope="col">Course</th><th scope="col">Starts</th><th scope="col">Docebo ID</th><th scope="col">Class</th><th scope="col">Next step</th></tr></thead><tbody>{page.rows.map((line) => <tr key={line.session.id}>
+      {page.total === 0 ? <EmptyState>No session matches this view.</EmptyState> : <div className="table-wrap"><table className="stack-table marketing-table" aria-label="Sessions by reconciliation class"><thead><tr><SortHeader {...sortProps} column="session" kind="number">Session</SortHeader><SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="starts" kind="due">Starts</SortHeader><th scope="col">Docebo ID</th><SortHeader {...sortProps} column="class" kind="due">Class</SortHeader><th scope="col">Next step</th></tr></thead><tbody>{page.rows.map((line) => <tr key={line.session.id}>
         <td data-label="Session"><Link className="code table-link" href={`/training/sessions/${line.session.id}`}>{displaySessionNumber(line.session.session_number)}</Link></td>
         <td data-label="Course"><span className="cell-title">{line.title}</span><span className="cell-subtitle">{line.code}</span></td><td data-label="Starts">{day(line.dateKey)}</td>
         <td data-label="Docebo ID">{line.doceboId ? <span className="code">{line.doceboId}</span> : <span className="muted">None</span>}</td>
@@ -110,11 +120,11 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
       group.total += 1
       groups.set(line.session.course_id, group)
     }
-    const page = pageRows([...groups.values()].sort((a, b) => b.total - a.total || a.title.localeCompare(b.title)), Math.max(1, Number(query.page) || 1))
+    const page = pageRows(sortRows([...groups.values()].sort((a, b) => a.title.localeCompare(b.title)), (group) => state.sort === 'course' ? group.title : group.total, state.dir), state.page)
     content = <section className="workspace-section" aria-labelledby="reconcile-title">
       <div className="section-heading"><div><h2 id="reconcile-title">Sessions grouped by course</h2><p>One line per course in place of one task per session. Load the Docebo export to record many listings in one step.</p></div>{tabs}</div>
       {summary}{filters}
-      {page.total === 0 ? <EmptyState>No course matches this view.</EmptyState> : <div className="table-wrap"><table className="stack-table marketing-table" aria-label="Courses by reconciliation class"><thead><tr><th scope="col">Course</th><th scope="col">Sessions</th><th scope="col">Classes</th><th scope="col">Open</th></tr></thead><tbody>{page.rows.map((group) => <tr key={group.code + group.title}>
+      {page.total === 0 ? <EmptyState>No course matches this view.</EmptyState> : <div className="table-wrap"><table className="stack-table marketing-table" aria-label="Courses by reconciliation class"><thead><tr><SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="sessions" kind="number">Sessions</SortHeader><th scope="col">Classes</th><th scope="col">Open</th></tr></thead><tbody>{page.rows.map((group) => <tr key={group.code + group.title}>
         <td data-label="Course"><span className="cell-title">{group.title}</span><span className="cell-subtitle">{group.code}</span></td><td data-label="Sessions">{group.total}</td>
         <td data-label="Classes">{RECONCILIATION_ORDER.filter((key) => group.counts[key]).map((key) => <span className="cell-subtitle" key={key}>{group.counts[key]} {RECONCILIATION_LABELS[key].toLowerCase()}</span>)}</td>
         <td data-label="Open"><Link className="table-link" href={listHref(PATH, { q: group.code, cls: query.cls })}>Sessions of this course</Link></td>
@@ -224,11 +234,11 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
 
       <section className="workspace-section" aria-labelledby="history-title">
         <div className="section-heading"><div><h2 id="history-title">Import history</h2><p>The latest 30 files. Loading the same file again changes nothing: rows already on record are skipped.</p></div></div>
-        {batches.length === 0 ? <EmptyState>No file has been loaded yet.</EmptyState> : <div className="table-wrap"><table className="stack-table" aria-label="Loaded files"><thead><tr><th scope="col">Import</th><th scope="col">File</th><th scope="col">Read</th><th scope="col">Rows</th><th scope="col">Status</th></tr></thead><tbody>{batches.map((item) => <tr key={item.id}>
+        {batches.length === 0 ? <EmptyState>No file has been loaded yet.</EmptyState> : <SortTable name="import-files" label="Loaded files" className="stack-table" columns={[{ label: 'Import', sort: 'import', kind: 'date' }, { label: 'File', sort: 'file' }, { label: 'Read', sort: 'read', kind: 'date' }, { label: 'Rows', sort: 'rows', kind: 'number' }, { label: 'Status', sort: 'status' }]} usual="import.desc" rows={batches.map((item) => ({ id: item.id, sort: { import: item.batch_number, file: item.file_name, read: item.created_at, rows: item.total_rows, status: item.status }, row: (<tr>
           <td data-label="Import"><Link className="code table-link" href={listHref(PATH, { batch: item.id })}>{displayBatchNumber(item.batch_number)}</Link><span className="cell-subtitle">{IMPORT_KIND_LABELS[item.kind]}</span></td>
           <td data-label="File">{item.file_name}</td><td data-label="Read">{manilaTime(item.created_at)}</td>
           <td data-label="Rows">{item.total_rows}<span className="cell-subtitle">{item.status === 'previewed' ? `${item.summary.matched ?? 0} ready` : `${item.recorded_rows ?? 0} ${item.status === 'applied' ? 'recorded' : 'rolled back'}`}, {item.summary.unchanged ?? 0} already on record, {(item.summary.review ?? 0) + (item.summary.deactivation ?? 0)} for a decision, {(item.summary.unmatched ?? 0) + (item.summary.ambiguous ?? 0) + (item.summary.duplicate ?? 0) + (item.summary.invalid ?? 0)} not recorded</span></td>
-          <td data-label="Status">{item.status === 'previewed' ? 'Read, not recorded' : item.status === 'applied' ? 'Recorded' : 'Rolled back'}</td></tr>)}</tbody></table></div>}
+          <td data-label="Status">{item.status === 'previewed' ? 'Read, not recorded' : item.status === 'applied' ? 'Recorded' : 'Rolled back'}</td></tr>) }))} />}
       </section>
     </>
   }

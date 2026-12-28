@@ -4,8 +4,9 @@ import Link from 'next/link'
 import { useState, useTransition, type ReactNode } from 'react'
 import { bulkTrainerAction } from './actions'
 import { BULK_LABEL, BULK_LIMIT, bulkSummary, type BulkResult } from './bulkTrainer'
+import { SortTable } from '@/components/ui/SortTable'
 
-export interface BulkRow { id: string; updatedAt: string; number: string; course: string; day: string; time: string; place: string; trainer: string | null }
+export interface BulkRow { id: string; updatedAt: string; number: string; course: string; startsAt: string; day: string; time: string; place: string; trainer: string | null }
 
 const STATUS = { ready: 'status-active', assigned: 'status-active', already: 'status-inactive', conflict: 'status-returned' } as const
 
@@ -51,37 +52,27 @@ export function BulkTrainerForm({ trainerId, trainerName, rows, intro, empty }: 
               <button type="button" className="button button-secondary" disabled={pending} onClick={() => setAnswer(null)}>{answer.committed ? 'Close' : 'Change the choice'}</button>
             </div>
           </div>
-          <div className="table-wrap"><table className="stack-table">
-            <caption className="sr-only">Every chosen session with its result and the reason.</caption>
-            <thead><tr><th scope="col">Session</th><th scope="col">Date</th><th scope="col">Delivery</th><th scope="col">Result</th><th scope="col">Reason</th></tr></thead>
-            <tbody>{answer.results.map((result) => {
+          <SortTable name="bulk-trainer-result" className="stack-table" caption="Every chosen session with its result and the reason." columns={[{ label: 'Session', sort: 'session' }, { label: 'Date', sort: 'date', kind: 'due' }, { label: 'Delivery', sort: 'delivery' }, { label: 'Result', sort: 'result' }, { label: 'Reason' }]} rows={answer.results.map((result) => {
               const row = answer.rows.find((item) => item.id === result.sessionId)
-              return <tr key={result.sessionId}>
+              return { id: result.sessionId, sort: { session: row?.course, date: row?.startsAt, delivery: row?.place, result: BULK_LABEL[result.outcome] }, row: (<tr>
                 <td data-label="Session"><Link className="cell-title" href={`/training/sessions/${result.sessionId}`}>{row?.number ?? 'Session'}</Link><span className="cell-subtitle">{row?.course}</span></td>
                 <td data-label="Date">{row?.day}<span className="cell-subtitle">{row?.time}</span></td>
                 <td data-label="Delivery">{row?.place}</td>
                 <td data-label="Result"><span className={`status ${STATUS[result.outcome]}`}>{BULK_LABEL[result.outcome]}</span></td>
                 <td data-label="Reason">{result.reason ? `${result.reason}.` : null}{result.note ? <span className="cell-warning">{result.note}</span> : null}{!result.reason && !result.note ? '—' : null}</td>
-              </tr>
-            })}</tbody>
-          </table></div>
+              </tr>) }
+            })} />
         </section>
       ) : rows.length === 0 ? empty : (
         <>
         <p className="muted">{intro}</p>
-        <div className="table-wrap"><table className="stack-table">
-          <caption className="sr-only">Sessions to choose for {trainerName}.</caption>
-          <thead><tr><th scope="col"><label className="check-cell"><input type="checkbox" checked={all} onChange={() => choose(all ? new Set() : new Set(rows.map((row) => row.id)))} /> <span className="sr-only">Choose every session in this list</span></label></th><th scope="col">Session</th><th scope="col">Date</th><th scope="col">Delivery</th><th scope="col">Trainer now</th></tr></thead>
-          <tbody>{rows.map((row) => (
-            <tr key={row.id}>
+        <SortTable name="bulk-trainer-sessions" className="stack-table" caption={`Sessions to choose for ${trainerName}.`} columns={[{ label: <label className="check-cell"><input type="checkbox" checked={all} onChange={() => choose(all ? new Set() : new Set(rows.map((row) => row.id)))} /> <span className="sr-only">Choose every session in this list</span></label> }, { label: 'Session', sort: 'session' }, { label: 'Date', sort: 'date', kind: 'due' }, { label: 'Delivery', sort: 'delivery' }, { label: 'Trainer now', sort: 'trainer' }]} usual="date.asc" rows={rows.map((row) => ({ id: row.id, sort: { session: row.course, date: row.startsAt, delivery: row.place, trainer: row.trainer }, row: (<tr>
               <td data-label="Choose"><label className="check-cell"><input type="checkbox" checked={chosen.has(row.id)} onChange={() => toggle(row.id)} /> <span className="sr-only">Choose {row.number}</span></label></td>
               <td data-label="Session"><Link className="cell-title" href={`/training/sessions/${row.id}`}>{row.number}</Link><span className="cell-subtitle">{row.course}</span></td>
               <td data-label="Date">{row.day}<span className="cell-subtitle">{row.time}</span></td>
               <td data-label="Delivery">{row.place}</td>
               <td data-label="Trainer now">{row.trainer ?? <span className="muted">None</span>}</td>
-            </tr>
-          ))}</tbody>
-        </table></div>
+            </tr>) }))} />
         </>
       )}
       {!answer && rows.length ? <div className="button-row bulk-bar">

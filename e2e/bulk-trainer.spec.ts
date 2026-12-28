@@ -62,7 +62,7 @@ test('one trainer is checked against many sessions, and only the free ones are s
   await filters.locator('input[name="to"]').fill(days[1])
   // Each filter reloads the list and clears the choice, so wait for the last one.
   await expect(page).toHaveURL(/to=/)
-  await expect(page.getByText('3 sessions, soonest first.')).toBeVisible()
+  await expect(page.getByText('3 sessions.', { exact: true })).toBeVisible()
 
   await page.getByRole('checkbox', { name: 'Choose every session in this list' }).check()
   await page.getByRole('button', { name: 'Check 3 sessions' }).click()
@@ -75,7 +75,7 @@ test('one trainer is checked against many sessions, and only the free ones are s
 
   // The list now holds the one that is left, and the session shows its trainer.
   await page.getByRole('button', { name: 'Close' }).click()
-  await expect(page.getByText('1 session, soonest first.')).toBeVisible()
+  await expect(page.getByText('1 session.', { exact: true })).toBeVisible()
   await page.locator('.list-filters select[name="show"]').selectOption('all')
   await expect(page.getByRole('row').filter({ hasText: numbers[1] })).toContainText(trainer)
 

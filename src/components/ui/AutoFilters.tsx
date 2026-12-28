@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { listAddress } from '@/lib/listMemory'
+import { splitOrder } from '@/lib/listState'
 import { controlIsDirty } from './ActionForm'
 
 /** The filters of an address, without a record beside the list and without the result of a save. */
@@ -47,7 +48,8 @@ export function AutoFilters({ path, keep = {}, label, children }: { path: string
     if (timer.current) return
     for (const control of Array.from(element.elements)) {
       if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement)) continue
-      if (!control.name || control.type === 'hidden' || control === document.activeElement) continue
+      // The "Sort by" list follows the order the server used, not one single value of the address.
+      if (!control.name || control.name === 'sort' || control.type === 'hidden' || control === document.activeElement) continue
       const next = params.get(control.name) ?? ''
       if (control.value !== next) control.value = next
     }
@@ -62,6 +64,9 @@ export function AutoFilters({ path, keep = {}, label, children }: { path: string
     for (const [key, raw] of new FormData(element)) {
       if (typeof raw === 'string' && raw.trim()) params.set(key, raw.trim())
     }
+    // The "Sort by" list names a column and a direction in one value. The address keeps them apart, as the column headings do.
+    const order = splitOrder(params.get('sort'))
+    if (order.dir) { params.set('sort', order.sort); params.set('dir', order.dir) }
     asked.current = { from: filtersIn(address), to: filtersIn(params.toString()) }
     // The record beside the list stays open.
     const open = new URLSearchParams(window.location.search).get('open')

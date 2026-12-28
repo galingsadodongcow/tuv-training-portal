@@ -5,14 +5,14 @@ import type { TrainingCatalogue } from './types'
 export async function getTrainingCatalogue(): Promise<TrainingCatalogue> {
   const supabase = await createClient()
   const [categories, courses, prices, trainers, trainerCourses, venues, rooms, trainerUnavailability] = await Promise.all([
-    supabase.from('categories').select('id, name, parent_id, is_active').order('name'),
-    fetchAll((from, to) => supabase.from('courses').select('id, category_id, code, title, duration_minutes, default_capacity, default_min_participants, is_active').order('title').order('id').range(from, to)),
-    fetchAll((from, to) => supabase.from('course_prices').select('id, course_id, learning_type, amount, currency, effective_from, is_active').order('effective_from', { ascending: false }).order('id').range(from, to)),
-    supabase.from('trainers').select('id, name, is_active').order('name'),
-    fetchAll((from, to) => supabase.from('trainer_courses').select('id, trainer_id, course_id, qualified_until, is_active').order('id').range(from, to)),
-    supabase.from('venues').select('id, name, venue_type, capacity, address, is_active').order('name'),
-    supabase.from('venue_rooms').select('id, venue_id, name, capacity, equipment, is_active').order('name'),
-    fetchAll((from, to) => supabase.from('trainer_unavailability').select('id, trainer_id, starts_at, ends_at, reason, is_active').order('starts_at').order('id').range(from, to)),
+    supabase.from('categories').select('id, name, parent_id, is_active, created_at').order('name'),
+    fetchAll((from, to) => supabase.from('courses').select('id, category_id, code, title, duration_minutes, default_capacity, default_min_participants, is_active, created_at').order('title').order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('course_prices').select('id, course_id, learning_type, amount, currency, effective_from, is_active, created_at').order('effective_from', { ascending: false }).order('id').range(from, to)),
+    supabase.from('trainers').select('id, name, is_active, created_at').order('name'),
+    fetchAll((from, to) => supabase.from('trainer_courses').select('id, trainer_id, course_id, qualified_until, is_active, created_at').order('id').range(from, to)),
+    supabase.from('venues').select('id, name, venue_type, capacity, address, is_active, created_at').order('name'),
+    supabase.from('venue_rooms').select('id, venue_id, name, capacity, equipment, is_active, created_at').order('name'),
+    fetchAll((from, to) => supabase.from('trainer_unavailability').select('id, trainer_id, starts_at, ends_at, reason, is_active, created_at').order('starts_at').order('id').range(from, to)),
   ])
 
   // Read apart: before the setting reaches the database, Setup works as before, without the column.

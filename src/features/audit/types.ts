@@ -23,6 +23,8 @@ export interface AuditFilters {
   module?: string
   action?: string
   entity?: string
+  /** "asc" shows the oldest entry first. */
+  dir?: string
 }
 
 export interface AuditPage {
