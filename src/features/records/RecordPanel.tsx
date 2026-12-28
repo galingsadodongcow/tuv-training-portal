@@ -44,8 +44,11 @@ function isVisible(element: HTMLElement | null | undefined): element is HTMLElem
 }
 
 // What has to outlive this component. The answer to a save builds the page again, with a new panel in it.
-/** Until this moment the next change of the page is the answer to a save. A save can also end without one. */
-let answerUntil = 0
+/**
+ * A save that runs or has ended a moment ago: the page and the address it was made on, and the address of its answer.
+ * An answer can also lead to another page, and that one starts at its top. A save can end without any answer.
+ */
+let save = { until: 0, path: '', from: '', answer: '' }
 /** The list in the step of the history below this one, when the panel itself added this one. */
 let beneath = ''
 /** The panel was closed on its own step, so the same list stands in both. */
@@ -90,9 +93,13 @@ export function RecordPanel() {
   useLayoutEffect(settle, [name, settle])
 
   // The answer to a save is a new address, and a new address starts at the top of the page. The list stays where it was.
+  // The answer can come in several steps, and each of them can move the page. The next address after it moves as usual.
+  const seen = useRef(search)
   useLayoutEffect(() => {
-    if (Date.now() > answerUntil) return
-    if (!saving.current) answerUntil = 0
+    seen.current = search
+    if (Date.now() > save.until) return
+    if (path !== save.path || (save.answer && save.answer !== search)) { save.until = 0; return }
+    if (search !== save.from && /(^|&)(message|error)=/.test(search)) save.answer = search
     const top = window.scrollY
     // The router moves the page at once in the production build, and one step later on the test server. This comes after both.
     queueMicrotask(() => queueMicrotask(() => window.scrollTo({ top, behavior: 'instant' })))
@@ -166,7 +173,8 @@ export function RecordPanel() {
 
   const onSaving = useCallback((on: boolean) => {
     saving.current = on
-    answerUntil = on ? Infinity : Date.now() + 1000
+    if (on) save = { until: Infinity, path: window.location.pathname, from: seen.current, answer: '' }
+    else save.until = Date.now() + 1000
   }, [])
 
   useEffect(() => {

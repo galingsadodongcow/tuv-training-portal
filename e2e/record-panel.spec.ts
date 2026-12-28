@@ -102,8 +102,16 @@ test('a lead becomes a completed order from the panel, and each list keeps its p
   await show(rep, rep.getByRole('row').filter({ hasText: company }), company)
   await panel(rep).getByRole('button', { name: 'Record customer acceptance' }).click()
   await expect(panel(rep).getByRole('button', { name: 'Create order' })).toBeVisible()
+  // The list is scrolled. The new page starts at its top all the same.
+  const size = rep.viewportSize()!
+  await rep.setViewportSize({ width: 1280, height: 420 })
+  await rep.evaluate(() => window.scrollTo({ top: 160, behavior: 'instant' }))
+  expect(await rep.evaluate(() => window.scrollY)).toBeGreaterThan(40)
   await panel(rep).getByRole('button', { name: 'Create order' }).click()
   await expect(rep).toHaveURL(/\/sales\/orders\/[0-9a-f-]{36}/)
+  await expect(rep.getByRole('heading', { level: 1 })).toBeInViewport()
+  await expect.poll(() => rep.evaluate(() => Math.round(window.scrollY))).toBe(0)
+  await rep.setViewportSize(size)
 
   // The SAP number, from the customer list.
   await rep.goto(`/customers?${search}`)
@@ -239,6 +247,18 @@ test('a save keeps the place in the list, and nothing typed is lost', async ({ b
 test('Back goes to the record before a link, and leaves the list in one step', async ({ browser }) => {
   const rep = await signedIn(browser, 'melis.test@tuv-portal.local')
   const { company } = await newLead(rep, Date.now())
+
+  // A message that was closed stays closed, also after a record and the way back.
+  const message = rep.getByText('Inquiry recorded in the pipeline.')
+  await expect(message).toBeVisible()
+  await rep.getByRole('button', { name: 'Dismiss message' }).click()
+  await expect(message).toHaveCount(0)
+  await rep.locator('tr[data-open] a.square-button').first().click()
+  await expect(panel(rep).locator('dl')).toBeVisible()
+  await rep.goBack()
+  await expect(panel(rep)).toHaveCount(0)
+  await expect(message).toHaveCount(0)
+
   await rep.goto('/my-work')
   await rep.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Customers' }).click()
   await expect(rep.getByRole('heading', { level: 1 })).toHaveText('Customer directory')

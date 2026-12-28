@@ -41,7 +41,9 @@ export function MenuCounts({ user }: { user: string }) {
         put(NONE, user, 0)
       }
     }
-    if (!saved && Date.now() - readAt < FRESH_MS) return
+    // A save makes the numbers old until an answer is here, also when the address moves on before that.
+    if (saved) readAt = 0
+    if (Date.now() - readAt < FRESH_MS) return
     const request = new AbortController()
     fetch('/api/menu-counts', { signal: request.signal, cache: 'no-store' })
       .then((answer) => (answer.ok ? answer.json() as Promise<{ counts: MenuCountValues }> : null))
