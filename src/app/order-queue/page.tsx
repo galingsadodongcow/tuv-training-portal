@@ -18,7 +18,8 @@ export const metadata = { title: 'Order queue' }
 const PATH = '/order-queue'
 type Query = Record<string, string | undefined>
 /** Age counts from the moment Sales sent the order. The most urgent order is the one with the earliest requested start. */
-const ORDERS = [['sent.asc', 'Oldest first'], ['sent.desc', 'Newest first'], ['start.asc', 'Most urgent first']] as const
+// The column shows the days an order waits, so the longest wait is the highest value.
+const ORDERS = [['waited.desc', 'Oldest first'], ['waited.asc', 'Newest first'], ['start.asc', 'Most urgent first']] as const
 
 const day = (dateKey: string | null) => dateKey ? formatCalendarDay(dateKey, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set'
 
@@ -48,7 +49,7 @@ export default async function OrderQueuePage({ searchParams }: { searchParams: P
 
   const columns: SortColumn[] = [
     { label: <span className="sr-only">Show</span> }, { label: 'Order', sort: 'order', kind: 'number' }, { label: 'Customer', sort: 'customer' }, { label: 'Sales owner', sort: 'owner', className: 'col-extra' },
-    { label: 'Requested start', sort: 'start', kind: 'due' }, view === 'returned' ? { label: 'Returned with' } : { label: 'Waiting', sort: 'sent', kind: 'date' }, { label: 'Held by', sort: 'holder' }, { label: 'Action', className: 'col-extra' },
+    { label: 'Requested start', sort: 'start', kind: 'due' }, view === 'returned' ? { label: 'Returned with' } : { label: 'Waiting', sort: 'waited', kind: 'number' }, { label: 'Held by', sort: 'holder' }, { label: 'Action', className: 'col-extra' },
   ]
 
   return (
@@ -70,8 +71,8 @@ export default async function OrderQueuePage({ searchParams }: { searchParams: P
       <section className="workspace-section" aria-labelledby="queue-title">
         <h2 id="queue-title" className="sr-only">{QUEUE_FILTERS[view]}</h2>
         {shown.length === 0 ? <EmptyState>{view === 'all' ? 'No order waits for acceptance.' : 'No order in this view.'}</EmptyState> : (
-          <SortTable name="order-queue" label={`Order queue, ${QUEUE_FILTERS[view]}`} className="stack-table record-table" columns={columns} usual="sent.asc" choices={ORDERS} extra={{ sent: 'date' }} rows={shown.map((row) => ({
-            id: row.order.id, sort: { order: row.order.order_number, customer: customerName.get(row.order.customer_id), owner: profileName.get(row.order.sales_owner_id), start: row.order.requested_start_date, sent: row.order.handoff_sent_at, holder: row.holderId ? profileName.get(row.holderId) : null }, row: (
+          <SortTable name="order-queue" label={`Order queue, ${QUEUE_FILTERS[view]}`} className="stack-table record-table" columns={columns} usual="waited.desc" choices={ORDERS} extra={{ waited: 'number' }} rows={shown.map((row) => ({
+            id: row.order.id, sort: { order: row.order.order_number, customer: customerName.get(row.order.customer_id), owner: profileName.get(row.order.sales_owner_id), start: row.order.requested_start_date, waited: row.order.handoff_sent_at ? -Date.parse(row.order.handoff_sent_at) : null, holder: row.holderId ? profileName.get(row.holderId) : null }, row: (
               <tr key={row.order.id} data-open={`order:${row.order.id}`}>
                 <td className="cell-open"><OpenButton open={`order:${row.order.id}`} label={displayNumber('ORD', row.order.order_number)} /></td>
                 <td data-label="Order"><Link className="table-link code" href={`/sales/orders/${row.order.id}`}>{displayNumber('ORD', row.order.order_number)}</Link></td>

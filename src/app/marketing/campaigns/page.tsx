@@ -90,7 +90,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   const place: Query = { view: view === 'directory' ? undefined : view, q: query.q, status: query.status, channel: channel || undefined, owner: owner || undefined, when: timing || undefined, sort: query.sort, dir: query.dir, page: query.page }
   const sortProps = { path: PATH, query: place, state }
   const filtered = Boolean(needle || status || channel || owner || timing)
-  const item = (label: string, value: number, changes: Query) => <Link key={label} href={listHref(PATH, { view: view === 'directory' ? undefined : view, ...changes })} className={`summary-item${value === 0 ? ' summary-item-empty' : ''}`} scroll={false}><strong>{value}</strong> {label}</Link>
+  const item = (label: string, value: number, changes: Query) => <Link key={label} href={listHref(PATH, { view: view === 'directory' ? undefined : view, ...changes, sort: query.sort, dir: query.dir })} className={`summary-item${value === 0 ? ' summary-item-empty' : ''}`} scroll={false}><strong>{value}</strong> {label}</Link>
   const nameCell = (campaign: Campaign) => <><Link className="code table-link" href={`${PATH}/${campaign.id}`}>{displayCampaignNumber(campaign.campaign_number)}</Link><span className="cell-title">{campaign.name}</span><span className="cell-subtitle">{campaign.code} · {CAMPAIGN_CHANNELS[campaign.channel]}</span></>
   const filters = <AutoFilters path={PATH} keep={{ view: view === 'directory' ? undefined : view }} label="Find campaigns">
     <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Number, code, name, reference" /></label>

@@ -66,9 +66,17 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
   if (chosen) {
     const matching = chosen.records.filter((record) => matchesRecord(record, query.q ?? ''))
     const dated = chosen.records.some((record) => record.due)
-    // Records with a date that matters start with the soonest one. The others keep the order of their check.
-    const state = readListState(query, ['date', 'ref', 'record', 'check'] as const, dated ? { sort: 'date', dir: 'asc' } : { sort: 'check', dir: 'asc' })
-    const orders: SortChoice[] = [...(dated ? [['date.asc', 'Most urgent first'], ['date.desc', 'Latest date first']] as const : [['check.asc', 'Usual order']] as const), ['ref.desc', 'Highest reference first'], ['ref.asc', 'Lowest reference first'], ['record.asc', 'Record, A to Z']]
+    // The usual order is the one of the check. It keeps records together that belong together, such as two clashing sessions.
+    const state = readListState(query, ['date', 'ref', 'record', 'check'] as const, { sort: 'check', dir: 'asc' })
+    // Numbers run in the order the records were made. A code or a name does not.
+    const numbered = chosen.records.every((record) => /^[A-Z]+-\d{5,}$/.test(record.ref))
+    const labels = new Set(chosen.records.map((record) => record.label)).size > 1
+    const orders: SortChoice[] = [
+      ['check.asc', 'Usual order'],
+      ...(dated ? [['date.asc', 'Earliest date first'], ['date.desc', 'Latest date first']] as const : []),
+      ...(numbered ? [['ref.desc', 'Newest first'], ['ref.asc', 'Oldest first']] as const : [['ref.asc', 'Reference, A to Z'], ['ref.desc', 'Reference, Z to A']] as const),
+      ...(labels ? [['record.asc', 'Record, A to Z']] as const : []),
+    ]
     const page = pageRows(state.sort === 'check' ? matching : sortRows(matching, (record) => state.sort === 'date' ? record.due : state.sort === 'ref' ? record.ref : record.label, state.dir), state.page)
     const keep: Query = { ...place, finding: chosen.key, q: query.q, sort: query.sort, dir: query.dir }
     const sortProps = { path: PATH, query: { ...keep }, state }
@@ -92,14 +100,14 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
         {chosen.partial ? <p role="status"><strong>Partially available. The records are complete. Some names are missing because a linked source did not load.</strong></p> : null}
         <AutoFilters path={PATH} keep={{ ...place, finding: chosen.key }} label="Find records">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Reference or name" /></label>
-          <SortSelect state={state} usual={dated ? 'date.asc' : 'check.asc'} choices={orders} />
+          <SortSelect state={state} usual="check.asc" choices={orders} />
           {query.q ? <Link className="button button-secondary" href={listHref(PATH, { ...place, finding: chosen.key })}>Reset</Link> : null}
         </AutoFilters>
         {chosen.records.some((record) => !opensPath(profile, record.href)) ? <p className="muted">Your role does not open the page of these records. {chosen.department} corrects them.</p> : null}
         {page.total === 0 ? <EmptyState>No records match this search.</EmptyState> : (
           <div className="table-wrap"><table className="stack-table">
             <caption className="sr-only">Records of this finding. The reference opens the place to correct the record.</caption>
-            <thead><tr><SortHeader {...sortProps} column="ref" kind="number">Reference</SortHeader><SortHeader {...sortProps} column="record">Record</SortHeader><th scope="col">Detail</th>{dated ? <SortHeader {...sortProps} column="date" kind="due">Date</SortHeader> : null}<th scope="col">Remediation</th></tr></thead>
+            <thead><tr><SortHeader {...sortProps} column="ref" kind={numbered ? 'date' : 'text'}>Reference</SortHeader><SortHeader {...sortProps} column="record">Record</SortHeader><th scope="col">Detail</th>{dated ? <SortHeader {...sortProps} column="date" kind="due">Date</SortHeader> : null}<th scope="col">Remediation</th></tr></thead>
             <tbody>{page.rows.map((record) => {
               const item = tracked.get(`${chosen.key}|${record.id}`)
               return (

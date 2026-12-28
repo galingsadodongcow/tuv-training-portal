@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DeliverySession, DeliveryWorkspace } from '../delivery/types'
 import type { MarketingWorkspace } from '../marketing/types'
-import { classCounts, matchesReadiness, readinessRows, sortReadiness, windowSummary } from './readiness'
+import { classCounts, matchesReadiness, orderReadiness, readinessRows, sortReadiness, windowSummary } from './readiness'
 
 const TODAY = '2027-01-04'
 let number = 0
@@ -127,6 +127,11 @@ describe('training readiness', () => {
     expect(rows.filter((row) => matchesReadiness(row, { from: '2027-03-01', to: '2027-03-31' }))).toHaveLength(1)
     expect(rows.filter((row) => matchesReadiness(row, { within: 90, search: 'iso-1' }))).toHaveLength(3)
     expect(sortReadiness([...rows].reverse())[0].cls).toBe('blocked')
+    // The page and its file read the order from the address.
+    const days = (query: { sort?: string; dir?: string }) => orderReadiness([...rows].reverse(), query).map((row) => row.session.id)
+    expect(days({})).toEqual(sortReadiness(rows).map((row) => row.session.id))
+    expect(days({ sort: 'start', dir: 'asc' })).toEqual([near.id, mid.id, far.id])
+    expect(days({ sort: 'start', dir: 'desc' })).toEqual([far.id, mid.id, near.id])
   })
 
   it('opens the same sessions the overview counts', () => {

@@ -1,3 +1,4 @@
+import { readListState, sortRows } from '../../lib/listState'
 import { canManageRemediation } from '../../lib/permissions'
 import type { Role } from '../../types/auth'
 import { SEVERITY_RANK, visibleAreas, type Check, type Finding, type QualityArea, type Severity } from './rules'
@@ -212,6 +213,26 @@ export function sortItems(rows: ListedItem[]): ListedItem[] {
     || SEVERITY_RANK[a.item.severity] - SEVERITY_RANK[b.item.severity]
     || (a.item.target_date ?? '9999').localeCompare(b.item.target_date ?? '9999')
     || a.item.item_number - b.item.item_number)
+}
+
+export const ITEM_COLUMNS = ['urgent', 'item', 'record', 'finding', 'department', 'owner', 'priority', 'target', 'status'] as const
+
+/** The register in the order of the address. The page and its file use the same one. */
+export function orderItems(rows: ListedItem[], query: { sort?: string; dir?: string }, ownerName: (id: string) => string | undefined) {
+  const state = readListState({ sort: query.sort, dir: query.dir }, ITEM_COLUMNS, { sort: 'urgent', dir: 'asc' })
+  const listed = sortItems(rows)
+  const urgency = new Map(listed.map((row, index) => [row.item.id, index]))
+  return sortRows(listed, ({ item, standing: now }) => {
+    if (state.sort === 'item') return item.item_number
+    if (state.sort === 'record') return item.record_ref
+    if (state.sort === 'finding') return item.rule_title
+    if (state.sort === 'department') return item.department
+    if (state.sort === 'owner') return item.owner_id ? ownerName(item.owner_id) : null
+    if (state.sort === 'priority') return SEVERITY_RANK[item.severity]
+    if (state.sort === 'target') return item.target_date
+    if (state.sort === 'status') return REMEDIATION_STATUS_LABELS[now.status]
+    return urgency.get(item.id)
+  }, state.dir)
 }
 
 /** The statuses a person may choose. An exception is approved by a manager or the administrator. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { currentFindings, displayItemNumber, filterItems, listItems, mayOwnItem, queueCounts, sortItems, sourceCheck, standing, statusChoices, trackPayload, validationResults, type RemediationItem } from './remediation'
+import { currentFindings, displayItemNumber, filterItems, listItems, mayOwnItem, orderItems, queueCounts, sortItems, sourceCheck, standing, statusChoices, trackPayload, validationResults, type RemediationItem } from './remediation'
 import type { Check, Finding } from './rules'
 
 const finding = (key: string, ids: string[]): Finding => ({
@@ -69,6 +69,22 @@ describe('remediation register', () => {
     // An exception or a resolved item is never overdue.
     expect(rows.filter((row) => row.overdue).map((row) => row.item.status)).toEqual(['assigned'])
     expect(sortItems(rows)[0].item.status).toBe('assigned')
+  })
+
+  it('puts the register in the order of the address, for the page and its file', () => {
+    const rows = listItems([
+      item({ item_number: 61, severity: 'low', target_date: '2026-12-01', status: 'assigned', owner_id: 'z' }),
+      item({ item_number: 62, severity: 'high' }),
+      item({ item_number: 63, severity: 'medium', owner_id: 'a', status: 'assigned' }),
+    ], current, '2026-12-27')
+    const numbers = (query: { sort?: string; dir?: string }) => orderItems(rows, query, (id) => ({ a: 'Ana', z: 'Zoe' })[id]).map((row) => row.item.item_number)
+    // Overdue work first, then by priority.
+    expect(numbers({})).toEqual([61, 62, 63])
+    expect(numbers({ sort: 'priority', dir: 'asc' })).toEqual([62, 63, 61])
+    expect(numbers({ sort: 'item', dir: 'desc' })).toEqual([63, 62, 61])
+    // Nobody stands last, in both directions.
+    expect(numbers({ sort: 'owner', dir: 'desc' })).toEqual([61, 63, 62])
+    expect(numbers({ sort: 'unknown', dir: 'asc' })).toEqual([61, 62, 63])
   })
 
   it('filters by department, owner and search', () => {

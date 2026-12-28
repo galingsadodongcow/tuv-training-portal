@@ -11,19 +11,18 @@ import { SortSelect } from '@/components/ui/SortSelect'
 import { SortTable } from '@/components/ui/SortTable'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
-import { displayItemNumber, filterItems, listItems, mayOwnItem, QUEUE_LABELS, queueCounts, QUEUES, REMEDIATION_STATUS_LABELS, sortItems, SOURCE_CHECK_LABELS, statusChoices, type Queue, type RemediationStatus } from '@/features/quality/remediation'
+import { displayItemNumber, filterItems, listItems, mayOwnItem, QUEUE_LABELS, queueCounts, QUEUES, ITEM_COLUMNS, orderItems, REMEDIATION_STATUS_LABELS, SOURCE_CHECK_LABELS, statusChoices, type Queue, type RemediationStatus } from '@/features/quality/remediation'
 import { updateRemediationAction, validateRemediationAction } from '@/features/quality/remediationActions'
 import { getPeople, getQualityNow, getRemediationEvents, getRemediationItems, hasRemediation } from '@/features/quality/remediationQueries'
-import { AREA_LABELS, SEVERITY_LABELS, SEVERITY_RANK, type QualityArea, type Severity } from '@/features/quality/rules'
+import { AREA_LABELS, SEVERITY_LABELS, type QualityArea, type Severity } from '@/features/quality/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { listHref, pageRows, readListState, sortRows } from '@/lib/listState'
+import { listHref, pageRows, readListState } from '@/lib/listState'
 import { canManageRemediation, canViewDataQuality, opensPath } from '@/lib/permissions'
 
 export const metadata = { title: 'Remediation register' }
 
 const PATH = '/data-quality/remediation'
 type Query = Partial<Record<'queue' | 'department' | 'area' | 'owner' | 'severity' | 'q' | 'sort' | 'dir' | 'page' | 'item' | 'message' | 'error' | 'stale', string>>
-const COLUMNS = ['urgent', 'item', 'record', 'finding', 'department', 'owner', 'priority', 'target', 'status'] as const
 const ORDERS = [['urgent.asc', 'Most urgent first'], ['priority.asc', 'Highest priority first'], ['item.desc', 'Newest first'], ['item.asc', 'Oldest first'], ['target.asc', 'Earliest target date first']] as const
 
 const STATUS_CLASS: Record<RemediationStatus, string> = {
@@ -66,21 +65,10 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
     sort: query.sort,
     dir: query.dir,
   }
-  const listed = sortItems(filterItems(rows, { queue, department: place.department, area: place.area, owner: place.owner, severity: place.severity, search: place.q }, profile.id))
-  const state = readListState(query, COLUMNS, { sort: 'urgent', dir: 'asc' })
+  const listed = filterItems(rows, { queue, department: place.department, area: place.area, owner: place.owner, severity: place.severity, search: place.q }, profile.id)
+  const state = readListState(query, ITEM_COLUMNS, { sort: 'urgent', dir: 'asc' })
   const sortProps = { path: PATH, query: { ...place }, state }
-  const urgency = new Map(listed.map((row, index) => [row.item.id, index]))
-  const page = pageRows(sortRows(listed, ({ item, standing: now }) => {
-    if (state.sort === 'item') return item.item_number
-    if (state.sort === 'record') return item.record_ref
-    if (state.sort === 'finding') return item.rule_title
-    if (state.sort === 'department') return item.department
-    if (state.sort === 'owner') return item.owner_id ? names.get(item.owner_id) : null
-    if (state.sort === 'priority') return SEVERITY_RANK[item.severity]
-    if (state.sort === 'target') return item.target_date
-    if (state.sort === 'status') return REMEDIATION_STATUS_LABELS[now.status]
-    return urgency.get(item.id)
-  }, state.dir), state.page)
+  const page = pageRows(orderItems(listed, query, (id) => names.get(id)), state.page)
   const drift = rows.filter((row) => row.standing.drift).length
   const unknown = rows.filter((row) => row.standing.check === 'unknown' && row.standing.status !== 'approved_exception').length
   const here = listHref(PATH, { ...place, page: query.page })

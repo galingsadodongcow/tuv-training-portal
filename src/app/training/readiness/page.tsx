@@ -9,9 +9,9 @@ import { SortSelect } from '@/components/ui/SortSelect'
 import { addCalendarDays, currentManilaDate, formatCalendarDay, isDateKey } from '@/features/delivery/calendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { getWebshopFacts } from '@/features/readiness/queries'
-import { AREA_LABELS, classCounts, inWindow, matchesReadiness, READINESS_CLASSES, READINESS_ONLY, READINESS_LABELS, READINESS_WINDOWS, readinessRows, sortReadiness, windowSummary, type ReadinessArea, type ReadinessClass, type ReadinessView } from '@/features/readiness/readiness'
+import { AREA_LABELS, classCounts, inWindow, matchesReadiness, READINESS_CLASSES, READINESS_ONLY, READINESS_LABELS, READINESS_WINDOWS, readinessRows, orderReadiness, READINESS_COLUMNS, windowSummary, type ReadinessArea, type ReadinessClass, type ReadinessView } from '@/features/readiness/readiness'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { listHref, pageRows, readListState, sortRows } from '@/lib/listState'
+import { listHref, pageRows, readListState } from '@/lib/listState'
 import { canViewDelivery } from '@/lib/permissions'
 
 export const metadata = { title: 'Training readiness' }
@@ -22,7 +22,6 @@ type Query = Partial<Record<'within' | 'from' | 'to' | 'cls' | 'area' | 'owner' 
 const CLASS_STYLE: Record<ReadinessClass, string> = {
   blocked: 'status-returned', critical: 'status-returned', at_risk: 'status-draft', attention: 'status-draft', awaiting: 'status-draft', ready: 'status-active', not_applicable: 'status-inactive',
 }
-const COLUMNS = ['class', 'start', 'session', 'trainer', 'seats'] as const
 const ORDERS = [['class.asc', 'Highest priority first'], ['start.asc', 'Earliest session first'], ['start.desc', 'Latest session first'], ['session.asc', 'Course, A to Z']] as const
 const OWNERS = ['Operations', 'Marketing', 'Sales'] as const
 const OFFERINGS = { public: 'Public', private: 'Private', internal: 'Internal' } as const
@@ -49,10 +48,10 @@ export default async function TrainingReadinessPage({ searchParams }: { searchPa
   const place: Query = { within: custom || within === 30 ? undefined : String(within), from: view.from, to: view.to, cls: view.cls, area: view.area, owner: view.owner, offering: view.offering, q: view.search, only: view.only, sort: query.sort, dir: query.dir }
   const period = all.filter((row) => inWindow(row, view))
   const counts = classCounts(period)
-  const listed = sortReadiness(all.filter((row) => matchesReadiness(row, view)))
-  const state = readListState(query, COLUMNS, { sort: 'class', dir: 'asc' })
+  const listed = all.filter((row) => matchesReadiness(row, view))
+  const state = readListState(query, READINESS_COLUMNS, { sort: 'class', dir: 'asc' })
   const sortProps = { path: PATH, query: { ...place }, state }
-  const page = pageRows(sortRows(listed, (row) => state.sort === 'start' ? row.session.starts_at : state.sort === 'session' ? row.title : state.sort === 'trainer' ? row.trainer : state.sort === 'seats' ? row.confirmed : READINESS_CLASSES.indexOf(row.cls), state.dir), state.page)
+  const page = pageRows(orderReadiness(listed, query), state.page)
   const summary = windowSummary(all)
   const periodText = custom ? `${view.from ? day(view.from) : 'today'} to ${view.to ? day(view.to) : 'the last scheduled session'}` : `the next ${within} days, to ${day(addCalendarDays(today, within))}`
   const filtered = Boolean(view.cls || view.area || view.owner || view.offering || view.only || view.search)

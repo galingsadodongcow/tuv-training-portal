@@ -23,7 +23,7 @@ import { canManageLead, canViewBids, canWriteSales } from '@/lib/permissions'
 export const metadata = { title: 'RFQ and RFP' }
 
 const COLUMNS = ['request', 'customer', 'owner', 'due', 'amount', 'status', 'urgent'] as const
-const ORDERS = [['urgent.asc', 'Most urgent first'], ['request.desc', 'Newest first'], ['request.asc', 'Oldest first'], ['amount.desc', 'Highest amount first']] as const
+const ORDERS = [['due.asc', 'Earliest due date first'], ['urgent.asc', 'Most urgent first'], ['request.desc', 'Newest first'], ['request.asc', 'Oldest first'], ['amount.desc', 'Highest amount first']] as const
 const money = (amount: number) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(amount)
 
 type Search = { message?: string; error?: string; new?: string; q?: string; status?: string; sort?: string; dir?: string; page?: string }
@@ -47,7 +47,7 @@ export default async function BidsPage({ searchParams }: { searchParams: Promise
   const waiting = bids.filter((item) => item.status === 'pending_approval')
   const status = query.status || 'open'
   const search = query.q?.trim().toLowerCase() ?? ''
-  const state = readListState(query, COLUMNS, { sort: 'urgent', dir: 'asc' })
+  const state = readListState(query, COLUMNS, { sort: 'due', dir: 'asc' })
   const matching = bids.filter((bid) => {
     if (search && ![displayBidNumber(bid), customerOf(bid), ownerOf(bid), bid.scope, bid.customer_reference].some((value) => value?.toLowerCase().includes(search))) return false
     if (status === 'open') return isOpenBid(bid)
@@ -105,7 +105,7 @@ export default async function BidsPage({ searchParams }: { searchParams: Promise
         <AutoFilters path="/rfq" label="Find requests">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Number, customer, owner, scope" /></label>
           <label className="field"><span>Status</span><select name="status" defaultValue={query.status ?? ''}><option value="">Open</option><option value="to_submit">To submit</option>{Object.entries(BID_STATUS_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}<option value="closed">Closed</option><option value="all">All</option></select></label>
-          <SortSelect state={state} usual="urgent.asc" choices={ORDERS} />
+          <SortSelect state={state} usual="due.asc" choices={ORDERS} />
           {search || query.status ? <Link className="button button-secondary" href={listHref('/rfq', { sort: query.sort, dir: query.dir })}>Reset</Link> : null}
         </AutoFilters>
         {page.total === 0 ? <EmptyState>{bids.length === 0 ? 'No requests yet.' : 'No requests match this view.'}</EmptyState> : <div className="table-wrap"><table className="stack-table"><thead><tr>

@@ -3,11 +3,11 @@ import { currentManilaDate, isDateKey } from '@/features/delivery/calendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { toCsv } from '@/features/exports/csv'
 import { getWebshopFacts } from '@/features/readiness/queries'
-import { AREA_LABELS, matchesReadiness, READINESS_LABELS, READINESS_WINDOWS, readinessRows, sortReadiness, type ReadinessArea } from '@/features/readiness/readiness'
+import { AREA_LABELS, matchesReadiness, READINESS_LABELS, READINESS_WINDOWS, readinessRows, orderReadiness, type ReadinessArea } from '@/features/readiness/readiness'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canViewDelivery } from '@/lib/permissions'
 
-/** The readiness list as a file, with the period and filters of the page. Read only. */
+/** The readiness list as a file, with the period, filters and order of the page. Read only. */
 export async function GET(request: Request) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) return new Response('Authentication required.', { status: 401 })
@@ -17,10 +17,10 @@ export async function GET(request: Request) {
   const [delivery, webshop] = await Promise.all([getDeliveryWorkspace(), getWebshopFacts()])
   const today = currentManilaDate()
   const within = READINESS_WINDOWS.includes(Number(text('within')) as (typeof READINESS_WINDOWS)[number]) ? Number(text('within')) : 30
-  const rows = sortReadiness(readinessRows(delivery, webshop.facts, today, (await getMarketingSettings()).thresholds, webshop.known).filter((row) => matchesReadiness(row, {
+  const rows = orderReadiness(readinessRows(delivery, webshop.facts, today, (await getMarketingSettings()).thresholds, webshop.known).filter((row) => matchesReadiness(row, {
     within, from: isDateKey(text('from')) ? text('from') : undefined, to: isDateKey(text('to')) ? text('to') : undefined,
     cls: text('cls'), area: text('area'), owner: text('owner'), offering: text('offering'), search: text('q'), only: text('only'),
-  })))
+  })), { sort: text('sort'), dir: text('dir') })
   const area = (row: (typeof rows)[number], key: ReadinessArea) => row.reasons.filter((reason) => reason.area === key).map((reason) => `${READINESS_LABELS[reason.level]}: ${reason.text}`).join(' ')
   const csv = toCsv(rows, [
     { header: 'Session', value: (row) => row.number },

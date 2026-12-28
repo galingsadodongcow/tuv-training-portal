@@ -55,7 +55,7 @@ export default async function DataWorkspacePage({ searchParams }: { searchParams
             <tr key={row.priority} aria-current={priority === row.priority ? 'true' : undefined}>
               <th scope="row" data-label="Priority">{PRIORITIES[row.priority].label}<span className="cell-subtitle">{PRIORITIES[row.priority].period}</span></th>
               <td data-label="Sessions" className="numeric">{row.sessions}</td>
-              {KINDS.map((key) => <td key={key} data-label={SESSION_GAPS[key].label} className="numeric">{row.counts[key] ? <Link href={listHref(PATH, { priority: String(row.priority), gap: key })} scroll={false} aria-label={`${row.counts[key]} sessions, ${PRIORITIES[row.priority].label}, ${SESSION_GAPS[key].label}`}>{row.counts[key]}</Link> : 0}</td>)}
+              {KINDS.map((key) => <td key={key} data-label={SESSION_GAPS[key].label} className="numeric">{row.counts[key] ? <Link href={listHref(PATH, { priority: String(row.priority), gap: key, sort: query.sort, dir: query.dir })} scroll={false} aria-label={`${row.counts[key]} sessions, ${PRIORITIES[row.priority].label}, ${SESSION_GAPS[key].label}`}>{row.counts[key]}</Link> : 0}</td>)}
             </tr>
           ))}</tbody>
         </table></div>

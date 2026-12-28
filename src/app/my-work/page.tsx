@@ -155,16 +155,20 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     owner: order.operations_target_id ? profileName.get(order.operations_target_id) ?? 'Operations' : 'Operations', due: null, since: order.handoff_sent_at ?? order.created_at, action: 'Review handoff', href: `/sales/orders/${order.id}`,
   })
   for (const session of deliveryExceptions) add({
-    id: `outcome-${session.id}`, queue: 'delivery', ...sessionLabel(session), why: 'Attendance or assessment is missing for at least one participant.', owner: 'Operations', due: null,
+    id: `outcome-${session.id}`, queue: 'delivery', ...sessionLabel(session), since: session.starts_at, why: 'Attendance or assessment is missing for at least one participant.', owner: 'Operations', due: null,
     action: 'Open the attendance sheet', href: `/training/sessions/${session.id}?tab=attendance`,
   })
   if (delivery) {
-    const waiting = new Map<string, number>()
-    for (const participant of deliveryWaitlist) if (participant.session_id) waiting.set(participant.session_id, (waiting.get(participant.session_id) ?? 0) + 1)
-    for (const [sessionId, count] of waiting) {
+    // The work came in with the first person on the waitlist, not with the session.
+    const waiting = new Map<string, { count: number; since: string }>()
+    for (const { session_id: sessionId, created_at: joined } of deliveryWaitlist) if (sessionId) {
+      const known = waiting.get(sessionId)
+      waiting.set(sessionId, { count: (known?.count ?? 0) + 1, since: known && known.since < joined ? known.since : joined })
+    }
+    for (const [sessionId, { count, since }] of waiting) {
       const session = delivery.sessions.find((item) => item.id === sessionId)
       if (session) add({
-        id: `waitlist-${sessionId}`, queue: 'delivery', ...sessionLabel(session), why: `${groupedLine(count, 'person is', 'people are')} on the waitlist. Free a seat or move them to another session.`, owner: 'Operations',
+        id: `waitlist-${sessionId}`, queue: 'delivery', ...sessionLabel(session), since, why: `${groupedLine(count, 'person is', 'people are')} on the waitlist. Free a seat or move them to another session.`, owner: 'Operations',
         due: sessionDateKey(session) >= today ? sessionDateKey(session) : null, action: 'Open participants', href: `/training/sessions/${session.id}?tab=participants`,
       })
     }

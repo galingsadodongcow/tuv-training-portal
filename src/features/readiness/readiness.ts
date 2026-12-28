@@ -1,3 +1,4 @@
+import { readListState, sortRows } from '../../lib/listState'
 import { sessionDateKey } from '../delivery/calendar'
 import { displaySessionNumber, roomLimit } from '../delivery/rules'
 import type { DeliverySession, DeliveryWorkspace } from '../delivery/types'
@@ -224,4 +225,12 @@ export function windowSummary(rows: ReadinessRow[]): { days: number; total: numb
 /** Worst class first, then the soonest start. */
 export function sortReadiness(rows: ReadinessRow[]): ReadinessRow[] {
   return [...rows].sort((a, b) => RANK[a.cls] - RANK[b.cls] || a.session.starts_at.localeCompare(b.session.starts_at) || a.session.session_number - b.session.session_number)
+}
+
+export const READINESS_COLUMNS = ['class', 'start', 'session', 'trainer', 'seats'] as const
+
+/** The list in the order of the address. The page and its file use the same one. */
+export function orderReadiness(rows: ReadinessRow[], query: { sort?: string; dir?: string }): ReadinessRow[] {
+  const state = readListState({ sort: query.sort, dir: query.dir }, READINESS_COLUMNS, { sort: 'class', dir: 'asc' })
+  return sortRows(sortReadiness(rows), (row) => state.sort === 'start' ? row.session.starts_at : state.sort === 'session' ? row.title : state.sort === 'trainer' ? row.trainer : state.sort === 'seats' ? row.confirmed : RANK[row.cls], state.dir)
 }

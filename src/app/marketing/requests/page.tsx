@@ -111,10 +111,10 @@ export default async function MarketingRequestsPage({ searchParams }: { searchPa
       <section className="workspace-section" aria-labelledby="queue-title">
         <div className="section-heading"><div><h2 id="queue-title">Requests</h2><p>Due dates follow the service level of the priority in Philippine business days, unless a date was agreed.</p></div></div>
         <nav className="summary-line" aria-label="Open requests">
-          {(['open', 'unassigned', 'mine', 'overdue', 'today', 'week'] as View[]).map((key) => { const value = count(key); return <Link key={key} href={listHref(PATH, { view: key === 'open' ? undefined : key })} className={`summary-item${view === key ? ' summary-item-active' : ''}${value === 0 ? ' summary-item-empty' : key === 'overdue' || key === 'unassigned' ? ' summary-item-urgent' : ''}`} aria-current={view === key ? 'true' : undefined} scroll={false}><strong>{value}</strong> {VIEW_LABELS[key]}</Link> })}
+          {(['open', 'unassigned', 'mine', 'overdue', 'today', 'week'] as View[]).map((key) => { const value = count(key); return <Link key={key} href={listHref(PATH, { view: key === 'open' ? undefined : key, sort: query.sort, dir: query.dir })} className={`summary-item${view === key ? ' summary-item-active' : ''}${value === 0 ? ' summary-item-empty' : key === 'overdue' || key === 'unassigned' ? ' summary-item-urgent' : ''}`} aria-current={view === key ? 'true' : undefined} scroll={false}><strong>{value}</strong> {VIEW_LABELS[key]}</Link> })}
         </nav>
         {workload.length ? <nav className="summary-line" aria-label="Open requests by owner">
-          {workload.map((item) => <Link key={item.id} href={listHref(PATH, { owner: item.id })} className={`summary-item${owner === item.id ? ' summary-item-active' : ''}`} scroll={false}><strong>{item.total}</strong> {item.name}{item.overdue ? `, ${item.overdue} overdue` : ''}</Link>)}
+          {workload.map((item) => <Link key={item.id} href={listHref(PATH, { owner: item.id, sort: query.sort, dir: query.dir })} className={`summary-item${owner === item.id ? ' summary-item-active' : ''}`} scroll={false}><strong>{item.total}</strong> {item.name}{item.overdue ? `, ${item.overdue} overdue` : ''}</Link>)}
         </nav> : null}
 
         {mayRequest && query.new === '1' ? <div className="setup-form"><div className="section-heading"><h3>{mayManage ? 'New request' : 'Ask Marketing for support'}</h3><Link className="button button-quiet button-small" href={here}>Cancel</Link></div>

@@ -76,3 +76,51 @@ test('findings start with the highest priority, and the table keeps the order a 
   await page.goBack()
   await expect(sort.locator('option:checked')).toHaveText('Lowest priority first')
 })
+
+test('another view on the same page starts with its own order, in the list and in "Sort by"', async ({ browser }) => {
+  const page = await signedIn(browser, 'alan.test@tuv-portal.local')
+  await page.goto('/administration/qualifications')
+  const shown = page.locator('main').getByLabel('Sort by').locator('option:checked')
+  await expect(shown).toHaveText('Least cover first')
+  await page.locator('main').getByRole('link', { name: /By trainer/ }).click()
+  await expect(page).toHaveURL(/view=trainers/)
+  await expect(shown).toHaveText('Trainer, A to Z')
+  await expect(page.getByRole('columnheader', { name: /^Trainer/ })).toHaveAttribute('aria-sort', 'ascending')
+  // A filter sends the whole form. It must not bring an order nobody chose.
+  await page.getByRole('searchbox', { name: 'Search' }).fill('a')
+  await expect(page).toHaveURL(/q=a/)
+  await expect(page).not.toHaveURL(/sort=/)
+})
+
+test('an order chosen before the page script is ready still applies', async ({ browser }) => {
+  const page = await signedIn(browser, 'romely.test@tuv-portal.local')
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route('**/*', async (route) => {
+    if (route.request().resourceType() === 'script') await held
+    await route.continue()
+  })
+  await page.goto('/customers', { waitUntil: 'commit' })
+  await page.locator('main').getByLabel('Sort by').selectOption({ label: 'Newest first' })
+  await expect(page).not.toHaveURL(/sort=/)
+  release()
+  await expect(page).toHaveURL(/sort=created&dir=desc/)
+  await expect(page.locator('main').getByLabel('Sort by').locator('option:checked')).toHaveText('Newest first')
+})
+
+test('the open record follows a new order: its neighbours are the rows above and below', async ({ browser }) => {
+  const page = await signedIn(browser, 'pinky.test@tuv-portal.local')
+  await page.goto('/approvals')
+  const rows = page.locator('main tr[data-open]')
+  await rows.first().getByRole('button', { name: /beside the list/ }).click()
+  const panel = page.locator('.record-panel')
+  const open = await rows.first().getAttribute('data-open')
+  await expect(panel.getByRole('button', { name: 'Previous record in the list' })).toHaveAttribute('aria-disabled', 'true')
+  await page.locator('main').getByLabel('Sort by').selectOption({ label: 'Newest first' })
+  // Other tests add and take decisions meanwhile, so the place is read from the page each time.
+  await expect.poll(async () => {
+    const names = await rows.evaluateAll((list) => [...new Set(list.map((row) => (row as HTMLElement).dataset.open))])
+    const off = (name: string) => panel.getByRole('button', { name }).getAttribute('aria-disabled')
+    return [await off('Previous record in the list'), await off('Next record in the list')].join() === [names[0] === open, names.at(-1) === open].join()
+  }).toBe(true)
+})

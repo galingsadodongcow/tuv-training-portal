@@ -1,6 +1,7 @@
 'use client'
 
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { LIST_ORDER } from '@/lib/listMemory'
 import { columnChoices, firstDirection, orderValue, sortByKind, splitOrder, type Sortable, type SortChoice, type SortKind } from '@/lib/listState'
 
 export interface SortColumn {
@@ -23,13 +24,18 @@ export interface SortRow { id: string | number; sort: Record<string, Sortable>; 
 const chosen = new Map<string, string>()
 
 function useOrder(name: string, rows: SortRow[], kinds: Record<string, SortKind>) {
-  const [order, setOrder] = useState<string | null>(() => chosen.get(name) ?? null)
+  // A tab of the same page is another table, and it has an order of its own.
+  const [held, setHeld] = useState(() => ({ name, order: chosen.get(name) ?? null }))
+  if (held.name !== name) setHeld({ name, order: chosen.get(name) ?? null })
+  const { order } = held
+  // An open record beside the list shows its neighbours, and those follow the order on the page.
+  useEffect(() => { window.dispatchEvent(new Event(LIST_ORDER)) }, [name, order])
   const { sort, dir } = splitOrder(order)
   const known = dir !== null && Object.hasOwn(kinds, sort)
   return {
     order: known ? order : null,
     sorted: known ? sortByKind(rows, (row) => row.sort[sort], kinds[sort], dir) : rows,
-    choose: (next: string) => { chosen.set(name, next); setOrder(next) },
+    choose: (next: string) => { chosen.set(name, next); setHeld({ name, order: next }) },
   }
 }
 

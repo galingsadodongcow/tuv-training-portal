@@ -37,3 +37,6 @@ export function rememberList(path: string, search: string) {
     // Storage can be off. The way back then opens the plain list.
   }
 }
+
+/** Told to the page when a table on it has a new order without a new address. */
+export const LIST_ORDER = 'academy:list-order'
