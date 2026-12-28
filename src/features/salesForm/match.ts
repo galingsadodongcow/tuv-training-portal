@@ -34,11 +34,11 @@ export function formSummary(alert: Pick<SalesFormAlert, 'requestType' | 'trainin
 
 /**
  * What the customer sent, in one text. One submission reaches several people as separate emails with their own
- * message numbers, and this text is the same in all of them.
+ * message numbers, and this text is the same in all of them. A copy has other spaces around its links, so spaces do not count.
  */
 export function formContent(alert: SalesFormAlert): string {
   const { warnings, repName, ...content } = alert
   void warnings
   void repName
-  return JSON.stringify(content)
+  return JSON.stringify(content, (_, value: unknown) => typeof value === 'string' ? value.replace(/\s+/g, '') : value)
 }

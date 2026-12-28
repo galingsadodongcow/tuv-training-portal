@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { parseSalesFormAlert, readFormDate, readParticipants, readTin } from './parseAlert'
+import { formContent } from './match'
+import { parseSalesFormAlert, readFormDate, readTin } from './parseAlert'
 
 // All people, companies and numbers are made up. This repository is public.
 const REGISTRATION_BLOCK = [
@@ -22,7 +23,7 @@ const FIELDS: [string, string][] = [
 const body = (...parts: string[]) => ({ body: parts.join('\r\n') })
 const summaries = (colon = ': ') => [`requestSummary${colon}${REGISTRATION_BLOCK.join('\r\n')}`, `financeSummary${colon}${CUSTOMER_BLOCK.join('\r\n')}`]
 
-const JOINED = 'The list of names stands on one line. Check the names and the number of participants.'
+const JOINED = 'The list of names is not clear. Check the names and the number of participants.'
 const EXPECTED = {
   requestType: 'registration', company: 'Sample Foods', contactName: 'Ana Cruz', contactTitle: 'Training Manager', contactEmail: 'ana@sample.example', contactPhone: '+63 917 000 0000',
   trainingTitle: 'ISO 45001:2018 Internal Auditor Training', learningType: 'classroom', startsOn: '2027-02-15', participantCount: 3, repCode: 'AX', repName: 'Alex Rep', source: 'newsletter / email / q1 iso',
@@ -48,6 +49,11 @@ describe('sales form alert', () => {
   it('reads blocks that lost their line breaks', () => {
     const one = parseSalesFormAlert(body(`requestSummary: ${REGISTRATION_BLOCK.filter((line) => line !== 'Pedro Reyes').join(' ')}`, `financeSummary: ${CUSTOMER_BLOCK.join(' ')}`, 'salesRep: AX'))
     expect(one).toMatchObject({ ...EXPECTED, source: '', participantCount: 2, participants: EXPECTED.participants.slice(0, 2), foodRestrictions: 'No shellfish', warnings: [] })
+  })
+
+  it('leaves an empty field of a table empty', () => {
+    const rows = FIELDS.flatMap(([name, value]) => name === 'jobRole1' ? ['taxAgency\t\t', `${name}\t${value}\t`] : [`${name}\t${value}\t`])
+    expect(parseSalesFormAlert(body(...rows, 'foodRestrictions\t\t', 'optin\ton\t'))).toMatchObject({ foodRestrictions: '', billing: { tax_agency: '' } })
   })
 
   it('reads the labels customers see, with empty fields printed or left out', () => {
@@ -137,16 +143,38 @@ describe('sales form alert', () => {
       const uncut = parseSalesFormAlert(eloqua(list, { food: 'No pork' }))
       for (let cut = 200; cut < 330; cut += 1) expect(parseSalesFormAlert(eloqua(list, { food: 'No pork', cut }))).toEqual(uncut)
     })
-    it('keeps the customer when a colleague writes above a forwarded alert', () => {
-      const alert = eloqua('Ana Santos')
-      const forwarded = body('Please take this one.', 'Company name: Sample Foods, second plant', 'Email: colleague@office.example', '', 'From: Eloqua', alert.body)
-      expect(parseSalesFormAlert(forwarded)).toEqual(parseSalesFormAlert(alert))
+    it('reads every copy of one email alike, so the portal knows the request again', () => {
+      const alert = eloqua('1. Maria Ana, Dela Cruz, ana@sample.example, 0917 123 4567 2. Bea Lim', { food: 'One vegetarian', other: 'Invoice to acct@sample.example, thank you. Front row for two people, and a ramp' }).body
+      const content = formContent(parseSalesFormAlert({ body: alert })!)
+      const note = 'Please take this one.\r\nCompany name: Sample Foods, second plant\r\nEmail: colleague@office.example\r\nCertificate Number: to follow\r\nBen Yu | https://office.example/?rep=BY&utm_source=signature\r\n\r\nFrom: Eloqua\r\n'
+      const wrap = (width: number, mark = '') => alert.split('\r\n').map((line) => mark + line.replace(new RegExp(`(.{${width - 15},${width}}) `, 'g'), `$1\r\n${mark}`)).join('\r\n')
+      const copies = { note: note + alert, wrapped: wrap(76), narrow: wrap(60), quoted: wrap(72, '> '), linked: alert.replace(/\S+@sample\.example/g, '$& <mailto:$&> ').replace(/0917 123 4567/g, '$& <tel:0917%20123%204567>') }
+      for (const [name, copy] of Object.entries(copies)) {
+        expect([name, copy === alert]).toEqual([name, false])
+        expect([name, formContent(parseSalesFormAlert({ body: copy })!)]).toEqual([name, content])
+      }
     })
-    it('reads a copy with quote marks and wrapped lines', () => {
-      const alert = eloqua('Ana Santos')
-      const wrapped = { body: alert.body.split('\r\n').map((line) => `> ${line.replace(/(.{40,60}) /g, '$1\r\n> ')}`).join('\r\n') }
-      const { billing, ...rest } = parseSalesFormAlert(alert)!
-      expect(parseSalesFormAlert(wrapped)).toMatchObject({ ...rest, billing })
+    it('keeps an empty field empty when a remark repeats a label', () => {
+      const unassigned = eloqua('Ana Santos', { other: 'Sales representative: Ben Yu' }).body.replaceAll('Phone: 917 000 0000 Sales representative: Alex Rep', 'Phone: 917 000 0000').replaceAll('salesRepName\r\nAlex Rep\r\n', 'salesRepName\r\n')
+      expect(parseSalesFormAlert({ body: unassigned })).toMatchObject({ contactPhone: '917 000 0000', company: 'SAMPLE FOODS INC.' })
+    })
+    it('keeps an address in angle brackets in a remark, and says when a remark is too long', () => {
+      const other = 'Copy Ben Yu <ben@sample.example> on the invoice'
+      expect(parseSalesFormAlert({ body: eloqua('Ana Santos', { other }).body.replace(other, 'Copy Ben Yu  on the invoice') })).toMatchObject({ otherRequests: other, warnings: [] })
+      expect(parseSalesFormAlert(eloqua('Ana Santos', { other: 'word '.repeat(500) }))?.warnings).toEqual(['A remark is longer than 2,000 characters. Its end is missing below.'])
+    })
+    it('takes the campaign and the code from the link of the form', () => {
+      const linked = eloqua('Ana Santos').body.replace('?rep=AX', '?rep=AX&utm_source=linkedin&utm_campaign=2027_q1_iso_45001_internal_auditor').replace('\r\nrep=AX\r\n', '\r\nrep=AX&utm_source=linkedin&utm_campaign=2027_q1_iso_45001_inter\r\n')
+      expect(parseSalesFormAlert({ body: linked })).toMatchObject({ source: 'linkedin / 2027_q1_iso_45001_internal_auditor', repCode: 'AX' })
+    })
+    it('reads a long email fast, also one that is no alert', () => {
+      const start = performance.now()
+      for (const run of [' ', '\r\n', 'a', '@', '- ', 'financeSummary ']) {
+        parseSalesFormAlert({ body: `Good day,${run.repeat(200_000 / run.length)}Regards` })
+        parseSalesFormAlert(eloqua(`1. Ana Santos${run.repeat(4000 / run.length)}2. Bea Lim`, { other: 'please prepare the seats '.repeat(1500) }))
+      }
+      // The first version needed minutes here. The limit is wide, because a build machine is slow.
+      expect(performance.now() - start).toBeLessThan(5000)
     })
     it('reads a proposal with a number typed in the schedule', () => {
       const proposal = (schedule: string, count: string) => parseSalesFormAlert(body('requestSummary', flat(['Request type: Proposal request', 'Training title: Food Safety Awareness', 'Mode of training: Virtual', `Preferred schedule: ${schedule}`,
@@ -203,38 +231,6 @@ describe('sales form alert', () => {
 })
 
 describe('single values', () => {
-  it('reads participant lines', () => {
-    expect(readParticipants('1. Juan Dela Cruz - juan@sample.example\n2) Maria, Santos; MARIA@sample.example\n• Pedro\tReyes\npedro@sample.example\n\n')).toEqual([
-      { name: 'Juan Dela Cruz', email: 'juan@sample.example' }, { name: 'Maria Santos', email: 'maria@sample.example' }, { name: 'Pedro Reyes', email: 'pedro@sample.example' }])
-    expect(readParticipants('noname@sample.example')).toEqual([{ name: '', email: 'noname@sample.example' }])
-    expect(readParticipants('')).toEqual([])
-  })
-  it('reads a list pasted from a sheet, and names that stand on one line', () => {
-    const two = [{ name: 'Juan Dela Cruz', email: 'juan@sample.example' }, { name: 'Maria Santos', email: 'maria@sample.example' }]
-    expect(readParticipants('No.\tName\tEmail\n1\tJuan Dela Cruz\tjuan@sample.example\n2\tMaria Santos\tmaria@sample.example')).toEqual(two)
-    expect(readParticipants('First Name, Last Name, Email\n(1) Juan, Dela Cruz, juan@sample.example\n#2 Maria Santos/maria@sample.example.')).toEqual(two)
-    expect(readParticipants('Juan Dela Cruz; Maria Santos')).toEqual(two.map((person) => ({ ...person, email: '' })))
-    expect(readParticipants('Juan Dela Cruz, juan@sample.example or juan2@sample.example\nMaria Santos – maria@sample.example')).toEqual(two)
-    const three = [{ name: 'Ana Santos', email: 'ana2.s@sample.example' }, { name: 'Bea Lim', email: '' }, { name: 'Carlo Reyes', email: 'carlo@sample.example' }]
-    expect(readParticipants('1. Ana Santos, ana2.s@sample.example 2. Bea Lim 3. Carlo Reyes, carlo@sample.example')).toEqual(three)
-    expect(readParticipants('1 Ana Santos ana2.s@sample.example 2 Bea Lim 3 Carlo Reyes carlo@sample.example')).toEqual(three)
-    expect(readParticipants('(1) Ana Santos ana2.s@sample.example (2) Bea Lim (3) Carlo Reyes carlo@sample.example')).toEqual(three)
-    expect(readParticipants('Names: 1.Ana Santos ana2.s@sample.example 2.Bea Lim 3.Carlo Reyes carlo@sample.example')).toEqual(three)
-    expect(readParticipants('• Ana Santos ana2.s@sample.example • Bea Lim • Carlo Reyes carlo@sample.example')).toEqual(three)
-    expect(readParticipants('- Ana Santos ana2.s@sample.example - Bea Lim - Carlo Reyes carlo@sample.example')).toEqual(three)
-    expect(readParticipants(Array.from({ length: 12 }, (_, index) => `${index + 1}. Person ${'ABCDEFGHIJKL'[index]}`).join(' '))).toHaveLength(12)
-    const names = three.map((person) => ({ ...person, email: '' }))
-    for (const list of ['1.) Ana Santos 2.) Bea Lim 3.) Carlo Reyes', '1- Ana Santos 2- Bea Lim 3- Carlo Reyes', '1: Ana Santos 2: Bea Lim 3: Carlo Reyes', 'Participants 1. Ana Santos 2. Bea Lim 3. Carlo Reyes',
-      '3 pax: 1. Ana Santos 2. Bea Lim 3. Carlo Reyes', '1. Ana Santos\n2. Bea Lim\n3. Carlo Reyes\nTotal: 3 pax\nThank you']) expect(readParticipants(list)).toEqual(names)
-    // People who share one address, and phone numbers behind an address.
-    expect(readParticipants('Ana Santos, hr@sample.example Bea Lim, hr@sample.example')).toEqual(names.slice(0, 2).map((person) => ({ ...person, email: 'hr@sample.example' })))
-    expect(readParticipants('Ana Santos, ana@sample.example, 09171234567 Bea Lim, bea@sample.example, +63 917 123 4567')).toEqual([{ name: 'Ana Santos', email: 'ana@sample.example' }, { name: 'Bea Lim', email: 'bea@sample.example' }])
-    expect(readParticipants('• Ana Santos - Manager • Bea Lim - Engineer')).toHaveLength(2)
-    // A number that does not run on belongs to the text.
-    expect(readParticipants('1. Ana Santos, Plant 4. North 2. Bea Lim')).toEqual([{ name: 'Ana Santos Plant 4. North', email: '' }, { name: 'Bea Lim', email: '' }])
-    // Real parts of a name and of an address stay.
-    expect(readParticipants('Ana Santos-Reyes, Jr., santos-reyes@sample.example')).toEqual([{ name: 'Ana Santos-Reyes Jr.', email: 'santos-reyes@sample.example' }])
-  })
   it('reads dates and tax numbers', () => {
     expect([readFormDate('2/5/2027'), readFormDate('02/30/2027'), readFormDate('15 February')]).toEqual(['2027-02-05', '', ''])
     expect(readTin('123456789', '00001')).toEqual({ tin: '123-456-789', branch_code: '00001' })

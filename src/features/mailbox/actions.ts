@@ -46,7 +46,8 @@ async function readOrSave(state: MailboxImportState, formData: FormData): Promis
     alert = parseSalesFormAlert(message)
     if (!alert) email = parseWebshopEmail(message)
   } catch (error) {
-    return { message: error instanceof Error ? error.message : 'The Outlook file could not be read.', preview: null }
+    // The readers throw plain errors with a text for the person. Anything else is a fault inside a reader.
+    return { message: error instanceof Error && error.name === 'Error' ? error.message : 'The Outlook file could not be read.', preview: null }
   }
   if (alert) {
     if (formData.get('intent') !== 'commit') return { ...await previewSalesForm(alert, message, profile), preview: null }

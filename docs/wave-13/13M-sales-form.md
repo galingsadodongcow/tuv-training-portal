@@ -43,7 +43,7 @@ Rollback: the steps are in the header of the file.
 
 - The reader supports the default alert of Eloqua, which lists every field. It does not read the designed notification email of the form project.
 - A real registration alert confirmed the layout on 28 December 2026. No alert of a proposal request was available. It comes from the same form and the same Eloqua layout.
-- Eloqua drops the line breaks of the participant list. The reader separates people at numbers, bullets and email addresses. When it is not sure, the check page asks the person to check the names. A job title typed behind a name with only a comma stays in the name.
+- Eloqua drops the line breaks of the participant list. The reader separates people at numbers, bullets and email addresses. When it is not sure, the check page asks the person to check the names. A list that starts with dashes always gets this question.
 - The retention period of names and billing details waits for the Data Protection Officer.
 
 ## Tests
