@@ -86,7 +86,7 @@ test('a page the role does not open explains itself, and a record leads back to 
   await expect(sales.getByText('Your role does not open that page.')).toBeVisible()
 
   await sales.goto('/leads?owner=all&status=all')
-  await sales.locator('table a.cell-title, table a[href^="/leads/"]').first().click()
+  await sales.locator('table a.table-link[href^="/leads/"]').first().click()
   await expect(sales).toHaveURL(/\/leads\/[0-9a-f-]{36}/)
   await sales.locator('.breadcrumb').getByRole('link', { name: 'Leads' }).click()
   await expect(sales).toHaveURL(/\/leads\?owner=all&status=all/)
@@ -100,7 +100,7 @@ test('a click on a record in the first moment of the page still keeps the way ba
     // Click in the first moment in which the link works inside the portal.
     await sales.evaluate(() => new Promise<void>((done) => {
       const attempt = () => {
-        const link = document.querySelector<HTMLAnchorElement>('table a[href^="/leads/"]')
+        const link = document.querySelector<HTMLAnchorElement>('table a.table-link[href^="/leads/"]')
         if (!link || !Object.keys(link).some((key) => key.startsWith('__reactProps'))) return void setTimeout(attempt, 0)
         link.click()
         done()

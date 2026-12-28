@@ -74,16 +74,29 @@ export function RecordPanel() {
       event.stopPropagation()
       show(`${next.kind}:${next.id}`, link ?? row?.querySelector<HTMLElement>('a[data-open]') ?? null)
     }
+    // A button also answers to the space bar.
+    const onKey = (event: KeyboardEvent) => {
+      const button = event.key === ' ' && event.target instanceof Element ? event.target.closest<HTMLElement>('a[role="button"][data-open]') : null
+      if (!button) return
+      event.preventDefault()
+      button.click()
+    }
     document.addEventListener('click', onClick, true)
-    return () => document.removeEventListener('click', onClick, true)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('click', onClick, true); document.removeEventListener('keydown', onKey) }
   }, [show])
 
   // The row of the open record is marked, wherever the list came from.
   useEffect(() => {
     if (!name) return
     const rows = Array.from(document.querySelectorAll<HTMLElement>(`tr[data-open="${name}"]`))
-    for (const row of rows) row.dataset.current = 'true'
-    return () => { for (const row of rows) delete row.dataset.current }
+    const mark = (row: HTMLElement, on: boolean) => {
+      if (on) row.dataset.current = 'true'
+      else delete row.dataset.current
+      row.querySelector('a[role="button"][data-open]')?.setAttribute('aria-expanded', String(on))
+    }
+    for (const row of rows) mark(row, true)
+    return () => { for (const row of rows) mark(row, false) }
   })
 
   if (!inBrowser || !open) return null

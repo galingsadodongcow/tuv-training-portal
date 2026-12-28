@@ -165,7 +165,9 @@ test('the panel follows the keyboard, the Back button and the list', async ({ br
   await expect(rep).toHaveURL(/\/customers$/)
 
   // Next and previous go through the list. Back closes the panel and stays in the list.
-  await rows.first().locator('a.square-button').click()
+  await expect(rows.first().getByRole('button', { name: /beside the list/ })).toHaveAttribute('aria-expanded', 'false')
+  await rep.keyboard.press('Space')
+  await expect(rows.first().getByRole('button', { name: /beside the list/ })).toHaveAttribute('aria-expanded', 'true')
   await panel(rep).getByRole('button', { name: 'Next record in the list' }).click()
   await expect(panel(rep).getByRole('heading', { level: 2, name: names[1], exact: true })).toBeFocused()
   await panel(rep).getByRole('button', { name: 'Previous record in the list' }).click()
