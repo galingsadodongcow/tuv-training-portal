@@ -9,12 +9,12 @@ import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { manilaDateKey } from '@/features/delivery/calendar'
-import { formatMoment } from '@/features/delivery/rules'
-import { prepareOrderAction, setOrderOperationsOwnerAction, transitionOrderAction } from '@/features/sales/actions'
+import { formatMoment, formatSessionDate } from '@/features/delivery/rules'
+import { prepareOrderAction, rebookOrderLineAction, setOrderOperationsOwnerAction, transitionOrderAction } from '@/features/sales/actions'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { SalesContact } from '@/features/sales/SalesContact'
 import { NextStepBar, RecordUnavailable } from '@/features/sales/RecordParts'
-import { displayNumber, lostItsSession, orderNextStep, totalsByCurrency } from '@/features/sales/rules'
+import { displayNumber, lostItsSession, needsAnotherSession, orderNextStep, sessionsForRebooking, totalsByCurrency } from '@/features/sales/rules'
 import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
 import { getMailboxImport } from '@/features/mailbox/queries'
 import { BillingPanel } from '@/features/salesForm/BillingPanel'
@@ -64,6 +64,8 @@ export default async function OrderPage({
   const heldBy = order.status === 'pending_operations' ? order.operations_target_id : order.operations_owner_id
   const canReaddress = (order.status === 'pending_operations' && (isOperations || isSalesWriter)) || (['with_operations', 'fulfillment'].includes(order.status) && isOperations)
 
+  const linesToRebook = isOperations && ['with_operations', 'fulfillment'].includes(order.status) ? lines.filter((line) => needsAnotherSession(line, workspace.sessions, workspace.reservations)) : []
+
   return (
     <AppShell profile={profile} active={activeArea}>
       <div className="breadcrumb">{profile.role === 'operations' ? <BackToList href="/my-work">My Work</BackToList> : canViewSales(profile.role) ? <BackToList href="/sales?tab=orders">Orders</BackToList> : <span>Orders</span>}<span>/</span><span>{displayNumber('ORD', order.order_number)}</span></div>
@@ -79,9 +81,14 @@ export default async function OrderPage({
         <div>
           <section className="workspace-section" aria-labelledby="order-lines-title">
             <div className="section-heading"><div><h2 id="order-lines-title">Order lines</h2><p>Copied from the accepted quotation.</p></div></div>
-            {lines.length === 0 ? <EmptyState>No order lines are available.</EmptyState> : <div className="table-wrap"><table className="stack-table"><thead><tr><th>Course</th><th>Modality</th><th>Participants</th><th>Delivery</th><th>Reservation</th><th>Unit price</th><th>Total</th></tr></thead><tbody>{lines.map((line) => { const reservation = workspace.reservations.find((item) => item.order_line_id === line.id && item.status !== 'released'); const selectedSession = workspace.sessions.find((item) => item.id === line.session_id); return <tr key={line.id}><td data-label="Course">{courseName.get(line.course_id)}</td><td data-label="Modality">{LEARNING_TYPE_LABELS[line.learning_type]}</td><td data-label="Participants">{line.participant_count}</td><td data-label="Delivery"><span className="capitalize">{line.delivery_intent.replaceAll('_', ' ')}</span>{selectedSession ? <span className="cell-subtitle"><Link className="table-link" href={`/training/sessions/${selectedSession.id}`}>{displayNumber('SES', selectedSession.session_number)}</Link></span> : null}</td><td data-label="Reservation">{reservation ? <><span className={`workflow-status status-${reservation.status}`}>{reservation.status}</span><span className="cell-subtitle">{reservation.confirmed_seats} confirmed · {reservation.waitlisted_seats} waiting</span></> : line.learning_type === 'e_learning' ? 'Operations sends access' : selectedSession?.status === 'cancelled' ? 'Session cancelled. Operations schedules again.' : 'Operations to schedule'}</td><td data-label="Unit price">{money(Number(line.unit_price), line.currency)}</td><td data-label="Total">{money(Number(line.unit_price) * line.participant_count, line.currency)}</td></tr> })}</tbody></table></div>}
+            {lines.length === 0 ? <EmptyState>No order lines are available.</EmptyState> : <div className="table-wrap"><table className="stack-table"><thead><tr><th>Course</th><th>Modality</th><th>Participants</th><th>Delivery</th><th>Reservation</th><th>Unit price</th><th>Total</th></tr></thead><tbody>{lines.map((line) => { const reservation = workspace.reservations.find((item) => item.order_line_id === line.id && item.status !== 'released'); const selectedSession = workspace.sessions.find((item) => item.id === line.session_id); return <tr key={line.id}><td data-label="Course">{courseName.get(line.course_id)}</td><td data-label="Modality">{LEARNING_TYPE_LABELS[line.learning_type]}</td><td data-label="Participants">{line.participant_count}</td><td data-label="Delivery"><span className="capitalize">{line.delivery_intent.replaceAll('_', ' ')}</span>{selectedSession ? <span className="cell-subtitle"><Link className="table-link" href={`/training/sessions/${selectedSession.id}`}>{displayNumber('SES', selectedSession.session_number)}</Link></span> : null}</td><td data-label="Reservation">{reservation ? <><span className={`workflow-status status-${reservation.status}`}>{reservation.status}</span><span className="cell-subtitle">{reservation.confirmed_seats} confirmed · {reservation.waitlisted_seats} waiting</span></> : line.learning_type === 'e_learning' ? 'Operations sends access' : selectedSession?.status === 'cancelled' ? line.delivery_intent === 'existing_session' ? 'Session cancelled. Operations books another session.' : 'Session cancelled. Operations schedules again.' : 'Operations to schedule'}</td><td data-label="Unit price">{money(Number(line.unit_price), line.currency)}</td><td data-label="Total">{money(Number(line.unit_price) * line.participant_count, line.currency)}</td></tr> })}</tbody></table></div>}
             <div className="totals-panel">{totalsByCurrency(lines).map((sum, index, all) => <div className="total-final" key={sum.currency}><span>Order total{all.length > 1 ? ` ${sum.currency}` : ''}</span><strong>{money(sum.total, sum.currency)}</strong></div>)}</div>
           </section>
+
+          {linesToRebook.length ? <section className="workspace-section" aria-labelledby="rebook-title">
+            <div className="section-heading"><div><h2 id="rebook-title">Book another session</h2><p>The session of {linesToRebook.length === 1 ? 'this line' : 'these lines'} was cancelled. Agree on the new dates with the customer first. The price stays.</p></div></div>
+            {linesToRebook.map((line) => { const choices = sessionsForRebooking(line, workspace.sessions, new Date()); const what = `${courseName.get(line.course_id)} · ${LEARNING_TYPE_LABELS[line.learning_type]} · ${line.participant_count} seat${line.participant_count === 1 ? '' : 's'}`; return choices.length ? <ActionForm key={line.id} name={`sales-orders-id-9-${line.id}`} action={rebookOrderLineAction} className="search-form"><input type="hidden" name="order_id" value={order.id} /><input type="hidden" name="order_line_id" value={line.id} /><label className="field"><span>{what}</span><select name="session_id" defaultValue="" required><option value="" disabled>Choose a session</option>{choices.map((item) => <option value={item.id} key={item.id}>{displayNumber('SES', item.session_number)} · {formatSessionDate(item.starts_at)}</option>)}</select></label><SubmitButton>Book these seats</SubmitButton></ActionForm> : <p key={line.id}>{what}: no other published session is open for this course and modality. <Link className="table-link" href="/training">Create and publish one</Link>, then return here.</p> })}
+          </section> : null}
 
           <section className="workspace-section" aria-labelledby="handoff-facts-title">
             <div className="section-heading"><div><h2 id="handoff-facts-title">Handoff facts</h2><p>Operations receives the order when all of these are there.</p></div></div>

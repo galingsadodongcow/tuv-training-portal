@@ -27,6 +27,7 @@ rate, access, audit payload, and unnecessary participant/contact fields.
 | Orders/lines before handoff | Repair/CRUD | Read pending | Own/team CRUD/send | Read | Read |
 | Accept/return order | Override, audited | Execute | — | — | — |
 | Orders after acceptance | Repair | Operational update | Own/team commercial read | Read | Read |
+| Book a line of a cancelled public session again | Execute | Execute | — | — | — |
 | Complete/cancel session | Override, audited | Execute | — | Optional approval only | — |
 | Session PnL | Confirm revenue and costs | Confirm costs | Supervisor confirms revenue; reps have no access | Sign or return | Read |
 | RFQ and RFP | Record, prepare, submit | — | Own/team record, prepare, submit, close | Approve or return | Read |

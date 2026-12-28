@@ -1,4 +1,4 @@
-import type { ApprovalBasis, Inquiry, LeadChannel, OrderLine, Quotation, QuotationLine, SalesOrder } from './types'
+import type { ApprovalBasis, Inquiry, LeadChannel, OrderLine, PublicSessionOption, Quotation, QuotationLine, SalesOrder } from './types'
 
 export const LEAD_CHANNELS: Record<LeadChannel, string> = {
   webshop: 'Webshop',
@@ -167,6 +167,18 @@ export function quotationNextStep(quotation: Pick<Quotation, 'status' | 'approva
 /** True when a session of the order was cancelled and the line holds no other seat yet. */
 export function lostItsSession(lines: { id: string; session_id: string | null }[], sessions: { id: string; status: string }[], reservations: { order_line_id: string; status: string }[]): boolean {
   return lines.some((line) => sessions.some((item) => item.id === line.session_id && item.status === 'cancelled') && !reservations.some((item) => item.order_line_id === line.id && item.status !== 'released'))
+}
+
+/** A line of a cancelled public session without other seats. Operations books it on another published session. */
+export function needsAnotherSession(line: { id: string; session_id: string | null; delivery_intent: string }, sessions: { id: string; status: string }[], reservations: { order_line_id: string; status: string }[]): boolean {
+  return line.delivery_intent === 'existing_session' && lostItsSession([line], sessions, reservations)
+}
+
+/** Published public sessions of the same course and modality that have not started, earliest first. */
+export function sessionsForRebooking<T extends Pick<PublicSessionOption, 'course_id' | 'learning_type' | 'offering_type' | 'publication_status' | 'status' | 'starts_at'>>(line: { course_id: string; learning_type: string }, sessions: T[], now: Date): T[] {
+  return sessions
+    .filter((item) => item.course_id === line.course_id && item.learning_type === line.learning_type && item.offering_type === 'public' && item.publication_status === 'published' && ['scheduled', 'open'].includes(item.status) && new Date(item.starts_at) > now)
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
 }
 
 export function orderNextStep(order: Pick<SalesOrder, 'status'>, lostSession = false): NextStep {

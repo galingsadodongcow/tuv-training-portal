@@ -102,7 +102,7 @@ export default async function CustomerPage({
       <div className="page-heading">
         <div><h1>{customer.name}</h1>
           <p>SAP number: {customer.sap_customer_number ? <span className="code">{customer.sap_customer_number}</span> : customer.is_own_company ? 'not needed, own company' : 'not recorded'} · {customer.industry ?? 'Industry not recorded'} · <span className={`workflow-status status-${stageClass}`}>{STAGE_LABELS[stage]}</span></p></div>
-        {mayWrite && stage !== 'archived' ? <div className="heading-actions">{!customer.sap_customer_number && orders.length ? <Link className="button" href={`/customers/${id}?edit=sap#sap-title`}>Add SAP number</Link> : <Link className="button" href={`/sales?new=1&customer=${id}`}>New inquiry</Link>}</div> : null}
+        {mayWrite && stage !== 'archived' ? <div className="heading-actions">{!customer.sap_customer_number && !customer.is_own_company && orders.length ? <Link className="button" href={`/customers/${id}?edit=sap#sap-title`}>Add SAP number</Link> : <Link className="button" href={`/sales?new=1&customer=${id}`}>New inquiry</Link>}</div> : null}
       </div>
       <Notice message={query.message} error={query.error} />
 
@@ -116,12 +116,12 @@ export default async function CustomerPage({
       </nav>
 
       {tab === 'overview' ? <>
-        <section className="workspace-section" aria-labelledby="sap-title">
+        {customer.is_own_company ? null : <section className="workspace-section" aria-labelledby="sap-title">
           <div className="section-heading"><div><h2 id="sap-title">SAP customer number</h2><p>Sales records this number before an order goes to Operations.</p></div>
             <div className="heading-actions"><strong>{customer.sap_customer_number ?? 'Not recorded'}</strong>{mayWrite && !editingSap ? <Link className="button button-secondary button-small" href={`/customers/${id}?edit=sap#sap-title`}>{customer.sap_customer_number ? 'Edit SAP number' : 'Add SAP number'}</Link> : null}</div></div>
           {editingSap ? <ActionForm name="customers-id-1" action={updateSapNumberAction} className="search-form"><input type="hidden" name="customer_id" value={customer.id} /><label className="field"><span>{customer.sap_customer_number ? 'Correct the number' : 'Add the number'}</span><input name="sap_customer_number" inputMode="numeric" pattern="[0-9]{5,10}" title="5 to 10 digits" defaultValue={customer.sap_customer_number ?? ''} required /></label><SubmitButton className="button-secondary">Save SAP number</SubmitButton><Link className="button button-quiet" href={`/customers/${id}`}>Cancel</Link></ActionForm> : null}
-        </section>
-        {billing !== undefined ? <BillingPanel customer={customer} billing={billing} contacts={contacts} people={workspace.profiles} salesOwner={(ownLead?.owner_id && profileName.get(ownLead.owner_id)) || profile.full_name} editing={query.edit === 'billing'} /> : null}
+        </section>}
+        {billing !== undefined && !customer.is_own_company ? <BillingPanel customer={customer} billing={billing} contacts={contacts} people={workspace.profiles} salesOwner={(ownLead?.owner_id && profileName.get(ownLead.owner_id)) || profile.full_name} editing={query.edit === 'billing'} /> : null}
         <section className="workspace-section" aria-labelledby="details-title">
           <div className="section-heading"><div><h2 id="details-title">Company details</h2></div>{mayWrite && !editingDetails ? <Link className="button button-secondary button-small" href={`/customers/${id}?edit=details#details-title`}>Edit details</Link> : null}</div>
           {editingDetails ? <ActionForm name="customers-id-3" action={updateCustomerAction} className="workflow-form"><input type="hidden" name="customer_id" value={customer.id} />

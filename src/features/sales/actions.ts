@@ -587,6 +587,22 @@ export async function setOrderOperationsOwnerAction(formData: FormData) {
   finish(returnPath, 'message', 'Responsibility changed and recorded in the audit trail.')
 }
 
+/** Books the line of a cancelled public session on another published session. */
+export async function rebookOrderLineAction(formData: FormData) {
+  const recordPath = `/sales/orders/${value(formData, 'order_id')}`
+  const profile = await getCurrentProfile()
+  if (!profile?.is_active) finish('/', 'error', 'Sign in is required.')
+  if (!['administrator', 'operations'].includes(profile.role)) finish(recordPath, 'error', 'Operations access is required.')
+  const sessionId = value(formData, 'session_id')
+  if (!sessionId) finish(recordPath, 'error', 'Choose a session.')
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('rebook_order_line', { p_order_line_id: value(formData, 'order_line_id'), p_session_id: sessionId })
+  if (error) finish(recordPath, 'error', databaseMessage(error.code, error.message))
+  for (const path of ['/sales', '/my-work', '/order-queue', '/training', recordPath, `/training/sessions/${sessionId}`]) revalidatePath(path)
+  finish(recordPath, 'message', data === 'confirmed' ? 'Seats booked on the new session. Register the people there again.' : 'Line booked on the new session. The session is full, so some or all seats wait.')
+}
+
 export async function transitionOrderAction(formData: FormData) {
   const orderId = value(formData, 'order_id')
   const recordPath = `/sales/orders/${orderId}`

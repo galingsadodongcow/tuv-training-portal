@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canReassignInquiry, displayNumber, isLeadChannel, isOverdueInquiry, isSapCustomerNumber, isUnassignedLead, quotationTotals, constraintMessage, isStalePrice, totalsByCurrency } from './rules'
+import { canReassignInquiry, displayNumber, isLeadChannel, isOverdueInquiry, isSapCustomerNumber, isUnassignedLead, quotationTotals, constraintMessage, isStalePrice, totalsByCurrency, needsAnotherSession, sessionsForRebooking } from './rules'
 import type { Inquiry, QuotationLine } from './types'
 
 describe('sales workflow rules', () => {
@@ -64,5 +64,30 @@ describe('faults found with the user manuals', () => {
     ], 10)).toEqual([
       { currency: 'PHP', subtotal: 53000, discount: 5300, total: 47700 }, { currency: 'USD', subtotal: 400, discount: 40, total: 360 },
     ])
+  })
+})
+
+describe('a line of a cancelled public session', () => {
+  const line = { id: 'l1', session_id: 's1', delivery_intent: 'existing_session' }
+  const cancelled = [{ id: 's1', status: 'cancelled' }]
+
+  it('needs another session until it holds seats again', () => {
+    expect(needsAnotherSession(line, cancelled, [{ order_line_id: 'l1', status: 'released' }])).toBe(true)
+    expect(needsAnotherSession(line, cancelled, [{ order_line_id: 'l1', status: 'waitlisted' }])).toBe(false)
+    expect(needsAnotherSession(line, [{ id: 's1', status: 'open' }], [])).toBe(false)
+  })
+
+  it('leaves a private line to the schedule of Operations', () => {
+    expect(needsAnotherSession({ ...line, delivery_intent: 'private_session' }, cancelled, [])).toBe(false)
+  })
+
+  it('offers published sessions of the same course that have not started, earliest first', () => {
+    const base = { course_id: 'c1', learning_type: 'virtual' as const, offering_type: 'public' as const, publication_status: 'published' as const, status: 'open', starts_at: '2027-03-02T01:00:00Z' }
+    const sessions = [
+      { ...base, id: 'later', starts_at: '2027-04-02T01:00:00Z' }, { ...base, id: 'first' },
+      { ...base, id: 'started', starts_at: '2027-01-02T01:00:00Z' }, { ...base, id: 'draft', publication_status: 'draft' as const },
+      { ...base, id: 'cancelled', status: 'cancelled' }, { ...base, id: 'course', course_id: 'c2' }, { ...base, id: 'private', offering_type: 'private' as const },
+    ]
+    expect(sessionsForRebooking({ course_id: 'c1', learning_type: 'virtual' }, sessions, new Date('2027-02-01T00:00:00Z')).map((item) => item.id)).toEqual(['first', 'later'])
   })
 })
