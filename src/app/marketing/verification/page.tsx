@@ -5,7 +5,8 @@ import { ActionForm } from '@/components/ui/ActionForm'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { CheckAll } from '@/components/ui/CheckAll'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { Pager } from '@/components/ui/ListParts'
+import { Pager, SortHeader } from '@/components/ui/ListParts'
+import { SortSelect } from '@/components/ui/SortSelect'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { currentManilaDate, formatCalendarDay } from '@/features/delivery/calendar'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
@@ -19,14 +20,15 @@ import { listingCheck, missingRequired, verifiedOn, VERIFIED_STATES } from '@/fe
 import { VERIFICATION_CLASS, VERIFICATION_LABELS, VERIFICATION_ORDER, VERIFICATION_RULES, verificationState, type VerificationState } from '@/features/marketing/reconcile'
 import { marketingRows } from '@/features/marketing/workspace'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { listHref, pageRows } from '@/lib/listState'
+import { listHref, pageRows, readListState, sortRows, type SortChoice } from '@/lib/listState'
 import { canManageMarketingAs } from '@/lib/permissions'
 
 export const metadata = { title: 'Publication verification' }
 
 const PATH = '/marketing/verification'
 const WINDOWS = ['14', '30', '60', '90']
-type Query = Partial<Record<'kind' | 'q' | 'state' | 'within' | 'page' | 'check' | 'resolve' | 'message' | 'error', string>>
+const COLUMNS = ['date', 'record', 'state', 'checked'] as const
+type Query = Partial<Record<'kind' | 'q' | 'state' | 'within' | 'sort' | 'dir' | 'page' | 'check' | 'resolve' | 'message' | 'error', string>>
 
 interface Line {
   id: string; kind: 'session' | 'course'; label: string; href: string | null; title: string; subtitle: string; days: number | null; dateKey: string | null
@@ -77,15 +79,20 @@ export default async function VerificationPage({ searchParams }: { searchParams:
   const needle = (query.q ?? '').trim().toLowerCase()
   const inWindow = lines.filter((line) => !within || (line.days !== null && line.days <= within))
   const matching = inWindow.filter((line) => (!wanted || (wanted === 'due' ? DUE.includes(line.state) : wanted === 'unverified' ? !VERIFIED_STATES.includes(line.state) : line.state === wanted)) && (!needle || [line.label, line.title, line.externalId].some((value) => value?.toLowerCase().includes(needle))))
-  const page = pageRows(matching, Math.max(1, Number(query.page) || 1))
-  const place: Query = { kind: kind === 'sessions' ? undefined : kind, q: query.q, state: query.state, within: within ? String(within) : undefined, page: query.page }
+  // The next session comes first. Products have no date of their own, so they start from A.
+  const usual = kind === 'sessions' ? 'date.asc' : 'record.asc'
+  const state = readListState(query, COLUMNS, kind === 'sessions' ? { sort: 'date', dir: 'asc' } : { sort: 'record', dir: 'asc' })
+  const page = pageRows(sortRows(matching, (line) => state.sort === 'date' ? line.dateKey : state.sort === 'state' ? VERIFICATION_ORDER.indexOf(line.state) : state.sort === 'checked' ? line.fields?.last_verified_at : kind === 'sessions' ? line.label : line.title, state.dir), state.page)
+  const orders: SortChoice[] = [...(kind === 'sessions' ? [] : [['record.asc', 'Name, A to Z'] as const]), ['date.asc', kind === 'sessions' ? 'Earliest session first' : 'Next session first'], ['date.desc', 'Latest session first'], ['state.asc', 'Highest priority first'], ['checked.desc', 'Newest check first'], ['checked.asc', 'Oldest check first']]
+  const place: Query = { kind: kind === 'sessions' ? undefined : kind, q: query.q, state: query.state, within: within ? String(within) : undefined, sort: query.sort, dir: query.dir, page: query.page }
   const here = listHref(PATH, place)
   const count = (state: VerificationState) => inWindow.filter((line) => line.state === state).length
   const resolving = mayManage ? lines.find((line) => line.id === query.resolve && line.fields?.discrepancy_status === 'open') : undefined
   const checking = mayManage && query.check === '1'
   const every = kind === 'sessions' ? `Sessions that start within ${settings.soonDays} days are checked every day, later sessions every ${VERIFICATION_RULES.sessionEvery} days.` : `Products are checked every ${VERIFICATION_RULES.productEvery} days.`
+  const sortProps = { path: PATH, query: { ...place, check: checking ? '1' : undefined }, state }
   const table = <div className="table-wrap"><table className="stack-table marketing-table" aria-label="Publication verification"><thead><tr>
-    {checking ? <th scope="col">Tick</th> : null}<th scope="col">{kind === 'sessions' ? 'Session' : 'Course'}</th><th scope="col">{kind === 'sessions' ? 'Docebo ID' : 'PIMCore ID'}</th><th scope="col">Verification</th><th scope="col">Last check</th><th scope="col">Discrepancy</th>{mayManage && !checking ? <th scope="col">Action</th> : null}
+    {checking ? <th scope="col">Tick</th> : null}<SortHeader {...sortProps} column={kind === 'sessions' ? 'date' : 'record'} kind={kind === 'sessions' ? 'due' : 'text'}>{kind === 'sessions' ? 'Session' : 'Course'}</SortHeader><th scope="col">{kind === 'sessions' ? 'Docebo ID' : 'PIMCore ID'}</th><SortHeader {...sortProps} column="state" kind="due">Verification</SortHeader><SortHeader {...sortProps} column="checked" kind="date">Last check</SortHeader><th scope="col">Discrepancy</th>{mayManage && !checking ? <th scope="col">Action</th> : null}
   </tr></thead><tbody>{page.rows.map((line) => <tr key={line.id}>
     {checking ? <td data-label="Tick">{line.recorded ? <input type="checkbox" name="ids" value={line.id} aria-label={`Tick ${line.label}`} /> : <span className="muted">No record</span>}</td> : null}
     <td data-label={kind === 'sessions' ? 'Session' : 'Course'}>{line.href ? <Link className="code table-link" href={line.href}>{line.label}</Link> : <span className="code">{line.label}</span>}<span className="cell-title">{line.title}</span><span className="cell-subtitle">{line.subtitle}</span>
@@ -106,7 +113,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
         <div className="section-heading"><div><h2 id="verification-title">{kind === 'sessions' ? 'Docebo session listings' : 'PIMCore products'}</h2><p>{every} A listing counts as verified only with a recorded check and its evidence.</p></div>
           <nav className="month-tabs" aria-label="Record type"><Link className={kind === 'sessions' ? 'active' : ''} aria-current={kind === 'sessions' ? 'true' : undefined} href={PATH}>Sessions</Link><Link className={kind === 'products' ? 'active' : ''} aria-current={kind === 'products' ? 'true' : undefined} href={listHref(PATH, { kind: 'products' })}>Products</Link></nav></div>
         <nav className="summary-line" aria-label="Verification states">
-          {VERIFICATION_ORDER.filter((state) => state !== 'not_applicable').map((state) => { const value = count(state); return <Link key={state} href={listHref(PATH, { kind: place.kind, within: place.within, state })} className={`summary-item${wanted === state ? ' summary-item-active' : ''}${value === 0 ? ' summary-item-empty' : state === 'removal_required' || state === 'publication_discrepancy' ? ' summary-item-urgent' : ''}`} aria-current={wanted === state ? 'true' : undefined} scroll={false}><strong>{value}</strong> {VERIFICATION_LABELS[state].toLowerCase()}</Link> })}
+          {VERIFICATION_ORDER.filter((state) => state !== 'not_applicable').map((state) => { const value = count(state); return <Link key={state} href={listHref(PATH, { kind: place.kind, within: place.within, sort: query.sort, dir: query.dir, state })} className={`summary-item${wanted === state ? ' summary-item-active' : ''}${value === 0 ? ' summary-item-empty' : state === 'removal_required' || state === 'publication_discrepancy' ? ' summary-item-urgent' : ''}`} aria-current={wanted === state ? 'true' : undefined} scroll={false}><strong>{value}</strong> {VERIFICATION_LABELS[state].toLowerCase()}</Link> })}
         </nav>
 
         {resolving ? <div className="setup-form"><div className="section-heading"><h3>Resolve the discrepancy of {resolving.label}</h3><Link className="button button-quiet button-small" href={here}>Cancel</Link></div>
@@ -119,6 +126,7 @@ export default async function VerificationPage({ searchParams }: { searchParams:
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder={kind === 'sessions' ? 'Session, course, Docebo ID' : 'Course, PIMCore ID'} /></label>
           <label className="field"><span>Verification</span><select name="state" defaultValue={wanted}><option value="">All</option><option value="due">Needs a check or a correction</option><option value="unverified">Not verified</option>{VERIFICATION_ORDER.filter((state) => state !== 'not_applicable').map((state) => <option key={state} value={state}>{VERIFICATION_LABELS[state]}</option>)}</select></label>
           {kind === 'sessions' ? <label className="field"><span>Starts within</span><select name="within" defaultValue={within ? String(within) : ''}><option value="">Any time</option>{WINDOWS.map((value) => <option key={value} value={value}>{value} days</option>)}</select></label> : null}
+          <SortSelect state={state} usual={usual} choices={orders} />
           {needle || wanted || within ? <Link className="button button-secondary" href={listHref(PATH, { kind: place.kind, check: checking ? '1' : undefined })}>Reset</Link> : null}
         </AutoFilters>
 

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { SortTable } from '@/components/ui/SortTable'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { currentManilaDate, formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
 import { displaySessionNumber } from '@/features/delivery/rules'
@@ -97,10 +98,10 @@ export default async function CampaignPage({ params, searchParams }: { params: P
             <td data-label="Cost per order">{figure(ratios.costPerOrder, (value) => amount(value, campaign.currency))}</td><td data-label="Booking value per spend">{figure(ratios.bookingReturn, (value) => `${value.toFixed(2)} to 1`)}</td></tr></tbody></table></div>
         <h3>Leads of this campaign</h3>
         {linked.total > mine.length ? <p className="muted">The {mine.length} newest of {linked.total} linked leads.</p> : null}
-        {mine.length ? <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Lead</th><th scope="col">Link</th><th scope="col">Lead status</th><th scope="col">Recorded</th><th scope="col">Note</th></tr></thead><tbody>{mine.map((touch) => { const lead = leadBy.get(touch.inquiry_id); return <tr key={touch.inquiry_id}>
+        {mine.length ? <SortTable name="campaign-leads" className="stack-table" columns={[{ label: 'Lead', sort: 'lead', kind: 'number' }, { label: 'Link', sort: 'link' }, { label: 'Lead status', sort: 'status' }, { label: 'Recorded', sort: 'recorded', kind: 'date' }, { label: 'Note' }]} usual="recorded.desc" rows={mine.map((touch) => { const lead = leadBy.get(touch.inquiry_id); return { id: touch.inquiry_id, sort: { lead: lead?.inquiry_number, link: touch.touch_type, status: lead?.status, recorded: touch.created_at }, row: (<tr>
           <td data-label="Lead">{lead ? <Link className="code table-link" href={`/leads/${lead.id}`}>INQ-{String(lead.inquiry_number).padStart(5, '0')}</Link> : <span className="muted">Not visible to your role</span>}</td>
           <td data-label="Link">{touch.touch_type === 'primary' ? 'First campaign of the lead' : 'Later contact'}</td><td data-label="Lead status">{lead?.status.replace(/_/g, ' ') ?? ''}</td>
-          <td data-label="Recorded">{manilaTime(touch.created_at)}</td><td data-label="Note">{touch.note ?? <span className="muted">—</span>}</td></tr> })}</tbody></table></div>
+          <td data-label="Recorded">{manilaTime(touch.created_at)}</td><td data-label="Note">{touch.note ?? <span className="muted">—</span>}</td></tr>) } })} />
           : <EmptyState>No lead is linked yet. Sales and Marketing record the campaign on the lead page.</EmptyState>}
       </section>
 
@@ -126,17 +127,17 @@ export default async function CampaignPage({ params, searchParams }: { params: P
             <label className="field"><span>Label <small>where the address is used</small></span><input name="label" minLength={2} maxLength={120} required /></label>
             <TrackingBuilder base={campaign.landing_url ?? ''} initial={{ utm_source: campaign.utm_source ?? '', utm_medium: campaign.utm_medium ?? '', utm_campaign: campaign.utm_campaign ?? campaign.code.toLowerCase() }} />
             <SubmitButton>Save tracking address</SubmitButton></ActionForm></div> : null}
-        {links.length ? <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Label</th><th scope="col">Address</th><th scope="col">Saved</th>{mayManage ? <th scope="col">Action</th> : null}</tr></thead><tbody>{links.map((link) => <tr key={link.id}>
+        {links.length ? <SortTable name="campaign-links" className="stack-table" columns={[{ label: 'Label', sort: 'label' }, { label: 'Address' }, { label: 'Saved', sort: 'saved', kind: 'date' }, ...(mayManage ? [{ label: 'Action' }] : [])]} rows={links.map((link) => ({ id: link.id, sort: { label: link.label, saved: link.created_at }, row: (<tr>
           <td data-label="Label">{link.label}</td><td data-label="Address"><code className="link-code">{link.url}</code></td><td data-label="Saved">{manilaTime(link.created_at)}</td>
           {mayManage ? <td data-label="Action"><ActionForm name={`campaign-link-${link.id}`} action={saveTrackingLinkAction} aria-label={`Remove ${link.label}`}>{hidden()}<input type="hidden" name="remove" value={link.id} /><SubmitButton className="button-secondary button-small">Remove</SubmitButton></ActionForm></td> : null}
-        </tr>)}</tbody></table></div> : <EmptyState>No tracking address is saved for this campaign.</EmptyState>}
+        </tr>) }))} /> : <EmptyState>No tracking address is saved for this campaign.</EmptyState>}
       </section>
 
       <section className="workspace-section" aria-labelledby="campaign-requests">
         <div className="section-heading"><div><h2 id="campaign-requests">Marketing requests</h2><p>Requests that name this campaign.</p></div></div>
-        {requests.rows.length ? <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Request</th><th scope="col">Due</th><th scope="col">Status</th></tr></thead><tbody>{requests.rows.map((request) => <tr key={request.id}>
+        {requests.rows.length ? <SortTable name="campaign-requests" className="stack-table" columns={[{ label: 'Request', sort: 'request', kind: 'date' }, { label: 'Due', sort: 'due', kind: 'due' }, { label: 'Status', sort: 'status' }]} rows={requests.rows.map((request) => ({ id: request.id, sort: { request: request.request_number, due: request.needed_by, status: OPS_STATUS_LABELS[request.status] }, row: (<tr>
           <td data-label="Request"><Link className="code table-link" href={`/marketing/requests/${request.id}`}>{displayRequestNumber(request.request_number)}</Link><span className="cell-title">{request.title}</span></td>
-          <td data-label="Due">{day(request.needed_by)}</td><td data-label="Status"><span className={`workflow-status status-${OPS_STATUS_CLASS[request.status]}`}>{OPS_STATUS_LABELS[request.status]}</span></td></tr>)}</tbody></table></div>
+          <td data-label="Due">{day(request.needed_by)}</td><td data-label="Status"><span className={`workflow-status status-${OPS_STATUS_CLASS[request.status]}`}>{OPS_STATUS_LABELS[request.status]}</span></td></tr>) }))} />
           : <EmptyState>No request names this campaign.</EmptyState>}
       </section>
     </MarketingFrame>

@@ -40,6 +40,7 @@ export default async function AssignTrainersPage({ searchParams }: { searchParam
   const rows: BulkRow[] = listed.map((session) => ({
     id: session.id, updatedAt: session.updated_at, number: displaySessionNumber(session.session_number),
     course: `${course.get(session.course_id)?.code ?? ''} · ${course.get(session.course_id)?.title ?? 'Course unavailable'}`,
+    startsAt: session.starts_at,
     day: formatCalendarDay(sessionDateKey(session), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }),
     time: `${formatSessionTime(session.starts_at)} to ${formatSessionTime(session.ends_at)}`,
     place: `${session.learning_type.charAt(0).toUpperCase()}${session.learning_type.slice(1)} · ${venue.get(session.venue_id) ?? 'Venue unavailable'}${session.room_id ? ` · ${room.get(session.room_id) ?? ''}` : ''}`,
@@ -62,7 +63,7 @@ export default async function AssignTrainersPage({ searchParams }: { searchParam
       {!trainer ? <EmptyState>Choose a trainer. The number beside each name counts the sessions this person is qualified for and nobody teaches yet.</EmptyState>
         // The form stays when the last session leaves the list, because it holds the result of the save.
         : <BulkTrainerForm key={`${trainer.id}|${everything}|${query.course ?? ''}|${from}|${to ?? ''}`} trainerId={trainer.id} trainerName={trainer.name} rows={rows}
-            intro={matching.length > rows.length ? `The first ${rows.length} of ${matching.length} sessions, soonest first. Use the filters for the rest.` : `${matching.length} session${matching.length === 1 ? '' : 's'}, soonest first.`}
+            intro={matching.length > rows.length ? `The first ${rows.length} of ${matching.length} sessions. Use the filters for the rest.` : `${matching.length} session${matching.length === 1 ? '' : 's'}.`}
             empty={<EmptyState>{own.size === 0 && !everything ? <>{trainer.name} has no valid course qualification. Add one under <Link className="table-link" href="/administration/qualifications">Trainer qualifications</Link>.</> : 'No session matches these filters.'}</EmptyState>} />}
     </AppShell>
   )

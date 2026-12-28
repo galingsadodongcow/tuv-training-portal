@@ -1,6 +1,6 @@
 import { canManageRemediation } from '../../lib/permissions'
 import type { Role } from '../../types/auth'
-import { visibleAreas, type Check, type Finding, type QualityArea, type Severity } from './rules'
+import { SEVERITY_RANK, visibleAreas, type Check, type Finding, type QualityArea, type Severity } from './rules'
 
 // The remediation register holds what people decide and do about a finding. The finding itself stays read only and is
 // worked out from the records on every visit. This file compares the two.
@@ -204,8 +204,6 @@ export function filterItems(rows: ListedItem[], filter: ItemFilter, me: string):
     return [item.record_ref, item.record_label ?? '', item.rule_title, item.remarks ?? ''].some((text) => text.toLowerCase().includes(words))
   })
 }
-
-const SEVERITY_RANK: Record<Severity, number> = { high: 0, medium: 1, low: 2 }
 
 /** Overdue first, then priority, then the nearest target date, then the oldest item. */
 export function sortItems(rows: ListedItem[]): ListedItem[] {

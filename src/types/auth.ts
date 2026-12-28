@@ -12,6 +12,8 @@ export interface Profile {
   is_marketing?: boolean
   /** Code in this person's link of the sales form. Read only for the Users page, absent until the database holds it. */
   sales_form_code?: string | null
+  /** Read only for the Users page, which sorts by it. */
+  created_at?: string
   /** Sales colleagues this person covers for today. The database checks the same cover on every change. */
   covers?: string[]
 }

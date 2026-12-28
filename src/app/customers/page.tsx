@@ -7,9 +7,10 @@ import { ExportLink } from '@/components/ui/ExportLink'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { OpenButton } from '@/features/records/OpenButton'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
+import { SortSelect } from '@/components/ui/SortSelect'
 import { Notice } from '@/components/ui/Notice'
 import { SubmitButton } from '@/components/ui/SubmitButton'
-import { STAGE_LABELS, findLookalikes } from '@/features/customers/customerList'
+import { CUSTOMER_ORDERS, STAGE_LABELS, findLookalikes } from '@/features/customers/customerList'
 import { createCustomerAction } from '@/features/sales/actions'
 import { getCustomerDirectory } from '@/features/sales/listQueries'
 import { getCustomerNames } from '@/features/sales/queries'
@@ -73,10 +74,11 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             return <Link key={item.label} href={listHref(PATH, list, { ...item.changes, page: undefined })} className={`summary-item${active ? ' summary-item-active' : ''}${item.value === 0 ? ' summary-item-empty' : ''}`} aria-current={active ? 'true' : undefined}><strong>{item.value}</strong> {item.label}</Link>
           })}
         </nav>
-        <AutoFilters path={PATH} keep={{ sort: query.sort, dir: query.dir, sap: query.sap, new: creating ? '1' : undefined }} label="Find customers">
+        <AutoFilters path={PATH} keep={{ sap: query.sap, new: creating ? '1' : undefined }} label="Find customers">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Company, SAP number, domain, contact" /></label>
           <label className="field"><span>Status</span><select name="stage" defaultValue={stage}><option value="">Customers and prospects</option><option value="customer">Customers</option><option value="prospect">Prospects</option><option value="archived">Archived</option><option value="all">All, with archived</option></select></label>
           <label className="field"><span>Industry</span><select name="industry" defaultValue={industry}><option value="">All industries</option>{industries.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+          <SortSelect state={state} usual="customer.asc" choices={CUSTOMER_ORDERS} />
           {filtered ? <Link className="button button-secondary" href={listHref(PATH, { sort: query.sort, dir: query.dir })}>Reset</Link> : null}
           <ExportLink kind="customers" query={query} total={page.total} />
         </AutoFilters>
@@ -86,9 +88,9 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             <SortHeader {...sortProps} column="customer">Customer</SortHeader>
             <SortHeader {...sortProps} column="sap" className="col-extra">SAP number</SortHeader>
             <SortHeader {...sortProps} column="industry" className="col-extra">Industry</SortHeader>
-            <SortHeader {...sortProps} column="contacts" className="col-extra">Contacts</SortHeader>
-            <SortHeader {...sortProps} column="leads">Open leads</SortHeader>
-            <SortHeader {...sortProps} column="orders" className="col-extra">Orders</SortHeader>
+            <SortHeader {...sortProps} column="contacts" kind="number" className="col-extra">Contacts</SortHeader>
+            <SortHeader {...sortProps} column="leads" kind="number">Open leads</SortHeader>
+            <SortHeader {...sortProps} column="orders" kind="number" className="col-extra">Orders</SortHeader>
             <SortHeader {...sortProps} column="status">Status</SortHeader>
             <th scope="col">Next step</th>
           </tr></thead><tbody>{page.rows.map((customer) => {

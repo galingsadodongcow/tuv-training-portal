@@ -3,20 +3,27 @@ import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { Pager } from '@/components/ui/ListParts'
+import { Pager, SortHeader } from '@/components/ui/ListParts'
+import { SortSelect } from '@/components/ui/SortSelect'
 import { formatCalendarDay } from '@/features/delivery/calendar'
-import { COVERAGE_LABELS, coverageCounts, expiryList, EXPIRY_WINDOWS, matchesCourseLine, matchesTrainerLine, QUALIFICATION_STATE_LABELS, sortCourseLines, type Coverage, type MatrixCell } from '@/features/qualifications/matrix'
+import { COVERAGE_LABELS, COVERAGE_RANK, coverageCounts, expiryList, EXPIRY_WINDOWS, matchesCourseLine, matchesTrainerLine, QUALIFICATION_STATE_LABELS, sortCourseLines, type Coverage, type MatrixCell } from '@/features/qualifications/matrix'
 import { getQualificationMatrix } from '@/features/qualifications/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { listHref, pageRows } from '@/lib/listState'
+import { listHref, pageRows, readListState, sortRows, type SortChoice } from '@/lib/listState'
 import { canManageTraining, canViewDelivery } from '@/lib/permissions'
 
 export const metadata = { title: 'Trainer qualification matrix' }
 
 const PATH = '/administration/qualifications'
-type Query = Partial<Record<'view' | 'coverage' | 'within' | 'ended' | 'q' | 'page', string>>
+type Query = Partial<Record<'view' | 'coverage' | 'within' | 'ended' | 'q' | 'sort' | 'dir' | 'page', string>>
 const VIEWS = { courses: 'By course', trainers: 'By trainer', expiry: 'Ending soon' } as const
 type View = keyof typeof VIEWS
+const COLUMNS = { courses: ['cover', 'course', 'sessions'], trainers: ['trainer', 'courses', 'sessions'], expiry: ['until', 'trainer', 'course', 'state'] } as const
+const ORDERS: Record<View, readonly SortChoice[]> = {
+  courses: [['cover.asc', 'Least cover first'], ['sessions.desc', 'Most sessions first'], ['course.asc', 'Course, A to Z']],
+  trainers: [['trainer.asc', 'Trainer, A to Z'], ['courses.desc', 'Most courses first'], ['courses.asc', 'Fewest courses first'], ['sessions.desc', 'Most sessions first']],
+  expiry: [['until.asc', 'Most urgent first'], ['until.desc', 'Latest end date first'], ['trainer.asc', 'Trainer, A to Z'], ['course.asc', 'Course, A to Z']],
+}
 const COVERAGE_STYLE: Record<Coverage, string> = { none: 'status-returned', single: 'status-draft', covered: 'status-active' }
 const day = (dateKey: string) => formatCalendarDay(dateKey, { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -40,22 +47,24 @@ export default async function QualificationMatrixPage({ searchParams }: { search
   const ended = query.ended === '1'
   const place: Query = { view: view === 'courses' ? undefined : view, coverage: view === 'courses' ? coverage : undefined, within: within === 90 ? undefined : String(within), ended: view === 'expiry' && ended ? '1' : undefined, q: search }
   const counts = coverageCounts(matrix.courses)
-  const number = Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1)
+  const state = readListState<string>(query, COLUMNS[view], { sort: COLUMNS[view][0], dir: 'asc' })
+  const list: Query = { ...place, sort: query.sort, dir: query.dir }
+  const sortProps = { path: PATH, query: list, state }
   const setupHref = (text: string) => `/administration?tab=trainers&view=qualifications&q=${encodeURIComponent(text)}`
 
   let body = null
   if (view === 'courses') {
     const lines = sortCourseLines(matrix.courses.filter((line) => (!coverage || line.coverage === coverage) && matchesCourseLine(line, search ?? '')))
-    const page = pageRows(lines, number)
+    const page = pageRows(sortRows(lines, (line) => state.sort === 'course' ? line.course.code : state.sort === 'sessions' ? line.upcoming : COVERAGE_RANK[line.coverage], state.dir), state.page)
     body = <>
       <nav className="summary-line" aria-label="Courses by cover">
-        {(Object.keys(COVERAGE_LABELS) as Coverage[]).map((key) => <Link key={key} href={listHref(PATH, { ...place, coverage: coverage === key ? undefined : key })} scroll={false} aria-current={coverage === key ? 'true' : undefined}
+        {(Object.keys(COVERAGE_LABELS) as Coverage[]).map((key) => <Link key={key} href={listHref(PATH, { ...list, coverage: coverage === key ? undefined : key })} scroll={false} aria-current={coverage === key ? 'true' : undefined}
           className={`summary-item${coverage === key ? ' summary-item-active' : ''}${counts[key] === 0 ? ' summary-item-empty' : key === 'none' ? ' summary-item-urgent' : ''}`}><strong>{counts[key]}</strong> {COVERAGE_LABELS[key]}</Link>)}
       </nav>
       {page.total === 0 ? <EmptyState>No course matches.</EmptyState> : (
         <div className="table-wrap"><table className="stack-table">
-          <caption className="sr-only">Active courses with the trainers who may teach them today. Thinnest cover first.</caption>
-          <thead><tr><th scope="col">Course</th><th scope="col">Cover</th><th scope="col">Qualified trainers</th><th scope="col">No longer valid</th><th scope="col" className="numeric">Upcoming sessions</th></tr></thead>
+          <caption className="sr-only">Active courses with the trainers who may teach them today.</caption>
+          <thead><tr><SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="cover" kind="due">Cover</SortHeader><th scope="col">Qualified trainers</th><th scope="col">No longer valid</th><SortHeader {...sortProps} column="sessions" kind="number" className="numeric">Upcoming sessions</SortHeader></tr></thead>
           <tbody>{page.rows.map((line) => (
             <tr key={line.course.id}>
               <td data-label="Course">{mayManage ? <Link className="cell-title" href={setupHref(line.course.code)}>{line.course.code}</Link> : <span className="cell-title">{line.course.code}</span>}<span className="cell-subtitle">{line.course.title}</span></td>
@@ -67,16 +76,18 @@ export default async function QualificationMatrixPage({ searchParams }: { search
           ))}</tbody>
         </table></div>
       )}
-      <Pager path={PATH} query={place} page={page} noun="courses" />
+      <Pager path={PATH} query={list} page={page} noun="courses" />
     </>
   } else if (view === 'trainers') {
     const lines = matrix.trainers.filter((line) => matchesTrainerLine(line, search ?? ''))
-    const page = pageRows(lines, number)
+    // The usual order keeps the trainers who are switched off at the end.
+    const usual = state.sort === 'trainer' && state.dir === 'asc'
+    const page = pageRows(usual ? lines : sortRows(lines, (line) => state.sort === 'courses' ? line.qualified.length : state.sort === 'sessions' ? line.upcoming : line.trainer.name, state.dir), state.page)
     body = <>
       {page.total === 0 ? <EmptyState>No trainer matches.</EmptyState> : (
         <div className="table-wrap"><table className="stack-table">
           <caption className="sr-only">Trainers with the courses they may teach today.</caption>
-          <thead><tr><th scope="col">Trainer</th><th scope="col" className="numeric">Courses</th><th scope="col">May teach</th><th scope="col">No longer valid</th><th scope="col" className="numeric">Upcoming sessions</th></tr></thead>
+          <thead><tr><SortHeader {...sortProps} column="trainer">Trainer</SortHeader><SortHeader {...sortProps} column="courses" kind="number" className="numeric">Courses</SortHeader><th scope="col">May teach</th><th scope="col">No longer valid</th><SortHeader {...sortProps} column="sessions" kind="number" className="numeric">Upcoming sessions</SortHeader></tr></thead>
           <tbody>{page.rows.map((line) => (
             <tr key={line.trainer.id}>
               <td data-label="Trainer">{mayManage ? <Link className="cell-title" href={setupHref(line.trainer.name)}>{line.trainer.name}</Link> : <span className="cell-title">{line.trainer.name}</span>}{line.trainer.is_active ? null : <span className="cell-subtitle">Switched off</span>}</td>
@@ -88,17 +99,17 @@ export default async function QualificationMatrixPage({ searchParams }: { search
           ))}</tbody>
         </table></div>
       )}
-      <Pager path={PATH} query={place} page={page} noun="trainers" />
+      <Pager path={PATH} query={list} page={page} noun="trainers" />
     </>
   } else {
     const words = (search ?? '').toLowerCase()
     const cells = expiryList(matrix, today, within, ended).filter((cell) => !words || [cell.trainer.name, cell.course.code, cell.course.title].some((text) => text.toLowerCase().includes(words)))
-    const page = pageRows(cells, number)
+    const page = pageRows(sortRows(cells, (cell) => state.sort === 'trainer' ? cell.trainer.name : state.sort === 'course' ? cell.course.code : state.sort === 'state' ? QUALIFICATION_STATE_LABELS[cell.state] : cell.qualification.qualified_until, state.dir), state.page)
     body = <>
       {page.total === 0 ? <EmptyState>No qualification ends within {within} days{ended ? ' or has ended' : ''}.</EmptyState> : (
         <div className="table-wrap"><table className="stack-table">
-          <caption className="sr-only">Qualifications by end date, soonest first.</caption>
-          <thead><tr><th scope="col">Trainer</th><th scope="col">Course</th><th scope="col">Qualified until</th><th scope="col">State</th></tr></thead>
+          <caption className="sr-only">Qualifications by end date.</caption>
+          <thead><tr><SortHeader {...sortProps} column="trainer">Trainer</SortHeader><SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="until" kind="due">Qualified until</SortHeader><SortHeader {...sortProps} column="state">State</SortHeader></tr></thead>
           <tbody>{page.rows.map((cell) => (
             <tr key={cell.qualification.id}>
               <td data-label="Trainer">{mayManage ? <Link className="cell-title" href={setupHref(cell.trainer.name)}>{cell.trainer.name}</Link> : cell.trainer.name}</td>
@@ -109,7 +120,7 @@ export default async function QualificationMatrixPage({ searchParams }: { search
           ))}</tbody>
         </table></div>
       )}
-      <Pager path={PATH} query={place} page={page} noun="qualifications" />
+      <Pager path={PATH} query={list} page={page} noun="qualifications" />
     </>
   }
 
@@ -132,6 +143,7 @@ export default async function QualificationMatrixPage({ searchParams }: { search
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={search ?? ''} placeholder="Course or trainer" /></label>
           <label className="field"><span>Ends within</span><select name="within" defaultValue={within === 90 ? '' : String(within)}>{EXPIRY_WINDOWS.map((value) => <option key={value} value={value === 90 ? '' : value}>{value} days</option>)}</select></label>
           {view === 'expiry' ? <label className="field"><span>Ended</span><select name="ended" defaultValue={ended ? '1' : ''}><option value="">Leave out</option><option value="1">Include</option></select></label> : null}
+          <SortSelect state={state} usual={`${COLUMNS[view][0]}.asc`} choices={ORDERS[view]} />
           {search || coverage || ended || within !== 90 ? <Link className="button button-secondary" href={listHref(PATH, { view: place.view })}>Reset</Link> : null}
         </AutoFilters>
         {body}

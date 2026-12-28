@@ -3,12 +3,13 @@ import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { Pager } from '@/components/ui/ListParts'
+import { Pager, SortHeader } from '@/components/ui/ListParts'
+import { SortSelect } from '@/components/ui/SortSelect'
 import { actionLabel, AUDIT_ACTIONS, AUDIT_ENTITIES, AUDIT_MODULES, describeDetails, entityLabel, moduleOf, recordArea, recordPath, type AuditModule } from '@/features/audit/catalogue'
 import { getAuditPage } from '@/features/audit/queries'
 import type { AuditFilters } from '@/features/audit/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { listHref } from '@/lib/listState'
+import { listHref, readListState } from '@/lib/listState'
 import { canViewAudit, navigationForProfile } from '@/lib/permissions'
 
 export const metadata = { title: 'Audit trail' }
@@ -16,20 +17,21 @@ export const metadata = { title: 'Audit trail' }
 const PATH = '/audit'
 const roleLabel = (role: string) => role.charAt(0).toUpperCase() + role.slice(1)
 const when = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' })
-type Query = AuditFilters & { page?: string }
+type Query = AuditFilters & { sort?: string; page?: string }
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active || !canViewAudit(profile.role)) redirect('/?refused=1')
   const query = await searchParams
   const filters: AuditFilters = { q: query.q, from: query.from, to: query.to, actor: query.actor, module: query.module, action: query.action, entity: query.entity }
-  const result = await getAuditPage(filters, Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1))
+  const state = readListState({ ...query }, ['when'] as const, { sort: 'when', dir: 'desc' })
+  const result = await getAuditPage({ ...filters, dir: state.dir }, state.page)
   const people = new Map(result.profiles.map((item) => [item.id, item]))
   const allowed: string[] = navigationForProfile(profile).map((item) => item.href)
   const filtered = Object.values(filters).some((value) => value)
   const moduleKey = filters.module && filters.module in AUDIT_MODULES ? (filters.module as AuditModule) : null
   const actions = AUDIT_ACTIONS.filter((action) => !moduleKey || moduleOf(action) === moduleKey)
-  const list = { ...filters } as Record<string, string | undefined>
+  const list: Record<string, string | undefined> = { ...filters, ...(state.dir === 'asc' ? { sort: 'when', dir: 'asc' } : {}) }
 
   return (
     <AppShell profile={profile} active="audit">
@@ -44,11 +46,12 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
           <label className="field"><span>Area</span><select name="module" defaultValue={filters.module ?? ''}><option value="">All areas</option>{(Object.keys(AUDIT_MODULES) as AuditModule[]).map((key) => <option key={key} value={key}>{AUDIT_MODULES[key].label}</option>)}</select></label>
           <label className="field"><span>Action</span><select name="action" defaultValue={filters.action ?? ''}><option value="">All actions</option>{filters.action && !(actions as readonly string[]).includes(filters.action) ? <option value={filters.action}>{entityLabel(filters.action.split('.')[0])}: {actionLabel(filters.action)}</option> : null}{actions.map((action) => <option key={action} value={action}>{entityLabel(action.split('.')[0])}: {actionLabel(action)}</option>)}</select></label>
           <label className="field"><span>Record type</span><select name="entity" defaultValue={filters.entity ?? ''}><option value="">All records</option>{AUDIT_ENTITIES.map((entity) => <option key={entity} value={entity}>{entityLabel(entity)}</option>)}</select></label>
+          <SortSelect state={state} usual="when.desc" choices={[['when.desc', 'Newest first'], ['when.asc', 'Oldest first']]} />
           {filtered ? <Link className="button button-secondary" href={PATH}>Reset</Link> : null}
         </AutoFilters>
         {result.total === 0 ? <EmptyState>{filtered ? 'No audit entry matches these filters.' : 'No audit entries yet.'}</EmptyState> : (
           <>
-            <div className="table-wrap"><table className="stack-table audit-table"><thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Record</th><th scope="col">Reason</th><th scope="col">Recorded details</th></tr></thead><tbody>
+            <div className="table-wrap"><table className="stack-table audit-table"><thead><tr><SortHeader path={PATH} query={list} state={state} column="when" kind="date">When</SortHeader><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Record</th><th scope="col">Reason</th><th scope="col">Recorded details</th></tr></thead><tbody>
               {result.events.map((event) => {
                 const actor = event.actor_id ? people.get(event.actor_id) : null
                 const area = moduleOf(event.action)

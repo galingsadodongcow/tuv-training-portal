@@ -35,7 +35,7 @@ export function openFromHref(href: string): string | null {
 
 /** The lists that show the panel, with the values each keeps in its address. */
 const LISTS: Record<string, readonly string[]> = {
-  '/my-work': ['view', 'queue', 'when', 'q', 'page'],
+  '/my-work': ['view', 'queue', 'when', 'q', 'sort', 'dir', 'page'],
   '/leads': ['q', 'owner', 'status', 'sort', 'dir', 'page'],
   '/sales': ['tab', 'q', 'owner', 'status', 'sort', 'dir', 'page'],
   '/customers': ['q', 'stage', 'industry', 'sap', 'sort', 'dir', 'page'],

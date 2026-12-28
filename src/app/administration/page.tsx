@@ -8,6 +8,7 @@ import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
 import { Notice } from '@/components/ui/Notice'
+import { SortSelect } from '@/components/ui/SortSelect'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { updateProfileAccessAction } from '@/features/access/actions'
@@ -216,12 +217,12 @@ export default async function AdministrationPage({ searchParams }: { searchParam
           columns={[
             { key: 'course', label: 'Course', value: (row) => `${row.code} ${row.title}`, cell: (row) => <><span className="code">{row.code}</span><span className="cell-title">{row.title}</span></> },
             { key: 'category', label: 'Category', value: (row) => categoryName.get(row.category_id) },
-            { key: 'hours', label: 'Hours', value: (row) => row.duration_minutes / 60 },
-            { key: 'seats', label: 'Seats', value: (row) => row.default_capacity, cell: (row) => `${row.default_min_participants} to ${row.default_capacity}` },
-            { key: 'prices', label: 'Prices', value: (row) => pricesOfCourse.get(row.id) ?? 0, cell: (row) => pricesOfCourse.get(row.id) ? <Link className="table-link" href={href('catalogue', 'prices', { course: row.id })}>{count(pricesOfCourse.get(row.id)!, 'price', 'prices')}</Link> : <Link className="table-link cell-warning" href={href('catalogue', 'prices', { course: row.id, add: 'price' })}>Add a price</Link> },
-            { key: 'trainers', label: 'Trainers', value: (row) => trainersOfCourse.get(row.id) ?? 0, cell: (row) => trainersOfCourse.get(row.id) ? <Link className="table-link" href={href('trainers', 'qualifications', { course: row.id })}>{count(trainersOfCourse.get(row.id)!, 'trainer', 'trainers')}</Link> : <Link className="table-link" href={href('trainers', 'qualifications', { course: row.id, add: 'qualification' })}>None yet</Link> },
+            { key: 'hours', label: 'Hours', kind: 'number', value: (row) => row.duration_minutes / 60 },
+            { key: 'seats', label: 'Seats', kind: 'number', value: (row) => row.default_capacity, cell: (row) => `${row.default_min_participants} to ${row.default_capacity}` },
+            { key: 'prices', label: 'Prices', kind: 'number', value: (row) => pricesOfCourse.get(row.id) ?? 0, cell: (row) => pricesOfCourse.get(row.id) ? <Link className="table-link" href={href('catalogue', 'prices', { course: row.id })}>{count(pricesOfCourse.get(row.id)!, 'price', 'prices')}</Link> : <Link className="table-link cell-warning" href={href('catalogue', 'prices', { course: row.id, add: 'price' })}>Add a price</Link> },
+            { key: 'trainers', label: 'Trainers', kind: 'number', value: (row) => trainersOfCourse.get(row.id) ?? 0, cell: (row) => trainersOfCourse.get(row.id) ? <Link className="table-link" href={href('trainers', 'qualifications', { course: row.id })}>{count(trainersOfCourse.get(row.id)!, 'trainer', 'trainers')}</Link> : <Link className="table-link" href={href('trainers', 'qualifications', { course: row.id, add: 'qualification' })}>None yet</Link> },
             ...(hasAssessmentSetting ? [{ key: 'assessment', label: 'Assessment', value: (row: typeof catalogue.courses[number]) => row.assessment_required ? 'Yes' : 'No' }] : []),
-            ...(hasAttendanceRule ? [{ key: 'attendance', label: 'Attendance rule', value: (row: typeof catalogue.courses[number]) => row.attendance_rule?.minimumPercent ?? 0, cell: (row: typeof catalogue.courses[number]) => { const rule = row.attendance_rule?.minimumPercent ? `${row.attendance_rule.minimumPercent}%${row.attendance_rule.overrideAllowed ? '' : ', no override'}` : row.attendance_rule?.overrideAllowed === false ? 'Full time, no override' : 'Not set'; return !isAdministrator ? rule : <Link className="table-link" aria-label={`${rule}: attendance rule for ${row.title}`} href={addHref('attendance', { course: row.id })}>{rule}</Link> } }] : []),
+            ...(hasAttendanceRule ? [{ key: 'attendance', label: 'Attendance rule', kind: 'number' as const, value: (row: typeof catalogue.courses[number]) => row.attendance_rule?.minimumPercent ?? 0, cell: (row: typeof catalogue.courses[number]) => { const rule = row.attendance_rule?.minimumPercent ? `${row.attendance_rule.minimumPercent}%${row.attendance_rule.overrideAllowed ? '' : ', no override'}` : row.attendance_rule?.overrideAllowed === false ? 'Full time, no override' : 'Not set'; return !isAdministrator ? rule : <Link className="table-link" aria-label={`${rule}: attendance rule for ${row.title}`} href={addHref('attendance', { course: row.id })}>{rule}</Link> } }] : []),
           ]}
           actions={(row) => <><Link className="button button-secondary button-small" href={addHref('edit-course', { course: row.id })} aria-label={`Edit ${row.title}`}>Edit</Link>{hasAssessmentSetting ? <SubmitButton name="do" value={`${row.assessment_required ? 'assess-off' : 'assess-on'}:${row.id}`} className="button-quiet button-small" aria-label={`${row.assessment_required ? 'Assessment off' : 'Assessment on'} for ${row.title}`}>{row.assessment_required ? 'Assessment off' : 'Assessment on'}</SubmitButton> : null}</>}
         /> : null}
@@ -231,23 +232,23 @@ export default async function AdministrationPage({ searchParams }: { searchParam
           columns={[
             { key: 'course', label: 'Course', value: (row) => courseLabel(row.course_id) },
             { key: 'type', label: 'Learning type', value: (row) => LEARNING_TYPE_LABELS[row.learning_type] },
-            { key: 'amount', label: 'Price', value: (row) => Number(row.amount), cell: (row) => money(row.amount, row.currency) },
-            { key: 'from', label: 'Effective', value: (row) => row.effective_from, cell: (row) => day(row.effective_from) },
+            { key: 'amount', label: 'Price', kind: 'number', value: (row) => Number(row.amount), cell: (row) => money(row.amount, row.currency) },
+            { key: 'from', label: 'Effective', kind: 'date', value: (row) => row.effective_from, cell: (row) => day(row.effective_from) },
           ]} /> : null}
 
         {view === 'categories' ? <SetupList {...listProps} rows={catalogue.categories} entity="categories" noun="categories" placeholder="Category name" name={(row) => row.name}
           columns={[
             { key: 'name', label: 'Name', value: (row) => row.name, cell: (row) => <span className="cell-strong">{row.name}</span> },
             { key: 'parent', label: 'Parent', value: (row) => row.parent_id ? categoryName.get(row.parent_id) : 'Top level' },
-            { key: 'children', label: 'Subcategories', value: (row) => childrenOfCategory.get(row.id) ?? 0 },
-            { key: 'courses', label: 'Courses', value: (row) => coursesOfCategory.get(row.id) ?? 0, cell: (row) => coursesOfCategory.get(row.id) ? <Link className="table-link" href={href('catalogue', 'courses', { q: row.name, status: 'all' })}>{count(coursesOfCategory.get(row.id)!, 'course', 'courses')}</Link> : 0 },
+            { key: 'children', label: 'Subcategories', kind: 'number', value: (row) => childrenOfCategory.get(row.id) ?? 0 },
+            { key: 'courses', label: 'Courses', kind: 'number', value: (row) => coursesOfCategory.get(row.id) ?? 0, cell: (row) => coursesOfCategory.get(row.id) ? <Link className="table-link" href={href('catalogue', 'courses', { q: row.name, status: 'all' })}>{count(coursesOfCategory.get(row.id)!, 'course', 'courses')}</Link> : 0 },
           ]} /> : null}
 
         {view === 'trainers' ? <SetupList {...listProps} rows={catalogue.trainers} entity="trainers" noun="trainers" placeholder="Trainer or course code" name={(row) => row.name}
           columns={[
             { key: 'name', label: 'Trainer', value: (row) => row.name, cell: (row) => <span className="cell-strong">{row.name}</span> },
             { key: 'courses', label: 'Qualified courses', value: (row) => (qualifiedCourses.get(row.id) ?? []).join(', '), cell: (row) => qualifiedCourses.get(row.id)?.length ? <Link className="table-link" href={href('trainers', 'qualifications', { trainer: row.id })}>{qualifiedCourses.get(row.id)!.join(', ')}</Link> : <span className="cell-warning">None recorded</span> },
-            { key: 'timeoff', label: 'Time off', value: (row) => timeOffOfTrainer.get(row.id) ?? 0, cell: (row) => timeOffOfTrainer.get(row.id) ? <Link className="table-link" href={href('trainers', 'timeoff', { trainer: row.id })}>{count(timeOffOfTrainer.get(row.id)!, 'period', 'periods')}</Link> : <span className="muted">None</span> },
+            { key: 'timeoff', label: 'Time off', kind: 'number', value: (row) => timeOffOfTrainer.get(row.id) ?? 0, cell: (row) => timeOffOfTrainer.get(row.id) ? <Link className="table-link" href={href('trainers', 'timeoff', { trainer: row.id })}>{count(timeOffOfTrainer.get(row.id)!, 'period', 'periods')}</Link> : <span className="muted">None</span> },
           ]}
           actions={(row) => row.is_active ? <><Link className="button button-secondary button-small" href={addHref('qualification', { trainer: row.id })} aria-label={`Add qualification for ${row.name}`}>Add qualification</Link><Link className="button button-quiet button-small" href={href('trainers', 'timeoff', { trainer: row.id, add: 'timeoff' })} aria-label={`Block time for ${row.name}`}>Block time</Link></> : null}
         /> : null}
@@ -257,7 +258,7 @@ export default async function AdministrationPage({ searchParams }: { searchParam
           columns={[
             { key: 'trainer', label: 'Trainer', value: (row) => trainerName.get(row.trainer_id) },
             { key: 'course', label: 'Course', value: (row) => courseLabel(row.course_id) },
-            { key: 'until', label: 'Qualified until', value: (row) => row.qualified_until, cell: (row) => !row.qualified_until ? <span className="muted">No end date</span> : row.qualified_until < today ? <span className="cell-warning">Ended {day(row.qualified_until)}</span> : day(row.qualified_until) },
+            { key: 'until', label: 'Qualified until', kind: 'due', value: (row) => row.qualified_until, cell: (row) => !row.qualified_until ? <span className="muted">No end date</span> : row.qualified_until < today ? <span className="cell-warning">Ended {day(row.qualified_until)}</span> : day(row.qualified_until) },
           ]}
           actions={(row) => <Link className="button button-secondary button-small" href={addHref('end-date', { edit: row.id })} aria-label={`Change end date of ${trainerName.get(row.trainer_id) ?? 'trainer'} for ${courseOf.get(row.course_id)?.code ?? 'course'}`}>Change end date</Link>} /> : null}
 
@@ -265,8 +266,8 @@ export default async function AdministrationPage({ searchParams }: { searchParam
           filterNote={query.trainer && trainerName.has(query.trainer) ? narrowed(`Time off of ${trainerName.get(query.trainer)}.`) : null}
           columns={[
             { key: 'trainer', label: 'Trainer', value: (row) => trainerName.get(row.trainer_id) },
-            { key: 'from', label: 'From', value: (row) => row.starts_at, cell: (row) => manilaTime(row.starts_at) },
-            { key: 'to', label: 'To', value: (row) => row.ends_at, cell: (row) => manilaTime(row.ends_at) },
+            { key: 'from', label: 'From', kind: 'date', value: (row) => row.starts_at, cell: (row) => manilaTime(row.starts_at) },
+            { key: 'to', label: 'To', kind: 'date', value: (row) => row.ends_at, cell: (row) => manilaTime(row.ends_at) },
             { key: 'reason', label: 'Reason', value: (row) => row.reason },
           ]} /> : null}
 
@@ -274,8 +275,8 @@ export default async function AdministrationPage({ searchParams }: { searchParam
           columns={[
             { key: 'name', label: 'Venue', value: (row) => row.name, cell: (row) => <span className="cell-strong">{row.name}</span> },
             { key: 'type', label: 'Type', value: (row) => row.venue_type === 'physical' ? 'Physical' : 'Virtual' },
-            { key: 'capacity', label: 'Capacity', value: (row) => row.capacity, cell: (row) => row.capacity ?? (row.venue_type === 'physical' ? <span className="cell-warning">Not recorded</span> : <span className="muted">No limit</span>) },
-            { key: 'rooms', label: 'Rooms', value: (row) => roomsOfVenue.get(row.id) ?? 0, cell: (row) => row.venue_type !== 'physical' ? <span className="muted">—</span> : roomsOfVenue.get(row.id) ? <Link className="table-link" href={href('venues', 'rooms', { venue: row.id })}>{count(roomsOfVenue.get(row.id)!, 'room', 'rooms')}</Link> : <span className="muted">None</span> },
+            { key: 'capacity', label: 'Capacity', kind: 'number', value: (row) => row.capacity, cell: (row) => row.capacity ?? (row.venue_type === 'physical' ? <span className="cell-warning">Not recorded</span> : <span className="muted">No limit</span>) },
+            { key: 'rooms', label: 'Rooms', kind: 'number', value: (row) => roomsOfVenue.get(row.id) ?? 0, cell: (row) => row.venue_type !== 'physical' ? <span className="muted">—</span> : roomsOfVenue.get(row.id) ? <Link className="table-link" href={href('venues', 'rooms', { venue: row.id })}>{count(roomsOfVenue.get(row.id)!, 'room', 'rooms')}</Link> : <span className="muted">None</span> },
             { key: 'address', label: 'Address or reference', value: (row) => row.address },
           ]}
           actions={(row) => row.is_active && row.venue_type === 'physical' ? <Link className="button button-secondary button-small" href={href('venues', 'rooms', { venue: row.id, add: 'room' })} aria-label={`Add room to ${row.name}`}>Add room</Link> : null}
@@ -286,17 +287,17 @@ export default async function AdministrationPage({ searchParams }: { searchParam
           columns={[
             { key: 'venue', label: 'Venue', value: (row) => venueName.get(row.venue_id) },
             { key: 'room', label: 'Room', value: (row) => row.name, cell: (row) => <span className="cell-strong">{row.name}</span> },
-            { key: 'capacity', label: 'Capacity', value: (row) => row.capacity, cell: (row) => { const venue = catalogue.venues.find((item) => item.id === row.venue_id); return venue?.capacity && row.capacity > venue.capacity ? <span className="cell-warning">{row.capacity}, above the venue ({venue.capacity})</span> : row.capacity } },
+            { key: 'capacity', label: 'Capacity', kind: 'number', value: (row) => row.capacity, cell: (row) => { const venue = catalogue.venues.find((item) => item.id === row.venue_id); return venue?.capacity && row.capacity > venue.capacity ? <span className="cell-warning">{row.capacity}, above the venue ({venue.capacity})</span> : row.capacity } },
             { key: 'equipment', label: 'Equipment', value: (row) => row.equipment },
           ]} /> : null}
 
         {view === 'users' ? (() => {
-          const columns = ['user', 'role', 'status'] as const
+          const columns = ['user', 'role', 'status', 'added'] as const
           const state = readListState(query, columns, { sort: 'user', dir: 'asc' })
           const authority = (row: typeof managedProfiles[number]) => `${row.is_sales_supervisor ? 'Sales supervisor' : row.role[0].toUpperCase() + row.role.slice(1)}${row.is_marketing && row.role !== 'administrator' ? ' + Marketing' : ''}`
           const status = query.status ?? ''
           const matching = managedProfiles.filter((row) => (status === 'all' || !status ? status === 'all' || row.is_active : matchesActive(row.is_active, status)) && matchesText([row.full_name, authority(row)], query.q ?? ''))
-          const page = pageRows(sortRows(matching, (row) => state.sort === 'role' ? authority(row) : state.sort === 'status' ? (row.is_active ? 'Active' : 'Inactive') : row.full_name, state.dir), state.page)
+          const page = pageRows(sortRows(matching, (row) => state.sort === 'added' ? row.created_at : state.sort === 'role' ? authority(row) : state.sort === 'status' ? (row.is_active ? 'Active' : 'Inactive') : row.full_name, state.dir), state.page)
           const list = { ...place, q: query.q, status: query.status, sort: query.sort, dir: query.dir, page: query.page }
           const editing = managedProfiles.find((row) => row.id === query.edit)
           const activeAdministrators = managedProfiles.filter((row) => row.is_active && row.role === 'administrator').length
@@ -309,9 +310,10 @@ export default async function AdministrationPage({ searchParams }: { searchParam
               {editing.is_marketing !== undefined ? <label className="field"><span>Marketing work <small>requests, campaigns, webshop records, imports. No user, finance or approval rights. Not for auditors.</small></span><RecordSelect name="marketing_scope" defaultValue={editing.is_marketing ? 'yes' : 'no'}><option value="no">No</option><option value="yes">Yes</option></RecordSelect></label> : null}
               {editing.sales_form_code !== undefined ? <label className="field"><span>Sales form code <small>the code after rep= in the person’s form link. New requests with it go to this person.</small></span><input name="sales_form_code" defaultValue={editing.sales_form_code ?? ''} maxLength={20} pattern="[A-Za-z0-9_\-]{2,20}" title="2 to 20 letters or digits" autoComplete="off" /></label> : null}
             </div>{editing.role === 'administrator' && activeAdministrators <= 1 ? <p className="form-help">This is the only active Administrator. The portal keeps one active Administrator at all times, so appoint a second one before any change here. Administrators do not approve discounts, certificates or PnL. Those stay with the Manager role.</p> : null}<SubmitButton>Save access</SubmitButton></ActionForm>) : null}
-            <AutoFilters path={PATH} keep={{ ...place, sort: query.sort, dir: query.dir }} label="Find users">
+            <AutoFilters path={PATH} keep={place} label="Find users">
               <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Name or role" /></label>
               <label className="field"><span>Status</span><select name="status" defaultValue={status}><option value="">Active</option><option value="inactive">Inactive ({managedProfiles.filter((row) => !row.is_active).length})</option><option value="all">All</option></select></label>
+              <SortSelect state={state} usual="user.asc" choices={[['user.asc', 'Name, A to Z'], ['added.desc', 'Newest first'], ['added.asc', 'Oldest first'], ['role.asc', 'Role, A to Z']]} />
               {query.q || status ? <Link className="button button-secondary" href={href('users', 'users')}>Reset</Link> : null}
             </AutoFilters>
             {page.total === 0 ? <EmptyState>No users match this view.</EmptyState> : <div className="table-wrap"><table className="stack-table"><thead><tr>

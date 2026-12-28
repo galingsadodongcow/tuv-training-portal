@@ -7,6 +7,8 @@ import { ActionForm } from '@/components/ui/ActionForm'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
+import { SortSelect } from '@/components/ui/SortSelect'
+import { SortTable } from '@/components/ui/SortTable'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { addCalendarDays, currentManilaDate, formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
 import { MarketingFrame } from '@/features/marketing/MarketingFrame'
@@ -28,6 +30,7 @@ type View = (typeof VIEWS)[number]
 const VIEW_LABELS: Record<View, string> = { open: 'open', unassigned: 'unassigned', mine: 'assigned to me', overdue: 'overdue', today: 'due today', week: 'due within 7 days', done: 'Completed', closed: 'Declined or cancelled', all: 'All' }
 const COLUMNS = ['due', 'request', 'priority', 'status', 'updated'] as const
 const SORT_COLUMN: Record<(typeof COLUMNS)[number], string> = { due: 'needed_by', request: 'request_number', priority: 'priority_rank', status: 'status', updated: 'updated_at' }
+const ORDERS = [['due.asc', 'Most urgent first'], ['priority.asc', 'Highest priority first'], ['request.desc', 'Newest first'], ['request.asc', 'Oldest first'], ['updated.desc', 'Latest update first']] as const
 const PRIORITY_CLASS: Record<MarketingPriority, string> = { critical: 'rejected', high: 'pending', normal: 'open', low: 'draft' }
 
 type Query = Partial<Record<'view' | 'q' | 'priority' | 'owner' | 'kind' | 'origin' | 'sort' | 'dir' | 'page' | 'new' | 'plan' | 'days' | 'message' | 'error', string>>
@@ -133,21 +136,22 @@ export default async function MarketingRequestsPage({ searchParams }: { searchPa
               <label className="field"><span>Due date <small>{planning.due_agreed ? 'agreed' : 'from the service level'}</small></span><input name="needed_by" type="date" defaultValue={planning.needed_by} required /></label>
             </div><SubmitButton>Save plan</SubmitButton></ActionForm></div> : null}
 
-        <AutoFilters path={PATH} keep={{ sort: query.sort, dir: query.dir }} label="Find requests">
+        <AutoFilters path={PATH} label="Find requests">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Number, title, details" /></label>
           <label className="field"><span>Show</span><select name="view" defaultValue={view === 'open' ? '' : view}><option value="">Open</option>{VIEWS.filter((key) => key !== 'open').map((key) => <option key={key} value={key}>{VIEW_LABELS[key].replace(/^./, (letter) => letter.toUpperCase())}</option>)}</select></label>
           <label className="field"><span>Priority</span><select name="priority" defaultValue={priority}><option value="">All</option>{PRIORITY_ORDER.map((key) => <option key={key} value={key}>{PRIORITY_LABELS[key]}</option>)}</select></label>
           <label className="field"><span>Owner</span><select name="owner" defaultValue={owner}><option value="">Anyone</option><option value="none">Unassigned</option>{people.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</select></label>
           <label className="field"><span>Type</span><select name="kind" defaultValue={kind}><option value="">All</option>{Object.entries(MARKETING_KINDS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
           <label className="field"><span>Origin</span><select name="origin" defaultValue={origin}><option value="">All</option>{Object.entries(ORIGIN_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+          <SortSelect state={state} usual="due.asc" choices={ORDERS} />
           {filtered ? <Link className="button button-secondary" href={PATH}>Reset</Link> : null}
         </AutoFilters>
 
         {page.total === 0 ? <EmptyState>{filtered ? 'No request matches this view.' : 'No open request. New requests arrive here without an owner.'}</EmptyState> : (
           <ActionForm name="marketing-ops-rows" action={stepRequestAction} aria-label="Requests">{hidden()}
             <div className="table-wrap"><table className="stack-table marketing-table" aria-label="Marketing requests"><thead><tr>
-              <SortHeader {...sortProps} column="request">Request</SortHeader><SortHeader {...sortProps} column="priority">Priority</SortHeader><th scope="col">Owner</th><SortHeader {...sortProps} column="due">Due</SortHeader>
-              <SortHeader {...sortProps} column="status">Status</SortHeader><SortHeader {...sortProps} column="updated">Last update</SortHeader><th scope="col">Next action</th>
+              <SortHeader {...sortProps} column="request" kind="date">Request</SortHeader><SortHeader {...sortProps} column="priority" kind="due">Priority</SortHeader><th scope="col">Owner</th><SortHeader {...sortProps} column="due" kind="due">Due</SortHeader>
+              <SortHeader {...sortProps} column="status">Status</SortHeader><SortHeader {...sortProps} column="updated" kind="date">Last update</SortHeader><th scope="col">Next action</th>
             </tr></thead><tbody>{page.rows.map((request) => <tr key={request.id}>
               <td data-label="Request"><Link className="code table-link" href={`${PATH}/${request.id}`}>{displayRequestNumber(request.request_number)}</Link><span className="cell-title">{request.title}</span>
                 <span className="cell-subtitle">{MARKETING_KINDS[request.kind]} · {ORIGIN_LABELS[request.origin]}</span>
@@ -178,10 +182,10 @@ export default async function MarketingRequestsPage({ searchParams }: { searchPa
             <label className="field"><span>Day</span><input name="day" type="date" required /></label>
             <label className="field"><span>Name <small>optional</small></span><input name="label" maxLength={80} /></label>
           </div><SubmitButton>Add day</SubmitButton></ActionForm>
-          {nonWorking.length ? <div className="table-wrap"><table className="stack-table" aria-label="Non-working days"><thead><tr><th scope="col">Day</th><th scope="col">Name</th><th scope="col">Action</th></tr></thead><tbody>{nonWorking.map((item) => <tr key={item.day}>
+          {nonWorking.length ? <SortTable name="non-working-days" label="Non-working days" className="stack-table" columns={[{ label: 'Day', sort: 'day', kind: 'date' }, { label: 'Name', sort: 'name' }, { label: 'Action' }]} rows={nonWorking.map((item) => ({ id: item.day, sort: { day: item.day, name: item.label }, row: <tr>
             <td data-label="Day">{day(item.day)}</td><td data-label="Name">{item.label ?? <span className="muted">—</span>}</td>
             <td data-label="Action"><ActionForm name={`marketing-ops-day-${item.day}`} action={saveNonWorkingDayAction} aria-label={`Remove ${day(item.day)}`}>{hidden({ days: '1' })}<input type="hidden" name="day" value={item.day} /><input type="hidden" name="remove" value="yes" /><SubmitButton className="button-secondary button-small">Remove</SubmitButton></ActionForm></td>
-          </tr>)}</tbody></table></div> : null}
+          </tr> }))} /> : null}
         </> : null}
       </section> : null}
     </MarketingFrame>

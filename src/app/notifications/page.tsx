@@ -5,6 +5,7 @@ import { ActionForm } from '@/components/ui/ActionForm'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Notice } from '@/components/ui/Notice'
 import { RecordSelect } from '@/components/ui/RecordSelect'
+import { SortedList, SortTable } from '@/components/ui/SortTable'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { markAllReadAction, prepareDigestAction, savePreferencesAction } from '@/features/notifications/actions'
 import { EMAIL_MODES, kindsForRole, NOTIFICATION_KINDS, preferenceFor } from '@/features/notifications/kinds'
@@ -17,6 +18,8 @@ export const metadata = { title: 'Notifications' }
 // The same day format as the text of the notifications, such as 29 Dec 2026.
 const moment = (value: string) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Manila' }).format(new Date(value))
 const VIEWS = { unread: 'Unread', all: 'All', settings: 'Settings' } as const
+
+const ORDERS = [['when.desc', 'Newest first'], ['when.asc', 'Oldest first']] as const
 
 export default async function NotificationsPage({ searchParams }: { searchParams: Promise<{ tab?: string; message?: string; error?: string }> }) {
   const profile = await getCurrentProfile()
@@ -32,7 +35,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
 
   return (
     <AppShell profile={profile}>
-      <div className="page-heading"><div><h1>Notifications</h1><p>What changed for you, newest first. Each line opens its record.{hasActionQueue(profile.role) ? ' My Work holds the full list of open work.' : null}</p></div></div>
+      <div className="page-heading"><div><h1>Notifications</h1><p>What changed for you. Each line opens its record.{hasActionQueue(profile.role) ? ' My Work holds the full list of open work.' : null}</p></div></div>
       <Notice message={query.message} error={query.error} />
       <nav className="tabs" aria-label="Notification views">
         {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((key) => <Link key={key} href={key === 'unread' ? '/notifications' : `/notifications?tab=${key}`} className={key === tab ? 'tab tab-active' : 'tab'} aria-current={key === tab ? 'page' : undefined}>{VIEWS[key]}</Link>)}
@@ -63,7 +66,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
             <div className="section-heading"><div><h2 id="held-title">Held emails</h2><p>The text an email would hold. The portal has no mail sender, so nothing here goes out.</p></div>
               <ActionForm name="digest" action={prepareDigestAction}><SubmitButton className="button-secondary" pendingLabel="Preparing…">Prepare today&apos;s digest</SubmitButton></ActionForm>
             </div>
-            {choices?.held.length ? <ul className="held-mails" role="list">{choices.held.map((mail) => <li key={mail.id}><details><summary>{mail.subject} <span className="muted">{mail.mode === 'digest' ? 'Digest' : 'Single'}, {moment(mail.created_at)}, held</span></summary><pre>{mail.body}</pre></details></li>)}</ul> : <EmptyState>No email is held.</EmptyState>}
+            {choices?.held.length ? <SortedList name="held-mails" className="held-mails" usual="when.desc" choices={ORDERS} kinds={{ when: 'date' }} rows={choices.held.map((mail) => ({ id: mail.id, sort: { when: mail.created_at }, row: <li><details><summary>{mail.subject} <span className="muted">{mail.mode === 'digest' ? 'Digest' : 'Single'}, {moment(mail.created_at)}, held</span></summary><pre>{mail.body}</pre></details></li> }))} /> : <EmptyState>No email is held.</EmptyState>}
           </section>
         </>
       ) : (
@@ -72,16 +75,13 @@ export default async function NotificationsPage({ searchParams }: { searchParams
             {tab === 'unread' && items?.length ? <ActionForm name="mark-all" action={markAllReadAction}><SubmitButton className="button-secondary">Mark all as read</SubmitButton></ActionForm> : null}
           </div>
           {!items?.length ? <EmptyState>{tab === 'all' ? 'No notification yet.' : 'Nothing unread.'}</EmptyState> : (
-            <div className="table-wrap"><table className="stack-table" aria-label="Notifications">
-              <thead><tr><th scope="col">What</th><th scope="col">Kind</th><th scope="col">When</th>{tab === 'all' ? <th scope="col">Status</th> : null}</tr></thead>
-              <tbody>{items.map((item) => <tr key={item.id}>
+            <SortTable name={`notifications-${tab}`} label="Notifications" className="stack-table" columns={[{ label: 'What', sort: 'what' }, { label: 'Kind', sort: 'kind' }, { label: 'When', sort: 'when', kind: 'date' as const }, ...(tab === 'all' ? [{ label: 'Status', sort: 'status', kind: 'rank' as const }] : [])]} usual="when.desc" choices={ORDERS} rows={items.map((item) => ({ id: item.id, sort: { what: item.title, kind: NOTIFICATION_KINDS[item.kind].label, when: item.created_at, status: item.closed_at ? 2 : item.read_at ? 1 : 0 }, row: (<tr>
                 {/* A plain link: the address marks the line as read, so nothing loads it ahead of the click. */}
                 <td data-label="What"><a className="table-link" href={`/notifications/open/${item.id}`}>{item.title}</a>{item.detail ? <span className="cell-subtitle">{item.detail}</span> : null}</td>
                 <td data-label="Kind">{NOTIFICATION_KINDS[item.kind].label}</td>
                 <td data-label="When">{moment(item.created_at)}</td>
                 {tab === 'all' ? <td data-label="Status">{item.closed_at ? 'Settled' : item.read_at ? 'Read' : 'Unread'}</td> : null}
-              </tr>)}</tbody>
-            </table></div>
+              </tr>) }))} />
           )}
         </section>
       )}

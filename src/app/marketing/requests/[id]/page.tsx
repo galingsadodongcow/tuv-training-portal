@@ -4,6 +4,7 @@ import { getMarketingSettings } from '@/features/marketing/settingsQueries'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ActionForm } from '@/components/ui/ActionForm'
+import { SortTable } from '@/components/ui/SortTable'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { currentManilaDate, formatCalendarDay } from '@/features/delivery/calendar'
 import { displaySessionNumber } from '@/features/delivery/rules'
@@ -127,11 +128,11 @@ export default async function MarketingRequestPage({ params, searchParams }: { p
       </section>
 
       <section className="workspace-section" aria-labelledby="request-history">
-        <div className="section-heading"><div><h2 id="request-history">History</h2><p>Every change of owner, priority, due date and status, oldest first. Times in Philippine time.</p></div></div>
-        <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Change</th><th scope="col">Note</th></tr></thead><tbody>{activity.map((item) => <tr key={item.id}>
+        <div className="section-heading"><div><h2 id="request-history">History</h2><p>Every change of owner, priority, due date and status. Times in Philippine time.</p></div></div>
+        <SortTable name="request-history" className="stack-table" columns={[{ label: 'When', sort: 'when', kind: 'date' }, { label: 'Who', sort: 'who' }, { label: 'What', sort: 'what' }, { label: 'Change' }, { label: 'Note' }]} usual="when.asc" rows={activity.map((item) => ({ id: item.id, sort: { when: item.occurred_at, who: who(item.actor_id), what: ACTIVITY[item.action] ?? item.action }, row: (<tr>
           <td data-label="When">{manilaTime(item.occurred_at)}</td><td data-label="Who">{who(item.actor_id)}</td><td data-label="What">{ACTIVITY[item.action] ?? item.action}</td>
           <td data-label="Change">{activityText(item) || <span className="muted">—</span>}</td><td data-label="Note">{item.note ?? <span className="muted">—</span>}</td>
-        </tr>)}</tbody></table></div>
+        </tr>) }))} />
       </section>
     </MarketingFrame>
   )

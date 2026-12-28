@@ -5,22 +5,26 @@ import { AppShell } from '@/components/AppShell'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { Pager } from '@/components/ui/ListParts'
+import { Pager, SortHeader } from '@/components/ui/ListParts'
 import { Notice } from '@/components/ui/Notice'
+import { SortSelect } from '@/components/ui/SortSelect'
+import { SortTable } from '@/components/ui/SortTable'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
 import { displayItemNumber, filterItems, listItems, mayOwnItem, QUEUE_LABELS, queueCounts, QUEUES, REMEDIATION_STATUS_LABELS, sortItems, SOURCE_CHECK_LABELS, statusChoices, type Queue, type RemediationStatus } from '@/features/quality/remediation'
 import { updateRemediationAction, validateRemediationAction } from '@/features/quality/remediationActions'
 import { getPeople, getQualityNow, getRemediationEvents, getRemediationItems, hasRemediation } from '@/features/quality/remediationQueries'
-import { AREA_LABELS, SEVERITY_LABELS, type QualityArea, type Severity } from '@/features/quality/rules'
+import { AREA_LABELS, SEVERITY_LABELS, SEVERITY_RANK, type QualityArea, type Severity } from '@/features/quality/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { listHref, pageRows } from '@/lib/listState'
+import { listHref, pageRows, readListState, sortRows } from '@/lib/listState'
 import { canManageRemediation, canViewDataQuality, opensPath } from '@/lib/permissions'
 
 export const metadata = { title: 'Remediation register' }
 
 const PATH = '/data-quality/remediation'
-type Query = Partial<Record<'queue' | 'department' | 'area' | 'owner' | 'severity' | 'q' | 'page' | 'item' | 'message' | 'error' | 'stale', string>>
+type Query = Partial<Record<'queue' | 'department' | 'area' | 'owner' | 'severity' | 'q' | 'sort' | 'dir' | 'page' | 'item' | 'message' | 'error' | 'stale', string>>
+const COLUMNS = ['urgent', 'item', 'record', 'finding', 'department', 'owner', 'priority', 'target', 'status'] as const
+const ORDERS = [['urgent.asc', 'Most urgent first'], ['priority.asc', 'Highest priority first'], ['item.desc', 'Newest first'], ['item.asc', 'Oldest first'], ['target.asc', 'Earliest target date first']] as const
 
 const STATUS_CLASS: Record<RemediationStatus, string> = {
   open: 'status-draft', assigned: 'status-draft', in_progress: 'status-draft', awaiting_information: 'status-draft', pending_validation: 'status-draft',
@@ -59,9 +63,24 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
     owner: query.owner === 'none' || owners.some((owner) => owner.id === query.owner) ? query.owner : undefined,
     severity: query.severity && query.severity in SEVERITY_LABELS ? query.severity : undefined,
     q: query.q?.trim() || undefined,
+    sort: query.sort,
+    dir: query.dir,
   }
   const listed = sortItems(filterItems(rows, { queue, department: place.department, area: place.area, owner: place.owner, severity: place.severity, search: place.q }, profile.id))
-  const page = pageRows(listed, Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1))
+  const state = readListState(query, COLUMNS, { sort: 'urgent', dir: 'asc' })
+  const sortProps = { path: PATH, query: { ...place }, state }
+  const urgency = new Map(listed.map((row, index) => [row.item.id, index]))
+  const page = pageRows(sortRows(listed, ({ item, standing: now }) => {
+    if (state.sort === 'item') return item.item_number
+    if (state.sort === 'record') return item.record_ref
+    if (state.sort === 'finding') return item.rule_title
+    if (state.sort === 'department') return item.department
+    if (state.sort === 'owner') return item.owner_id ? names.get(item.owner_id) : null
+    if (state.sort === 'priority') return SEVERITY_RANK[item.severity]
+    if (state.sort === 'target') return item.target_date
+    if (state.sort === 'status') return REMEDIATION_STATUS_LABELS[now.status]
+    return urgency.get(item.id)
+  }, state.dir), state.page)
   const drift = rows.filter((row) => row.standing.drift).length
   const unknown = rows.filter((row) => row.standing.check === 'unknown' && row.standing.status !== 'approved_exception').length
   const here = listHref(PATH, { ...place, page: query.page })
@@ -119,17 +138,11 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
           </dl>
         )}
         <h3 style={{ marginTop: 22 }}>History</h3>
-        <div className="table-wrap"><table className="stack-table">
-          <caption className="sr-only">History of this item, newest first.</caption>
-          <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th></tr></thead>
-          <tbody>{events.map((event) => (
-            <tr key={event.id}>
+        <SortTable name="remediation-history" className="stack-table" caption="History of this item." columns={[{ label: 'When', sort: 'when', kind: 'date' }, { label: 'Who', sort: 'who' }, { label: 'What' }]} usual="when.desc" rows={events.map((event) => ({ id: event.id, sort: { when: event.occurred_at, who: event.actor_id ? names.get(event.actor_id) : 'System' }, row: (<tr>
               <td data-label="When">{moment(event.occurred_at)}</td>
               <td data-label="Who">{event.actor_id ? names.get(event.actor_id) ?? 'Unknown person' : 'System'}</td>
               <td data-label="What">{event.to_status ? `${event.from_status ? `${REMEDIATION_STATUS_LABELS[event.from_status as RemediationStatus] ?? event.from_status} to ` : ''}${REMEDIATION_STATUS_LABELS[event.to_status as RemediationStatus] ?? event.to_status}. ` : ''}{event.note ?? ''}</td>
-            </tr>
-          ))}</tbody>
-        </table></div>
+            </tr>) }))} />
       </section>
     )
   }
@@ -154,19 +167,20 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
       </section>
       {detail}
       <section className="workspace-section" aria-labelledby="items-title">
-        <div className="section-heading"><div><h2 id="items-title">{QUEUE_LABELS[queue]}</h2><p>Overdue first, then priority and target date. An item enters the register from a finding on the Data quality page.</p></div></div>
+        <div className="section-heading"><div><h2 id="items-title">{QUEUE_LABELS[queue]}</h2><p>An item enters the register from a finding on the Data quality page.</p></div></div>
         <AutoFilters path={PATH} keep={{ queue: place.queue }} label="Filter items">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={place.q ?? ''} placeholder="Number, reference or remark" /></label>
           <label className="field"><span>Department</span><select name="department" defaultValue={place.department ?? ''}><option value="">All departments</option>{departments.map((key) => <option key={key} value={key}>{key}</option>)}</select></label>
           <label className="field"><span>Area</span><select name="area" defaultValue={place.area ?? ''}><option value="">All areas</option>{now.areas.map((key) => <option key={key} value={key}>{AREA_LABELS[key]}</option>)}</select></label>
           <label className="field"><span>Owner</span><select name="owner" defaultValue={place.owner ?? ''}><option value="">All owners</option><option value="none">Unassigned</option>{owners.map((owner) => <option key={owner.id} value={owner.id}>{owner.name}</option>)}</select></label>
           <label className="field"><span>Priority</span><select name="severity" defaultValue={place.severity ?? ''}><option value="">All priorities</option>{Object.entries(SEVERITY_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+          <SortSelect state={state} usual="urgent.asc" choices={ORDERS} />
           {place.q || place.department || place.area || place.owner || place.severity ? <Link className="button button-secondary" href={listHref(PATH, { queue: place.queue })}>Reset</Link> : null}
         </AutoFilters>
         {page.total === 0 ? <EmptyState>{rows.length === 0 ? 'No item is on the register yet. Open a finding on the Data quality page and put its records on the register.' : 'No item matches this queue and these filters.'}</EmptyState> : (
           <div className="table-wrap"><table className="stack-table">
             <caption className="sr-only">Remediation items. The number opens the item.</caption>
-            <thead><tr><th scope="col">Item</th><th scope="col">Source record</th><th scope="col">Finding</th><th scope="col">Department</th><th scope="col">Owner</th><th scope="col">Priority</th><th scope="col">Target date</th><th scope="col">Status</th><th scope="col">Record now</th></tr></thead>
+            <thead><tr><SortHeader {...sortProps} column="item" kind="date">Item</SortHeader><SortHeader {...sortProps} column="record">Source record</SortHeader><SortHeader {...sortProps} column="finding">Finding</SortHeader><SortHeader {...sortProps} column="department">Department</SortHeader><SortHeader {...sortProps} column="owner">Owner</SortHeader><SortHeader {...sortProps} column="priority" kind="due">Priority</SortHeader><SortHeader {...sortProps} column="target" kind="due">Target date</SortHeader><SortHeader {...sortProps} column="status">Status</SortHeader><th scope="col">Record now</th></tr></thead>
             <tbody>{page.rows.map(({ item, standing: state, overdue }) => (
               <tr key={item.id} aria-current={chosen?.item.id === item.id ? 'true' : undefined}>
                 <td data-label="Item"><Link className="cell-title" href={itemHref(item.id)} scroll={false}>{displayItemNumber(item.item_number)}</Link></td>

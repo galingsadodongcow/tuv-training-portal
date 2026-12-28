@@ -7,7 +7,8 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { FocusBox } from '@/components/ui/FocusBox'
 import { openFromHref } from '@/features/records/open'
 import { OpenButton } from '@/features/records/OpenButton'
-import { Pager } from '@/components/ui/ListParts'
+import { Pager, SortHeader } from '@/components/ui/ListParts'
+import { SortSelect } from '@/components/ui/SortSelect'
 import { CoverNote } from '@/features/absence/CoverNote'
 import { getBidRequests } from '@/features/bids/queries'
 import { displayBidNumber, dueLabel, salesNextStep } from '@/features/bids/rules'
@@ -23,11 +24,11 @@ import { getMarketingWorkspace } from '@/features/marketing/queries'
 import { displayRequestNumber, isOpenRequest, WEBSHOP_GAP_LABELS, webshopRows, type WebshopGap } from '@/features/marketing/rules'
 import { getSessionPnls } from '@/features/pnl/queries'
 import { operationsReadiness } from '@/features/workspaces/derive'
-import { filterWork, groupedLine, sortWork, WORK_QUEUES, WORK_WHEN, workCounts, workWhen, type WorkItem, type WorkQueue, type WorkWhen } from '@/features/workspaces/myWork'
+import { filterWork, groupedLine, sortWork, WORK_COLUMNS, WORK_ORDERS, WORK_QUEUES, WORK_WHEN, workCounts, workValue, workWhen, type WorkItem, type WorkQueue, type WorkWhen } from '@/features/workspaces/myWork'
 import { daysBetween } from '@/features/marketing/workspace'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { Notice } from '@/components/ui/Notice'
-import { listHref, pageRows } from '@/lib/listState'
+import { listHref, pageRows, readListState, sortRows } from '@/lib/listState'
 import { canAssignLeads, canManageLead, canConfirmCosts, canConfirmRevenue, canManageMarketingAs, canViewMyWork, canViewPnl, canWriteSales } from '@/lib/permissions'
 
 export const metadata = { title: 'My Work' }
@@ -86,10 +87,10 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const profileName = new Map(workspace.profiles.map((item) => [item.id, item.full_name]))
   const courseTitle = new Map((delivery?.courses ?? []).map((item) => [item.id, item.title]))
   const person = (id: string | null | undefined) => !id ? 'Unassigned' : id === profile.id ? 'You' : profileName.get(id) ?? 'A colleague'
-  const sessionLabel = (session: { session_number: number; course_id: string; starts_at: string }) => ({ what: displaySessionNumber(session.session_number), context: `${courseTitle.get(session.course_id) ?? 'Course'} · ${formatSessionDate(session.starts_at)}` })
+  const sessionLabel = (session: { session_number: number; course_id: string; starts_at: string; ends_at: string }) => ({ what: displaySessionNumber(session.session_number), context: `${courseTitle.get(session.course_id) ?? 'Course'} · ${formatSessionDate(session.starts_at)}`, since: session.ends_at })
 
   const items: WorkItem[] = []
-  const add = (item: Omit<WorkItem, 'waiting'> & { waiting?: boolean }) => items.push({ waiting: false, ...item })
+  const add = (item: Omit<WorkItem, 'waiting' | 'since'> & { waiting?: boolean; since?: string | null }) => items.push({ waiting: false, since: null, ...item })
 
   // People released by a cancelled session, or left on the waitlist of a completed one. Operations rebooks or closes. The Sales owner of the order follows.
   const openFollowups = ((await getCancellationFollowups()) ?? []).filter((item) => item.followup_status === 'open')
@@ -98,15 +99,16 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   for (const [sessionId, rows] of followupsBySession) {
     const first = rows[0]
     const label = { what: displaySessionNumber(first.session_number), context: `${first.course_name} · ${formatSessionDate(first.starts_at)} · ${first.cancellation_reason ? 'cancelled' : 'completed with a waitlist'}` }
+    const since = rows.map((row) => row.released_at).sort()[0]
     const customers = [...new Set(rows.map((row) => row.customer_name).filter(Boolean))].slice(0, 3).join(', ')
     if (isOperations) add({
-      id: `cancel-followup-${sessionId}`, queue: 'delivery', ...label, owner: 'Operations', due: null,
+      id: `cancel-followup-${sessionId}`, queue: 'delivery', ...label, owner: 'Operations', due: null, since,
       why: `${groupedLine(rows.length, 'released person needs', 'released people need')} a rebooking or a closing note${customers ? ` (${customers})` : ''}.`,
       action: 'Open follow-up', href: `/training/sessions/${sessionId}?tab=participants`,
     })
     const mine = rows.filter((row) => row.sales_owner_id === profile.id && row.order_id)
     if (profile.role === 'sales' && mine.length) add({
-      id: `cancel-order-${sessionId}`, queue: 'sales', ...label, owner: 'Operations', due: null, waiting: true,
+      id: `cancel-order-${sessionId}`, queue: 'sales', ...label, owner: 'Operations', due: null, since, waiting: true,
       why: `The session was ${first.cancellation_reason ? 'cancelled' : 'completed'}. ${groupedLine(mine.length, 'participant of your order was', 'participants of your order were')} released${first.cancellation_reason ? '' : ' from the waitlist'}. Operations rebooks. Tell the customer and review the order.`,
       action: 'Open the order', href: `/sales/orders/${mine[0].order_id}`,
     })
@@ -115,34 +117,34 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   for (const inquiry of unassignedLeads) add({
     id: `lead-${inquiry.id}`, queue: 'leads', what: displayNumber('INQ', inquiry.inquiry_number),
     context: `${customerName.get(inquiry.customer_id) ?? 'Customer'} · ${inquiry.channel ? LEAD_CHANNELS[inquiry.channel] : 'Channel not recorded'}`,
-    why: 'The lead has no Sales owner.', owner: canAssignLeads(profile) ? 'You, to assign' : 'Any sales rep', due: inquiry.follow_up_on,
+    why: 'The lead has no Sales owner.', owner: canAssignLeads(profile) ? 'You, to assign' : 'Any sales rep', due: inquiry.follow_up_on, since: inquiry.created_at,
     action: canAssignLeads(profile) ? 'Assign owner' : 'Open and take', href: `/leads/${inquiry.id}`,
   })
   for (const order of returnedOrders) add({
     id: `returned-${order.id}`, queue: 'sales', what: displayNumber('ORD', order.order_number), context: customerName.get(order.customer_id) ?? null,
-    why: `Returned: ${order.operations_note ?? 'Correct and resend the handoff.'}`, owner: person(order.sales_owner_id), due: null, action: 'Correct the order', href: `/sales/orders/${order.id}`, onPage: true,
+    why: `Returned: ${order.operations_note ?? 'Correct and resend the handoff.'}`, owner: person(order.sales_owner_id), due: null, since: order.handoff_sent_at ?? order.created_at, action: 'Correct the order', href: `/sales/orders/${order.id}`, onPage: true,
   })
   // Each quotation and order of Sales stands under To do while Sales holds the next step, and under Waiting while a colleague holds it.
   const sells = profile.role === 'sales' || profile.role === 'administrator'
   const orderedQuotations = new Set(workspace.orders.map((item) => item.quotation_id))
   for (const quotation of sells ? workspace.quotations : []) {
-    const label = { queue: 'quotations' as const, what: displayNumber('Q', quotation.quotation_number), context: customerName.get(quotation.customer_id) ?? null, owner: person(quotation.owner_id), due: null, href: `/sales/quotes/${quotation.id}` }
+    const label = { queue: 'quotations' as const, what: displayNumber('Q', quotation.quotation_number), context: customerName.get(quotation.customer_id) ?? null, owner: person(quotation.owner_id), due: null, since: quotation.created_at, href: `/sales/quotes/${quotation.id}` }
     if (quotation.status === 'draft' && quotation.approval_status === 'rejected') add({ id: `rejected-${quotation.id}`, ...label, why: 'A Manager rejected the price. Read the reason, correct the quotation and submit it again.', action: 'Correct the quotation', onPage: true })
     if (quotation.status === 'accepted' && !orderedQuotations.has(quotation.id)) add({ id: `accepted-${quotation.id}`, ...label, why: 'The customer accepted. Create the order.', action: 'Create the order' })
   }
   for (const order of sells ? workspace.orders : []) {
-    const label = { what: displayNumber('ORD', order.order_number), context: customerName.get(order.customer_id) ?? null, href: `/sales/orders/${order.id}`, action: 'Open the order' }
+    const label = { what: displayNumber('ORD', order.order_number), context: customerName.get(order.customer_id) ?? null, since: order.handoff_sent_at ?? order.created_at, href: `/sales/orders/${order.id}`, action: 'Open the order' }
     if (order.status === 'draft') add({ id: `prepare-${order.id}`, queue: 'quotations', ...label, why: `${order.contact_id ? '' : 'The customer contact is missing. '}Fill in the handoff facts and send the order to Operations.`, owner: person(order.sales_owner_id), due: order.requested_start_date, action: 'Prepare the order', onPage: true })
     // An administrator already reads these under the handoffs of Operations.
     if (order.status === 'pending_operations' && !isOperations) add({ id: `sent-${order.id}`, queue: 'fulfillment', ...label, why: 'Sent to Operations. Not accepted yet.', owner: order.operations_target_id ? person(order.operations_target_id) : 'Operations', due: null, waiting: true })
   }
   for (const inquiry of overdueFollowUps) add({
     id: `follow-${inquiry.id}`, queue: 'sales', what: displayNumber('INQ', inquiry.inquiry_number), context: customerName.get(inquiry.customer_id) ?? null,
-    why: inquiry.next_action ?? 'The follow-up date has passed. Set the next action and a new date on the lead.', owner: person(inquiry.owner_id), due: inquiry.follow_up_on, action: 'Open the lead', href: `/leads/${inquiry.id}`,
+    why: inquiry.next_action ?? 'The follow-up date has passed. Set the next action and a new date on the lead.', owner: person(inquiry.owner_id), due: inquiry.follow_up_on, since: inquiry.created_at, action: 'Open the lead', href: `/leads/${inquiry.id}`,
   })
   for (const { bid, nextStep, customerId } of bidActions) add({
     id: `bid-${bid.id}`, queue: 'bids', what: displayBidNumber(bid), context: customerId ? customerName.get(customerId) ?? null : null,
-    why: bid.status === 'drafting' && bid.return_reason ? `${nextStep}. Returned: ${bid.return_reason}` : nextStep, owner: 'Sales', due: bid.due_on, action: 'Open the request', href: `/rfq/${bid.id}`,
+    why: bid.status === 'drafting' && bid.return_reason ? `${nextStep}. Returned: ${bid.return_reason}` : nextStep, owner: 'Sales', due: bid.due_on, since: bid.created_at, action: 'Open the request', href: `/rfq/${bid.id}`,
   })
   for (const order of pendingHandoffs) add({
     id: `handoff-${order.id}`, queue: 'handoffs', what: displayNumber('ORD', order.order_number),
@@ -150,7 +152,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     why: order.operations_target_id === profile.id ? 'Sales sent this order to you. Accept it or return it with one reason.'
       : order.operations_target_id ? `Sales sent this order to ${profileName.get(order.operations_target_id) ?? 'a colleague'}. Take it over with a reason when that person is away.`
         : 'Sales sent this order to the shared Operations queue. Accept it or return it with one reason.',
-    owner: order.operations_target_id ? profileName.get(order.operations_target_id) ?? 'Operations' : 'Operations', due: null, action: 'Review handoff', href: `/sales/orders/${order.id}`,
+    owner: order.operations_target_id ? profileName.get(order.operations_target_id) ?? 'Operations' : 'Operations', due: null, since: order.handoff_sent_at ?? order.created_at, action: 'Review handoff', href: `/sales/orders/${order.id}`,
   })
   for (const session of deliveryExceptions) add({
     id: `outcome-${session.id}`, queue: 'delivery', ...sessionLabel(session), why: 'Attendance or assessment is missing for at least one participant.', owner: 'Operations', due: null,
@@ -179,7 +181,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     id: `request-${request.id}`, queue: 'marketing', what: displayRequestNumber(request.request_number), context: request.title,
     waiting: request.status === 'awaiting_info',
     why: request.status === 'awaiting_info' ? `Marketing waits for information${request.response_note ? `: ${request.response_note}` : '.'}` : request.session_id ? 'A public session changed. Copy the change to the webshop.' : `${profileName.get(request.requested_by) ?? 'A colleague'} asked Marketing for support.`,
-    owner: request.status === 'awaiting_info' ? person(request.requested_by) : 'Marketing', due: request.needed_by, action: 'Open the request', href: `/marketing/requests/${request.id}`,
+    owner: request.status === 'awaiting_info' ? person(request.requested_by) : 'Marketing', due: request.needed_by, since: request.created_at, action: 'Open the request', href: `/marketing/requests/${request.id}`,
   })
   // One line per kind of webshop work, with a count. The Marketing workspace holds the full list.
   for (const gap of ['listing', 'product', 'dates', 'remove'] as WebshopGap[]) {
@@ -200,13 +202,13 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   // Work that is with someone else, and the orders Operations holds.
   for (const quotation of waitingDiscounts) add({
     id: `discount-${quotation.id}`, queue: 'approvals', what: displayNumber('Q', quotation.quotation_number), context: customerName.get(quotation.customer_id) ?? null,
-    why: quotation.approval_basis === 'complimentary' ? 'Complimentary training waits for approval.' : quotation.approval_basis === 'no_list_price' ? 'A price without an approved list price waits for approval.' : `An effective discount of ${Number(quotation.effective_discount_percent ?? quotation.discount_percent)}% waits for approval.`, owner: 'Manager', due: quotation.valid_until, action: 'Open the quotation', href: `/sales/quotes/${quotation.id}`, waiting: true,
+    why: quotation.approval_basis === 'complimentary' ? 'Complimentary training waits for approval.' : quotation.approval_basis === 'no_list_price' ? 'A price without an approved list price waits for approval.' : `An effective discount of ${Number(quotation.effective_discount_percent ?? quotation.discount_percent)}% waits for approval.`, owner: 'Manager', due: quotation.valid_until, since: quotation.created_at, action: 'Open the quotation', href: `/sales/quotes/${quotation.id}`, waiting: true,
   })
   for (const order of activeDelivery) {
     const lost = Boolean(delivery) && lostItsSession(delivery!.orderLines.filter((line) => line.order_id === order.id), delivery!.sessions, delivery!.reservations)
     add({
       id: `active-${order.id}`, queue: 'fulfillment', what: displayNumber('ORD', order.order_number), context: `${customerName.get(order.customer_id) ?? 'Customer'} · requested start ${order.requested_start_date ?? 'not set'}`,
-      why: lost ? 'The session was cancelled. Agree on new dates with the customer and book the line again.' : order.status === 'fulfillment' ? 'Training is being delivered. Complete the order after the last session.' : 'Accepted by Operations. Schedule the lines and start fulfillment.', owner: order.operations_owner_id ? person(order.operations_owner_id) : 'Operations', due: null, action: 'Open the order', href: `/sales/orders/${order.id}`,
+      why: lost ? 'The session was cancelled. Agree on new dates with the customer and book the line again.' : order.status === 'fulfillment' ? 'Training is being delivered. Complete the order after the last session.' : 'Accepted by Operations. Schedule the lines and start fulfillment.', owner: order.operations_owner_id ? person(order.operations_owner_id) : 'Operations', due: null, since: order.handoff_sent_at ?? order.created_at, action: 'Open the order', href: `/sales/orders/${order.id}`,
       // An accepted order needs a schedule from Operations. In delivery it only waits for the training days.
       waiting: order.status === 'fulfillment' && !lost,
     })
@@ -219,9 +221,11 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const counts = workCounts(scope, today)
   const queue = query.queue && query.queue in WORK_QUEUES ? query.queue : ''
   const when = query.when && query.when in WORK_WHEN ? query.when : ''
-  const place: Query = { view: view === 'waiting' ? 'waiting' : undefined, queue, when, q: query.q, page: query.page }
+  const place: Query = { view: view === 'waiting' ? 'waiting' : undefined, queue, when, q: query.q, sort: query.sort, dir: query.dir, page: query.page }
   const shown = sortWork(filterWork(scope, { queue, when, search: query.q }, today), today)
-  const page = pageRows(shown, Number(query.page) || 1, PAGE)
+  const state = readListState(query, WORK_COLUMNS, { sort: 'due', dir: 'asc' })
+  const page = pageRows(sortRows(shown, (item) => workValue(item, state.sort), state.dir), state.page, PAGE)
+  const sortProps = { path: PATH, query: place, state }
   const filtered = Boolean(queue || when || query.q)
   const dueCell = (item: WorkItem) => {
     if (!item.due) return <span className="muted">No date</span>
@@ -231,7 +235,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   }
   const queuesHere = (Object.keys(WORK_QUEUES) as WorkQueue[]).filter((key) => counts.queue[key])
 
-  // The one item to start with: the top of the list as it is filtered now.
+  // The one item to start with: the most urgent one of the list as it is filtered now, in every order of the list.
   const first = view === 'todo' ? shown[0] : undefined
   const panel = (item: WorkItem) => item.onPage ? undefined : openFromHref(item.href) ?? undefined
 
@@ -261,12 +265,12 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         <h2 id="work-title" className="sr-only">Work list</h2>
         <AutoFilters path={PATH} keep={{ view: place.view, queue, when }} label="Find work">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Number, customer, course, reason" /></label>
-          {filtered ? <Link className="button button-secondary" href={listHref(PATH, { view: place.view })}>Reset</Link> : null}
-          <span className="search-note">Overdue first, then by due date in the Philippines.</span>
+          <SortSelect state={state} usual="due.asc" choices={WORK_ORDERS} />
+          {filtered ? <Link className="button button-secondary" href={listHref(PATH, { view: place.view, sort: query.sort, dir: query.dir })}>Reset</Link> : null}
         </AutoFilters>
         {page.total === 0 ? <EmptyState>{scope.length === 0 ? (view === 'waiting' ? 'Nothing is waiting on someone else.' : 'Nothing needs you now.') : 'No item matches this view.'}</EmptyState> : (
           <>
-            <div className="table-wrap"><table className="stack-table work-table record-table"><thead><tr><th scope="col"><span className="sr-only">Show</span></th><th scope="col">Due</th><th scope="col">Record</th><th scope="col">Why</th><th scope="col" className="col-extra">Next step with</th><th scope="col">Where</th></tr></thead><tbody>
+            <div className="table-wrap"><table className="stack-table work-table record-table"><thead><tr><th scope="col"><span className="sr-only">Show</span></th><SortHeader {...sortProps} column="due" kind="due">Due</SortHeader><SortHeader {...sortProps} column="record">Record</SortHeader><th scope="col">Why</th><SortHeader {...sortProps} column="owner" className="col-extra">Next step with</SortHeader><th scope="col">Where</th></tr></thead><tbody>
               {page.rows.map((item) => {
                 const record = openFromHref(item.href)
                 return <tr key={item.id} data-open={record ?? undefined}>

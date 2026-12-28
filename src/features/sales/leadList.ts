@@ -4,8 +4,11 @@ import { displayNumber, isUnassignedLead, LEAD_CHANNELS } from './rules'
 import type { Inquiry } from './types'
 
 /** Columns a lead list sorts by. */
-export const LEAD_COLUMNS = ['lead', 'customer', 'owner', 'follow_up', 'status'] as const
+export const LEAD_COLUMNS = ['lead', 'customer', 'owner', 'follow_up', 'status', 'priority'] as const
 export type LeadColumn = (typeof LEAD_COLUMNS)[number]
+
+/** "Sort by" on the lead list. The most urgent lead is the open one with the earliest follow-up date, so overdue ones lead. */
+export const LEAD_ORDERS = [['lead.desc', 'Newest first'], ['lead.asc', 'Oldest first'], ['priority.asc', 'Most urgent first']] as const
 
 export type LeadQuery = Record<string, string | undefined>
 

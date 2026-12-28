@@ -29,6 +29,7 @@ export interface Contact {
   email: string | null
   phone: string | null
   is_active: boolean
+  created_at?: string
 }
 
 export interface Inquiry {

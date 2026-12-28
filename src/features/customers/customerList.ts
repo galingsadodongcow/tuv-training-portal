@@ -1,8 +1,11 @@
 import type { Contact, Customer } from '../sales/types'
 
 /** Columns the customer directory sorts by. */
-export const CUSTOMER_COLUMNS = ['customer', 'sap', 'industry', 'contacts', 'leads', 'orders', 'status'] as const
+export const CUSTOMER_COLUMNS = ['customer', 'sap', 'industry', 'contacts', 'leads', 'orders', 'status', 'created'] as const
 export type CustomerColumn = (typeof CUSTOMER_COLUMNS)[number]
+
+/** "Sort by" on the directory. Newest means added to the portal last. */
+export const CUSTOMER_ORDERS = [['customer.asc', 'Name, A to Z'], ['created.desc', 'Newest first'], ['created.asc', 'Oldest first'], ['leads.desc', 'Most open leads first'], ['orders.desc', 'Most orders first']] as const
 
 /** What the directory shows for a company. Prospect and customer follow from the orders. */
 export type CustomerStage = 'prospect' | 'customer' | 'archived'

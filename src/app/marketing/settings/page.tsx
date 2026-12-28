@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { SortTable } from '@/components/ui/SortTable'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { CAMPAIGN_CHANNELS } from '@/features/marketing/campaigns'
 import { manilaTime, MarketingFrame } from '@/features/marketing/MarketingFrame'
@@ -104,10 +105,8 @@ export default async function MarketingSettingsPage({ searchParams }: { searchPa
                   <div className="field-grid field-grid-three"><label className="field"><span>New value</span><input name="label" minLength={2} maxLength={60} required /></label></div>
                   <SubmitButton>Add value</SubmitButton>
                 </ActionForm>
-                {items.length ? <div className="table-wrap"><table className="stack-table" aria-labelledby={`list-${list}`}><thead><tr><th scope="col">Value</th><th scope="col">State</th><th scope="col">Action</th></tr></thead><tbody>{items.map((item) => (
-                  <tr key={item.id}><td data-label="Value">{item.label}</td><td data-label="State"><span className={`status ${item.is_active ? 'status-active' : 'status-draft'}`}>{item.is_active ? 'In use' : 'Switched off'}</span></td>
-                    <td data-label="Action"><ActionForm name={`marketing-list-value-${item.id}`} action={saveListValueAction} aria-label={`${item.is_active ? 'Switch off' : 'Switch on'} ${item.label}`}><input type="hidden" name="list" value={list} /><input type="hidden" name="id" value={item.id} /><input type="hidden" name="is_active" value={item.is_active ? 'false' : 'true'} /><SubmitButton className="button-secondary button-small">{item.is_active ? 'Switch off' : 'Switch on'}</SubmitButton></ActionForm></td></tr>
-                ))}</tbody></table></div> : null}
+                {items.length ? <SortTable name={`marketing-list-${list}`} labelledBy={`list-${list}`} className="stack-table" columns={[{ label: 'Value', sort: 'value' }, { label: 'State', sort: 'state' }, { label: 'Action' }]} rows={items.map((item) => ({ id: item.id, sort: { value: item.label, state: item.is_active ? 0 : 1 }, row: (<tr><td data-label="Value">{item.label}</td><td data-label="State"><span className={`status ${item.is_active ? 'status-active' : 'status-draft'}`}>{item.is_active ? 'In use' : 'Switched off'}</span></td>
+                    <td data-label="Action"><ActionForm name={`marketing-list-value-${item.id}`} action={saveListValueAction} aria-label={`${item.is_active ? 'Switch off' : 'Switch on'} ${item.label}`}><input type="hidden" name="list" value={list} /><input type="hidden" name="id" value={item.id} /><input type="hidden" name="is_active" value={item.is_active ? 'false' : 'true'} /><SubmitButton className="button-secondary button-small">{item.is_active ? 'Switch off' : 'Switch on'}</SubmitButton></ActionForm></td></tr>) }))} /> : null}
               </> : active.length ? <p>{active.map((item) => item.label).join(', ')}</p> : null}
             </div>
           )
@@ -119,16 +118,11 @@ export default async function MarketingSettingsPage({ searchParams }: { searchPa
       </section>
 
       <section className="workspace-section" aria-labelledby="history-title">
-        <div className="section-heading"><div><h2 id="history-title">History of the settings</h2><p>Newest first. List values and non-working days are in the audit trail.</p></div></div>
+        <div className="section-heading"><div><h2 id="history-title">History of the settings</h2><p>List values and non-working days are in the audit trail.</p></div></div>
         {history.length === 0 ? <EmptyState>No setting was changed. The approved values of 27 December 2026 apply.</EmptyState> : (
-          <div className="table-wrap"><table className="stack-table" aria-labelledby="history-title">
-            <thead><tr><th scope="col">When</th><th scope="col">Setting</th><th scope="col">Change</th><th scope="col">Reason</th><th scope="col">By</th></tr></thead>
-            <tbody>{history.map((entry) => (
-              <tr key={entry.id}><td data-label="When">{manilaTime(entry.changed_at)}</td><td data-label="Setting">{SETTING_LABELS[entry.key as SettingKey] ?? entry.key}</td>
+          <SortTable name="settings-history" labelledBy="history-title" className="stack-table" columns={[{ label: 'When', sort: 'when', kind: 'date' }, { label: 'Setting', sort: 'setting' }, { label: 'Change' }, { label: 'Reason' }, { label: 'By', sort: 'by' }]} usual="when.desc" rows={history.map((entry) => ({ id: entry.id, sort: { when: entry.changed_at, setting: SETTING_LABELS[entry.key as SettingKey] ?? entry.key, by: who(entry.changed_by) }, row: (<tr><td data-label="When">{manilaTime(entry.changed_at)}</td><td data-label="Setting">{SETTING_LABELS[entry.key as SettingKey] ?? entry.key}</td>
                 <td data-label="Change"><ul className="plain-list">{(SETTING_KEYS.includes(entry.key as SettingKey) ? changeLines(entry.key as SettingKey, entry.old_value, entry.new_value) : []).map((line) => <li key={line}>{line}</li>)}</ul></td>
-                <td data-label="Reason">{entry.reason}</td><td data-label="By">{who(entry.changed_by)}</td></tr>
-            ))}</tbody>
-          </table></div>
+                <td data-label="Reason">{entry.reason}</td><td data-label="By">{who(entry.changed_by)}</td></tr>) }))} />
         )}
       </section>
       <p className="muted">Priorities in use: {PRIORITY_ORDER.map((key) => PRIORITY_LABELS[key]).join(', ')}.</p>

@@ -13,6 +13,7 @@ export interface Category {
   name: string
   parent_id: string | null
   is_active: boolean
+  created_at?: string
 }
 
 export interface Course {
@@ -24,6 +25,7 @@ export interface Course {
   default_capacity: number
   default_min_participants: number
   is_active: boolean
+  created_at?: string
   /** Absent while the database does not hold the setting yet. */
   assessment_required?: boolean
   /** Approved attendance rule. Absent while the database does not hold it yet. */
@@ -38,12 +40,14 @@ export interface CoursePrice {
   currency: string
   effective_from: string
   is_active: boolean
+  created_at?: string
 }
 
 export interface Trainer {
   id: string
   name: string
   is_active: boolean
+  created_at?: string
 }
 
 export interface TrainerCourse {
@@ -53,6 +57,7 @@ export interface TrainerCourse {
   /** Last day the qualification holds. Null: no end date on record. */
   qualified_until: string | null
   is_active: boolean
+  created_at?: string
 }
 
 export interface Venue {
@@ -62,6 +67,7 @@ export interface Venue {
   capacity: number | null
   address: string | null
   is_active: boolean
+  created_at?: string
 }
 
 export interface VenueRoom {
@@ -71,6 +77,7 @@ export interface VenueRoom {
   capacity: number
   equipment: string | null
   is_active: boolean
+  created_at?: string
 }
 
 export interface TrainerUnavailability {
@@ -80,6 +87,7 @@ export interface TrainerUnavailability {
   ends_at: string
   reason: string
   is_active: boolean
+  created_at?: string
 }
 
 export interface TrainingCatalogue {

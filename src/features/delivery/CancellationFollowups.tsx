@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ActionForm } from '@/components/ui/ActionForm'
+import { SortTable } from '@/components/ui/SortTable'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { displayNumber } from '@/features/sales/rules'
 import { resolveFollowupAction } from './actions'
@@ -31,9 +32,7 @@ export function CancellationFollowups({ rows, sessionId, tab, canManage, complet
         <p>{completed ? 'The session completed without a seat for' : 'The cancellation released'} {rows.length} {rows.length === 1 ? 'person' : 'people'} from {customers.size} {customers.size === 1 ? 'customer' : 'customers'}. {open.length ? `${open.length} still ${open.length === 1 ? 'needs' : 'need'} a follow-up.` : 'Every follow-up is closed.'} The records, orders and prices stay as they were. No order was cancelled and no refund was made.</p>
       </div></div>
       {orders.size ? <p className="form-help">Orders to review with Sales: {[...orders.values()].map((row, index) => <span key={row.order_id}>{index ? ', ' : ''}<Link className="table-link" href={`/sales/orders/${row.order_id}`}>{displayNumber('ORD', row.order_number ?? 0)}</Link>{row.sales_owner_id && salesNames.get(row.sales_owner_id) ? ` (${salesNames.get(row.sales_owner_id)})` : ''}</span>)}.</p> : null}
-      <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Participant</th><th scope="col">Customer</th><th scope="col">Order</th><th scope="col">Follow-up</th>{canManage ? <th scope="col">Action</th> : null}</tr></thead><tbody>
-        {rows.map((row) => (
-          <tr key={row.participant_id}>
+      <SortTable name="cancellation-followups" className="stack-table" columns={[{ label: 'Participant', sort: 'participant' }, { label: 'Customer', sort: 'customer' }, { label: 'Order', sort: 'order', kind: 'date' as const }, { label: 'Follow-up', sort: 'followup', kind: 'rank' as const }, ...(canManage ? [{ label: 'Action' }] : [])]} rows={rows.map((row) => ({ id: row.participant_id, sort: { participant: row.full_name, customer: row.customer_name, order: row.order_number, followup: row.followup_status === 'open' ? 0 : 1 }, row: (<tr>
             <td data-label="Participant"><span className="code">{displayParticipantNumber(row.participant_number)}</span><span className="cell-title">{row.full_name}</span><span className="cell-subtitle">{before(row.status_before_release)}</span></td>
             <td data-label="Customer">{row.customer_id ? <Link className="table-link" href={`/customers/${row.customer_id}`}>{row.customer_name}</Link> : 'No customer on record'}</td>
             <td data-label="Order">{row.order_id ? <Link className="table-link" href={`/sales/orders/${row.order_id}`}>{displayNumber('ORD', row.order_number ?? 0)}</Link> : 'No order'}</td>
@@ -46,9 +45,7 @@ export function CancellationFollowups({ rows, sessionId, tab, canManage, complet
                 <SubmitButton className="button-secondary button-small">Close follow-up</SubmitButton>
               </ActionForm>
             ) : 'Closed'}</td> : null}
-          </tr>
-        ))}
-      </tbody></table></div>
+          </tr>) }))} />
     </section>
   )
 }

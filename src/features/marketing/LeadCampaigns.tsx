@@ -1,4 +1,5 @@
 import { ActionForm } from '@/components/ui/ActionForm'
+import { SortTable } from '@/components/ui/SortTable'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { manilaTime } from './MarketingFrame'
 import { setLeadCampaignAction } from './opsActions'
@@ -21,11 +22,11 @@ export async function LeadCampaigns({ inquiryId, mayRecord, mayManageMarketing }
   return (
     <section className="workspace-section" aria-labelledby="lead-campaigns">
       <div className="section-heading"><div><h2 id="lead-campaigns">Campaigns</h2><p>The first campaign recorded here is the one that brought the lead. Its orders count for that campaign once. The lead source above stays unchanged.</p></div></div>
-      {touches.length ? <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Campaign</th><th scope="col">Link</th><th scope="col">Recorded</th><th scope="col">Note</th>{mayManageMarketing ? <th scope="col">Action</th> : null}</tr></thead><tbody>{touches.map((touch) => <tr key={touch.campaign_id}>
+      {touches.length ? <SortTable name="lead-campaigns" className="stack-table" columns={[{ label: 'Campaign', sort: 'campaign' }, { label: 'Link', sort: 'link' }, { label: 'Recorded', sort: 'recorded', kind: 'date' as const }, { label: 'Note' }, ...(mayManageMarketing ? [{ label: 'Action' }] : [])]} rows={touches.map((touch) => ({ id: touch.campaign_id, sort: { campaign: byId.get(touch.campaign_id)?.code, link: touch.touch_type === 'primary' ? 0 : 1, recorded: touch.created_at }, row: (<tr>
         <td data-label="Campaign">{byId.get(touch.campaign_id) ? `${byId.get(touch.campaign_id)?.code} · ${byId.get(touch.campaign_id)?.name}` : 'Campaign'}</td>
         <td data-label="Link">{touch.touch_type === 'primary' ? 'First campaign of the lead' : 'Later contact'}</td><td data-label="Recorded">{manilaTime(touch.created_at)}</td><td data-label="Note">{touch.note ?? <span className="muted">—</span>}</td>
         {mayManageMarketing ? <td data-label="Action"><ActionForm name={`lead-campaign-remove-${touch.campaign_id}`} action={setLeadCampaignAction} aria-label={`Remove ${byId.get(touch.campaign_id)?.code ?? 'campaign'}`}><input type="hidden" name="return_to" value={back} /><input type="hidden" name="inquiry_id" value={inquiryId} /><input type="hidden" name="campaign_id" value={touch.campaign_id} /><input type="hidden" name="remove" value="yes" /><SubmitButton className="button-secondary button-small">Remove</SubmitButton></ActionForm></td> : null}
-      </tr>)}</tbody></table></div> : <p className="muted">No campaign on record. In reports this lead counts as unattributed.</p>}
+      </tr>) }))} /> : <p className="muted">No campaign on record. In reports this lead counts as unattributed.</p>}
       {mayRecord && open.length ? <ActionForm name="lead-campaign-add" action={setLeadCampaignAction} className="workflow-form" aria-label="Record campaign"><input type="hidden" name="return_to" value={back} /><input type="hidden" name="inquiry_id" value={inquiryId} />
         <div className="field-grid field-grid-three">
           <label className="field"><span>Campaign</span><select name="campaign_id" required defaultValue=""><option value="" disabled>Choose campaign</option>{open.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}</select></label>

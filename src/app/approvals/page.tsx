@@ -4,6 +4,7 @@ import { AppShell } from '@/components/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FocusBox } from '@/components/ui/FocusBox'
 import { Notice } from '@/components/ui/Notice'
+import { SortTable, type SortColumn } from '@/components/ui/SortTable'
 import { CoverNote } from '@/features/absence/CoverNote'
 import { APPROVAL_KINDS, approvalCounts, type ApprovalKind } from '@/features/approvals/inbox'
 import { getApprovalInbox } from '@/features/approvals/queries'
@@ -14,6 +15,13 @@ import { getCurrentProfile } from '@/lib/auth/profile'
 import { canViewApprovals } from '@/lib/permissions'
 
 export const metadata = { title: 'Approvals' }
+
+const COLUMNS: SortColumn[] = [
+  { label: <span className="sr-only">Show</span> }, { label: 'Record', sort: 'record' }, { label: 'Kind', sort: 'kind' }, { label: 'For', sort: 'for' }, { label: 'What you decide on' },
+  { label: 'Asked by', sort: 'asked', className: 'col-extra' }, { label: 'Date', sort: 'since', kind: 'date' }, { label: 'Action', className: 'col-extra' },
+]
+/** The most urgent decision is the one with the earliest date it is needed by. */
+const ORDERS = [['since.asc', 'Oldest first'], ['since.desc', 'Newest first'], ['needed.asc', 'Most urgent first']] as const
 
 const day = (dateKey: string) => formatCalendarDay(dateKey, { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -46,9 +54,8 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
       <section className="workspace-section" aria-labelledby="approvals-title">
         <h2 id="approvals-title" className="sr-only">{kind ? APPROVAL_KINDS[kind] : 'Everything that waits'}</h2>
         {shown.length === 0 ? <EmptyState>{kind ? `Nothing waits under ${APPROVAL_KINDS[kind]}.` : 'Nothing waits for your decision.'}</EmptyState> : (
-          <div className="table-wrap"><table className="stack-table record-table" aria-label="Approvals">
-            <thead><tr><th scope="col"><span className="sr-only">Show</span></th><th scope="col">Record</th><th scope="col">Kind</th><th scope="col">For</th><th scope="col">What you decide on</th><th scope="col" className="col-extra">Asked by</th><th scope="col">Date</th><th scope="col" className="col-extra">Action</th></tr></thead>
-            <tbody>{shown.map((item) => { const record = openFromHref(item.href) ?? undefined; return (
+          <SortTable name="approvals" label="Approvals" className="stack-table record-table" columns={COLUMNS} usual="since.asc" choices={ORDERS} extra={{ needed: 'due' }} rows={shown.map((item) => { const record = openFromHref(item.href) ?? undefined; return {
+            id: item.key, sort: { record: item.number, kind: APPROVAL_KINDS[item.kind], for: item.title, asked: item.askedBy, since: item.since, needed: item.neededBy }, row: (
               <tr key={item.key} data-open={record}>
                 <td className="cell-open">{record ? <OpenButton open={record} label={item.number} /> : null}</td>
                 <td data-label="Record" className="cell-nowrap"><Link className="code table-link" href={item.href}>{item.number}</Link></td>
@@ -62,10 +69,8 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
                 </td>
                 <td data-label="Action" className="cell-action col-extra"><Link className="button button-secondary button-small" href={item.href} data-open={record} aria-label={`Review ${item.number}, ${APPROVAL_KINDS[item.kind]}`}>Review</Link></td>
               </tr>
-            ) })}</tbody>
-          </table></div>
+            ) } })} />
         )}
-        {shown.length ? <p className="list-note">The oldest wait is first.</p> : null}
       </section>
     </AppShell>
   )

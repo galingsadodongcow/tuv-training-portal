@@ -8,6 +8,7 @@ import { AppShell } from '@/components/AppShell'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
+import { SortSelect } from '@/components/ui/SortSelect'
 import { createBidAction } from '@/features/bids/actions'
 import { getBidRequests } from '@/features/bids/queries'
 import { DueDateField } from '@/features/bids/DueDateField'
@@ -21,7 +22,8 @@ import { canManageLead, canViewBids, canWriteSales } from '@/lib/permissions'
 
 export const metadata = { title: 'RFQ and RFP' }
 
-const COLUMNS = ['request', 'customer', 'owner', 'due', 'amount', 'status'] as const
+const COLUMNS = ['request', 'customer', 'owner', 'due', 'amount', 'status', 'urgent'] as const
+const ORDERS = [['urgent.asc', 'Most urgent first'], ['request.desc', 'Newest first'], ['request.asc', 'Oldest first'], ['amount.desc', 'Highest amount first']] as const
 const money = (amount: number) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(amount)
 
 type Search = { message?: string; error?: string; new?: string; q?: string; status?: string; sort?: string; dir?: string; page?: string }
@@ -45,7 +47,7 @@ export default async function BidsPage({ searchParams }: { searchParams: Promise
   const waiting = bids.filter((item) => item.status === 'pending_approval')
   const status = query.status || 'open'
   const search = query.q?.trim().toLowerCase() ?? ''
-  const state = readListState(query, COLUMNS, { sort: 'due', dir: 'asc' })
+  const state = readListState(query, COLUMNS, { sort: 'urgent', dir: 'asc' })
   const matching = bids.filter((bid) => {
     if (search && ![displayBidNumber(bid), customerOf(bid), ownerOf(bid), bid.scope, bid.customer_reference].some((value) => value?.toLowerCase().includes(search))) return false
     if (status === 'open') return isOpenBid(bid)
@@ -59,6 +61,8 @@ export default async function BidsPage({ searchParams }: { searchParams: Promise
     if (state.sort === 'owner') return ownerOf(bid)
     if (state.sort === 'amount') return bid.response_amount === null ? null : Number(bid.response_amount)
     if (state.sort === 'status') return bid.status
+    // A closed request has no urgency and stands behind the open ones.
+    if (state.sort === 'urgent') return isOpenBid(bid) ? bid.due_on : null
     return bid.due_on
   }, state.dir), state.page)
   const urgent = bids.filter((item) => dueLabel(item, today)?.urgent)
@@ -94,21 +98,22 @@ export default async function BidsPage({ searchParams }: { searchParams: Promise
       </section> : null}
 
       <section className="workspace-section" aria-labelledby="bids-title">
-        <div className="section-heading"><div><h2 id="bids-title">Requests</h2><p>Earliest due date first. Win rate: {rate === null ? 'no decided request yet' : `${Math.round(rate * 100)}% of won and lost`}. With customers: {money(submitted.reduce((sum, item) => sum + Number(item.response_amount), 0))}.</p></div></div>
+        <div className="section-heading"><div><h2 id="bids-title">Requests</h2><p>Win rate: {rate === null ? 'no decided request yet' : `${Math.round(rate * 100)}% of won and lost`}. With customers: {money(submitted.reduce((sum, item) => sum + Number(item.response_amount), 0))}.</p></div></div>
         <nav className="summary-line" aria-label="Request counts">
           {summary.map((item) => <Link key={item.status} href={listHref('/rfq', all, { status: item.status === 'open' ? undefined : item.status, page: undefined })} className={`summary-item${status === item.status ? ' summary-item-active' : ''}`} aria-current={status === item.status ? 'true' : undefined}><strong>{item.value}</strong> {item.label}</Link>)}
         </nav>
-        <AutoFilters path="/rfq" keep={{ sort: query.sort, dir: query.dir }} label="Find requests">
+        <AutoFilters path="/rfq" label="Find requests">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Number, customer, owner, scope" /></label>
           <label className="field"><span>Status</span><select name="status" defaultValue={query.status ?? ''}><option value="">Open</option><option value="to_submit">To submit</option>{Object.entries(BID_STATUS_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}<option value="closed">Closed</option><option value="all">All</option></select></label>
+          <SortSelect state={state} usual="urgent.asc" choices={ORDERS} />
           {search || query.status ? <Link className="button button-secondary" href={listHref('/rfq', { sort: query.sort, dir: query.dir })}>Reset</Link> : null}
         </AutoFilters>
         {page.total === 0 ? <EmptyState>{bids.length === 0 ? 'No requests yet.' : 'No requests match this view.'}</EmptyState> : <div className="table-wrap"><table className="stack-table"><thead><tr>
-          <SortHeader {...sortProps} column="request">Request</SortHeader>
+          <SortHeader {...sortProps} column="request" kind="date">Request</SortHeader>
           <SortHeader {...sortProps} column="customer">Customer and scope</SortHeader>
           <SortHeader {...sortProps} column="owner">Owner</SortHeader>
-          <SortHeader {...sortProps} column="due">Due</SortHeader>
-          <SortHeader {...sortProps} column="amount">Amount</SortHeader>
+          <SortHeader {...sortProps} column="due" kind="due">Due</SortHeader>
+          <SortHeader {...sortProps} column="amount" kind="number">Amount</SortHeader>
           <SortHeader {...sortProps} column="status">Status</SortHeader>
         </tr></thead><tbody>{page.rows.map((bid) => {
           const due = dueLabel(bid, today)

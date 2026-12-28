@@ -7,6 +7,7 @@ import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FocusBox } from '@/components/ui/FocusBox'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
+import { SortSelect } from '@/components/ui/SortSelect'
 import { Notice } from '@/components/ui/Notice'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { addCalendarDays, currentManilaDate, formatCalendarDay, isDateKey, manilaDateKey } from '@/features/delivery/calendar'
@@ -15,7 +16,7 @@ import { displaySessionNumber } from '@/features/delivery/rules'
 import { modeLabel } from '@/features/delivery/sessionView'
 import { createRequestAction, requestRowAction, saveListingAction, saveProductAction, transitionRequestAction } from '@/features/marketing/actions'
 import { MarketingNav } from '@/features/marketing/MarketingNav'
-import { ChangeTable } from '@/features/marketing/ChangeTable'
+import { CHANGE_COLUMNS, ChangeTable, changeValue } from '@/features/marketing/ChangeTable'
 import { hiddenMarketingPages } from '@/features/marketing/access'
 import { listingCheck, VERIFIED_STATES } from '@/features/marketing/listingChecks'
 import { manilaTime } from '@/features/marketing/MarketingFrame'
@@ -115,9 +116,13 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
     const checks = new Map(ops ? rows.map((row) => [row.session.id, listingCheck(row, fields.get(row.session.id), today, settings.soonDays)]) : [])
     const items = todayItems({ rows, requests, checks, today, ops })
     const focus = FOCUS.includes(query.focus as Focus) ? query.focus as Focus : undefined
-    const page = pageRows(focus ? items.filter((entry) => entry.focus === focus) : items, Math.max(1, Number(query.page) || 1), TODAY_SIZE)
-    // The most urgent line of the open list.
-    const start = page.page === 1 ? page.rows[0] : undefined
+    const shown = focus ? items.filter((entry) => entry.focus === focus) : items
+    const state = readListState(query, ['priority', 'when', 'todo', 'record'] as const, { sort: 'priority', dir: 'asc' })
+    const page = pageRows(sortRows(shown, (entry) => state.sort === 'when' ? entry.dateKey : state.sort === 'todo' ? entry.todo : state.sort === 'record' ? entry.record : entry.rank, state.dir), state.page, TODAY_SIZE)
+    const list = { focus, sort: query.sort, dir: query.dir, page: query.page }
+    const sortProps = { path: PATH, query: list, state }
+    // The most urgent line of the open list, in every order of the list.
+    const start = page.page === 1 ? shown[0] : undefined
     const changes = visit.since ? await getMarketingChanges(visit.since) : []
     const item = (label: string, value: number, href: string, urgent = false, one = label) => <Link key={label} href={href} className={`summary-item${value === 0 ? ' summary-item-empty' : urgent ? ' summary-item-urgent' : ''}`}><strong>{value}</strong> {value === 1 ? one : label}</Link>
     const requestsTo = (view: string) => ops ? listHref('/marketing/requests', { view }) : to('queue', { view: view === 'today' || view === 'week' ? undefined : view })
@@ -128,17 +133,20 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
         <h2 id="first-title" className="sr-only">Do first</h2>
         <FocusBox
           label="Work by kind"
-          figures={[{ key: 'all', label: 'in all', value: items.length, href: to('overview'), current: !focus }, ...FOCUS.map((key) => { const value = items.filter((entry) => entry.focus === key).length; return { key, label: value === 1 ? FOCUS_ONE[key] : FOCUS_LABELS[key], value, href: to('overview', { focus: key }), current: focus === key } })]}
+          figures={[{ key: 'all', label: 'in all', value: items.length, href: to('overview', { sort: query.sort, dir: query.dir }), current: !focus }, ...FOCUS.map((key) => { const value = items.filter((entry) => entry.focus === key).length; return { key, label: value === 1 ? FOCUS_ONE[key] : FOCUS_LABELS[key], value, href: to('overview', { focus: key, sort: query.sort, dir: query.dir }), current: focus === key } })]}
           first={start ? { title: 'Start here', what: start.record, context: start.title, why: `${start.todo}. ${start.why}`, action: start.action, href: start.href } : undefined}
         />
-        {page.total ? <div className="table-wrap"><table className="stack-table marketing-table" aria-label="Do first"><thead><tr><th scope="col">What to do</th><th scope="col">Record</th><th scope="col">Why</th><th scope="col">When</th><th scope="col">Open</th></tr></thead><tbody>{page.rows.map((entry) => <tr key={entry.key}>
+        {page.total > 1 ? <AutoFilters path={PATH} keep={{ focus }} label="Order of the work">
+          <SortSelect state={state} usual="priority.asc" choices={[['priority.asc', 'Highest priority first'], ['when.asc', 'Earliest date first'], ['when.desc', 'Latest date first']]} />
+        </AutoFilters> : null}
+        {page.total ? <div className="table-wrap"><table className="stack-table marketing-table" aria-label="Do first"><thead><tr><SortHeader {...sortProps} column="todo">What to do</SortHeader><SortHeader {...sortProps} column="record">Record</SortHeader><th scope="col">Why</th><SortHeader {...sortProps} column="when" kind="due">When</SortHeader><th scope="col">Open</th></tr></thead><tbody>{page.rows.map((entry) => <tr key={entry.key}>
           <td data-label="What to do">{entry.urgent ? <span className="cell-urgent">{entry.todo}</span> : <strong>{entry.todo}</strong>}</td>
           <td data-label="Record"><span className="code">{entry.record}</span><span className="cell-title">{entry.title}</span></td>
           <td data-label="Why">{entry.why}</td>
           <td data-label="When">{entry.when}<span className="cell-subtitle">{day(entry.dateKey)}</span></td>
           <td data-label="Open"><Link className="table-link" href={entry.href} aria-label={`${entry.action} ${entry.record}`}>{entry.action}</Link></td>
         </tr>)}</tbody></table></div> : <EmptyState>{focus ? 'Nothing of this kind needs Marketing now.' : 'Nothing needs Marketing now.'}</EmptyState>}
-        <Pager path={PATH} query={{ focus, page: query.page }} page={page} noun="lines" />
+        <Pager path={PATH} query={list} page={page} noun="lines" />
       </section>
 
       {canViewCampaigns(profile) ? <section className="workspace-section" aria-labelledby="since-title">
@@ -194,16 +202,22 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
     const sinceVisit = !query.within && visit.since !== null
     const start = sinceVisit ? visit.since as string : new Date(new Date().getTime() - Number(days) * 86_400_000).toISOString()
     const changes = visit.ready ? await getMarketingChanges(start) : []
-    const page = pageRows(kind ? changes.filter((entry) => entry.change === kind) : changes, Math.max(1, Number(query.page) || 1))
-    const period = (label: string, within: string | undefined, active: boolean) => <Link key={label} className={active ? 'active' : ''} aria-current={active ? 'true' : undefined} href={to('changes', { within, kind: kind || undefined })} scroll={false}>{label}</Link>
+    const state = readListState(query, CHANGE_COLUMNS, { sort: 'when', dir: 'desc' })
+    const order = { sort: query.sort, dir: query.dir }
+    const page = pageRows(sortRows(kind ? changes.filter((entry) => entry.change === kind) : changes, (entry) => changeValue(entry, state.sort), state.dir), state.page)
+    const list = { ...place, within: query.within }
+    const period = (label: string, within: string | undefined, active: boolean) => <Link key={label} className={active ? 'active' : ''} aria-current={active ? 'true' : undefined} href={to('changes', { within, kind: kind || undefined, ...order })} scroll={false}>{label}</Link>
     content = <section className="workspace-section" aria-labelledby="changes-title">
-      <div className="section-heading"><div><h2 id="changes-title">Since {manilaTime(start)}</h2><p>Changes of public sessions and new requests, the latest first. One line per session and kind of change.</p></div>
+      <div className="section-heading"><div><h2 id="changes-title">Since {manilaTime(start)}</h2><p>Changes of public sessions and new requests. One line per session and kind of change.</p></div>
         <nav className="month-tabs" aria-label="Period">{visit.since ? period('Last visit', undefined, sinceVisit) : null}{CHANGE_DAYS.map((value) => period(value === '1' ? '1 day' : `${value} days`, value, !sinceVisit && days === value))}</nav></div>
       {!canViewCampaigns(profile) ? <p className="muted">Marketing, management and audit read this list.</p> : !visit.ready ? <p className="muted">This list needs a database update that is waiting.</p> : <>
-        <nav className="summary-line" aria-label="Changes by kind"><Link href={to('changes', { within: query.within })} className={`summary-item${kind ? '' : ' summary-item-active'}`} aria-current={kind ? undefined : 'true'} scroll={false}><strong>{changes.length}</strong> in all</Link>
-          {changeCounts(changes).map(({ key, count }) => <Link key={key} href={to('changes', { within: query.within, kind: key })} className={`summary-item${kind === key ? ' summary-item-active' : ''}`} aria-current={kind === key ? 'true' : undefined} scroll={false}><strong>{count}</strong> {CHANGE_LABELS[key].toLowerCase()}</Link>)}</nav>
-        {page.total ? <ChangeTable changes={page.rows} /> : <EmptyState>Nothing changed in this period.</EmptyState>}
-        <Pager path={PATH} query={{ ...place, within: query.within }} page={page} noun="changes" /></>}
+        <nav className="summary-line" aria-label="Changes by kind"><Link href={to('changes', { within: query.within, ...order })} className={`summary-item${kind ? '' : ' summary-item-active'}`} aria-current={kind ? undefined : 'true'} scroll={false}><strong>{changes.length}</strong> in all</Link>
+          {changeCounts(changes).map(({ key, count }) => <Link key={key} href={to('changes', { within: query.within, kind: key, ...order })} className={`summary-item${kind === key ? ' summary-item-active' : ''}`} aria-current={kind === key ? 'true' : undefined} scroll={false}><strong>{count}</strong> {CHANGE_LABELS[key].toLowerCase()}</Link>)}</nav>
+        {page.total > 1 ? <AutoFilters path={PATH} keep={{ tab: 'changes', within: query.within, kind: kind || undefined }} label="Order of the changes">
+          <SortSelect state={state} usual="when.desc" choices={[['when.desc', 'Newest first'], ['when.asc', 'Oldest first'], ['record.asc', 'Session or request number']]} />
+        </AutoFilters> : null}
+        {page.total ? <ChangeTable changes={page.rows} headings={{ path: PATH, query: list, state }} /> : <EmptyState>Nothing changed in this period.</EmptyState>}
+        <Pager path={PATH} query={list} page={page} noun="changes" /></>}
     </section>
   }
 
@@ -236,18 +250,19 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
         <label className="field field-wide"><span>Note <small>what was done, or why not. Needed to decline.</small></span><textarea name="note" rows={2} maxLength={1000} /></label>
         <div className="row-actions"><SubmitButton name="status" value="done">Mark as done</SubmitButton><SubmitButton className="button-secondary" name="status" value="declined">Decline</SubmitButton></div>
       </ActionForm>) : null}
-      <AutoFilters path={PATH} keep={{ tab: 'queue', sort: query.sort, dir: query.dir }} label="Find requests">
+      <AutoFilters path={PATH} keep={{ tab: 'queue' }} label="Find requests">
         <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Number, title, details, person" /></label>
         <label className="field"><span>Status</span><select name="view" defaultValue={query.view ?? ''}><option value="">Open</option><option value="overdue">Overdue</option><option value="new">New</option><option value="in_progress">In progress</option><option value="done">Done</option><option value="declined">Declined</option><option value="cancelled">Cancelled</option><option value="all">All</option></select></label>
         <label className="field"><span>Type</span><select name="kind" defaultValue={kind}><option value="">All types</option>{Object.entries(MARKETING_KINDS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <label className="field"><span>From</span><select name="source" defaultValue={source}><option value="">Anyone</option><option value="session">Session changes</option><option value="person">Colleagues</option></select></label>
+        <SortSelect state={state} usual="needed.asc" choices={[['needed.asc', 'Most urgent first'], ['request.desc', 'Newest first'], ['request.asc', 'Oldest first']]} />
         {filtered ? <Link className="button button-secondary" href={to('queue')}>Reset</Link> : null}
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{marketing.requests.length === 0 ? 'No requests yet.' : 'No request matches this view.'}</EmptyState> : (
         <ActionForm name="marketing-queue" action={requestRowAction} aria-label="Request steps">{hidden()}
           <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
-            <SortHeader {...sortProps} column="request">Request</SortHeader><th scope="col">What</th><th scope="col">From</th>
-            <SortHeader {...sortProps} column="needed">Due</SortHeader><SortHeader {...sortProps} column="updated">Updated</SortHeader><SortHeader {...sortProps} column="status">Status</SortHeader><th scope="col">Next step</th>
+            <SortHeader {...sortProps} column="request" kind="date">Request</SortHeader><th scope="col">What</th><th scope="col">From</th>
+            <SortHeader {...sortProps} column="needed" kind="due">Due</SortHeader><SortHeader {...sortProps} column="updated" kind="date">Updated</SortHeader><SortHeader {...sortProps} column="status">Status</SortHeader><th scope="col">Next step</th>
           </tr></thead><tbody>{page.rows.map((request) => { const due = dueText(request, today); const number = displayRequestNumber(request.request_number); return <tr key={request.id}>
             <td data-label="Request"><span className="code">{number}</span></td>
             <td data-label="What"><span className="cell-title">{request.title}</span><span className="cell-subtitle">{MARKETING_KINDS[request.kind]}{request.details ? ` · ${request.details}` : ''}</span>{request.session_id ? <span className="cell-subtitle"><Link className="table-link" href={`/training/sessions/${request.session_id}`}>Open the session</Link> · <Link className="table-link" href={to('webshop', { edit: request.session_id })}>Record the webshop change</Link></span> : null}{request.response_note ? <span className="cell-subtitle"><strong>Marketing:</strong> {request.response_note}</span> : null}</td>
@@ -300,18 +315,19 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
           {editing.listingLive && !editing.gaps.includes('remove') ? <SubmitButton className="button-secondary" name="is_live" value="false">Mark not live</SubmitButton> : null}
         </div>
       </ActionForm>) : null}
-      <nav className="summary-line" aria-label="Webshop counts">{summary.map((item) => { const active = gap === (item.gap ?? ''); return <Link key={item.label} href={listHref(PATH, { tab: 'webshop', q: query.q, month: query.month, within: query.within, gap: item.gap })} className={`summary-item${active ? ' summary-item-active' : ''}${item.value === 0 ? ' summary-item-empty' : ''}`} aria-current={active ? 'true' : undefined} scroll={false}><strong>{item.value}</strong> {item.label}</Link> })}</nav>
-      <AutoFilters path={PATH} keep={{ tab: 'webshop', sort: query.sort, dir: query.dir }} label="Find public sessions">
+      <nav className="summary-line" aria-label="Webshop counts">{summary.map((item) => { const active = gap === (item.gap ?? ''); return <Link key={item.label} href={listHref(PATH, { tab: 'webshop', q: query.q, month: query.month, within: query.within, gap: item.gap, sort: query.sort, dir: query.dir })} className={`summary-item${active ? ' summary-item-active' : ''}${item.value === 0 ? ' summary-item-empty' : ''}`} aria-current={active ? 'true' : undefined} scroll={false}><strong>{item.value}</strong> {item.label}</Link> })}</nav>
+      <AutoFilters path={PATH} keep={{ tab: 'webshop' }} label="Find public sessions">
         <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Session, course, seminar number, Docebo ID" /></label>
         <label className="field"><span>Needs</span><select name="gap" defaultValue={gap}><option value="">Everything</option><option value="any">Any webshop work</option>{GAPS.map((key) => <option key={key} value={key}>{WEBSHOP_GAP_LABELS[key]}</option>)}<option value="ready">Nothing, recorded live</option>{FACTS.map((key) => <option key={key} value={key}>{MISSING_FACT_LABELS[key]}</option>)}</select></label>
         <label className="field"><span>Month</span><select name="month" defaultValue={month}><option value="">All months</option>{months.map((key) => <option key={key} value={key}>{formatCalendarDay(`${key}-01`, { month: 'long', year: 'numeric' })}</option>)}</select></label>
         <label className="field"><span>Starts within</span><select name="within" defaultValue={within ? String(within) : ''}><option value="">Any time</option>{WINDOWS.map((value) => <option key={value} value={value}>{value} days</option>)}</select></label>
+        <SortSelect state={state} usual="starts.asc" choices={[['starts.asc', 'Earliest start first'], ['starts.desc', 'Latest start first'], ['needs.desc', 'Most open work first'], ['course.asc', 'Course, A to Z']]} />
         {search || gap || month || within ? <Link className="button button-secondary" href={to('webshop')}>Reset</Link> : null}
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{rows.length === 0 ? 'No upcoming public session is published.' : 'No session matches this view.'}</EmptyState> : (
         <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
-          <SortHeader {...sortProps} column="session">Session</SortHeader><SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="starts">Starts</SortHeader>
-          <th scope="col">Type and venue</th><th scope="col">PIMCore product</th><th scope="col">Docebo listing</th><SortHeader {...sortProps} column="needs">Needs</SortHeader>{mayManage ? <th scope="col">Record</th> : null}
+          <SortHeader {...sortProps} column="session">Session</SortHeader><SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="starts" kind="due">Starts</SortHeader>
+          <th scope="col">Type and venue</th><th scope="col">PIMCore product</th><th scope="col">Docebo listing</th><SortHeader {...sortProps} column="needs" kind="number">Needs</SortHeader>{mayManage ? <th scope="col">Record</th> : null}
         </tr></thead><tbody>{page.rows.map((row) => <tr key={row.session.id}>
           <td data-label="Session">{sessionLink(row)}</td>
           <td data-label="Course"><span className="cell-title">{row.title}</span><span className="cell-subtitle">{row.seminar ? `Seminar ${row.seminar}` : `${row.code} · not final`}{row.webshopUrl ? <> · <a className="table-link" href={row.webshopUrl} target="_blank" rel="noreferrer">Webshop page<span className="sr-only"> for {row.title}, opens in a new tab</span></a></> : null}</span></td>
@@ -348,14 +364,15 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
         <div className="field-grid field-grid-three"><label className="field"><span>PIMCore product ID</span><input name="pimcore_id" maxLength={80} defaultValue={editing.product?.pimcore_id ?? ''} /></label></div>
         <div className="row-actions"><SubmitButton name="is_live" value="true">{editing.product?.is_live ? 'Save ID' : 'Mark live'}</SubmitButton>{editing.product?.is_live ? <SubmitButton className="button-secondary" name="is_live" value="false">Mark not live</SubmitButton> : null}</div>
       </ActionForm>) : null}
-      <AutoFilters path={PATH} keep={{ tab: 'products', sort: query.sort, dir: query.dir }} label="Find products">
+      <AutoFilters path={PATH} keep={{ tab: 'products' }} label="Find products">
         <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Course, seminar number, PIMCore ID" /></label>
         <label className="field"><span>Status</span><select name="state" defaultValue={wanted}><option value="">All</option><option value="notlive">Not live</option><option value="live">Live</option></select></label>
+        <SortSelect state={state} usual="course.asc" choices={[['course.asc', 'Course, A to Z'], ['next.asc', 'Earliest start first'], ['next.desc', 'Latest start first'], ['sessions.desc', 'Most sessions first']]} />
         {search || wanted ? <Link className="button button-secondary" href={to('products')}>Reset</Link> : null}
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{list.length === 0 ? 'No course has a public session on sale.' : 'No course matches this view.'}</EmptyState> : (
         <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
-          <SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="sessions">Sessions on sale</SortHeader><SortHeader {...sortProps} column="next">Next start</SortHeader><th scope="col">Webshop page</th><th scope="col">PIMCore ID</th><SortHeader {...sortProps} column="status">Status</SortHeader>{mayManage ? <th scope="col">Record</th> : null}
+          <SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="sessions" kind="number">Sessions on sale</SortHeader><SortHeader {...sortProps} column="next" kind="due">Next start</SortHeader><th scope="col">Webshop page</th><th scope="col">PIMCore ID</th><SortHeader {...sortProps} column="status">Status</SortHeader>{mayManage ? <th scope="col">Record</th> : null}
         </tr></thead><tbody>{page.rows.map((item) => <tr key={item.id}>
           <td data-label="Course"><span className="cell-title">{item.title}</span><span className="cell-subtitle">{item.seminar ? `Seminar ${item.seminar}` : `${item.code} · not final`}</span></td>
           <td data-label="Sessions on sale"><Link className="table-link" href={to('webshop', { q: item.code })}>{item.sessions}</Link></td>
@@ -376,36 +393,39 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
     const urg = URGENCY_ORDER.includes(query.urg as PromotionUrgency) ? query.urg as PromotionUrgency : ''
     const cap = CAPACITIES.includes(query.cap as CapacityStatus) ? query.cap as CapacityStatus : ''
     const wait = query.wait === '1'
-    const columns = ['starts', 'session', 'course', 'minimum', 'confirmed', 'left', 'filled', 'needed'] as const
+    const columns = ['starts', 'session', 'course', 'minimum', 'confirmed', 'left', 'filled', 'needed', 'priority'] as const
     const state = readListState(query, columns, { sort: 'starts', dir: 'asc' })
     const inWindow = rows.filter((row) => matchesEnrollmentView(row, { search, within }))
     const matching = inWindow.filter((row) => matchesEnrollmentView(row, { search, within, state: cls, urgency: urg, capacity: cap, waitlist: wait }))
     const page = pageRows(sortRows(matching, (row) => state.sort === 'session' ? row.session.session_number : state.sort === 'course' ? row.title : state.sort === 'minimum' ? row.enrollment.minimum : state.sort === 'confirmed' ? row.enrollment.confirmed
-      : state.sort === 'left' ? row.enrollment.available : state.sort === 'filled' ? row.enrollment.percent : state.sort === 'needed' ? row.enrollment.needed : row.session.starts_at, state.dir), state.page)
+      : state.sort === 'left' ? row.enrollment.available : state.sort === 'filled' ? row.enrollment.percent 
+      // The order of urgency of the Marketing settings. Sessions of the same urgency stay in the order of their start.
+      : state.sort === 'priority' ? URGENCY_ORDER.indexOf(row.promotion.urgency) : state.sort === 'needed' ? row.enrollment.needed : row.session.starts_at, state.dir), state.page)
     const sortProps = { path: PATH, query: place, state }
     content = <section className="workspace-section" aria-labelledby="enrollment-title">
       <div className="section-heading"><div><h2 id="enrollment-title">Upcoming public sessions</h2><p>Promotion urgency comes from the days to the start while confirmed seats are below the session’s minimum. Capacity comes from confirmed seats against the seats of the session. The two are separate, and each row gives its reason.</p></div></div>
       <nav className="summary-line" aria-label="Enrollment counts">
-        <Link href={listHref(PATH, { tab: 'enrollment', q: query.q, within: query.within })} className={`summary-item${cls ? '' : ' summary-item-active'}`} aria-current={cls ? undefined : 'true'} scroll={false}><strong>{inWindow.length}</strong> {inWindow.length === 1 ? 'session' : 'sessions'}</Link>
-        {STATES.map((key) => { const value = inWindow.filter((row) => row.enrollment.state === key).length; return <Link key={key} href={listHref(PATH, { tab: 'enrollment', q: query.q, within: query.within, cls: key })} className={`summary-item${cls === key ? ' summary-item-active' : ''}${value === 0 ? ' summary-item-empty' : ''}`} aria-current={cls === key ? 'true' : undefined} scroll={false}><strong>{value}</strong> {ENROLLMENT_LABELS[key].toLowerCase()}</Link> })}
+        <Link href={listHref(PATH, { tab: 'enrollment', q: query.q, within: query.within, sort: query.sort, dir: query.dir })} className={`summary-item${cls ? '' : ' summary-item-active'}`} aria-current={cls ? undefined : 'true'} scroll={false}><strong>{inWindow.length}</strong> {inWindow.length === 1 ? 'session' : 'sessions'}</Link>
+        {STATES.map((key) => { const value = inWindow.filter((row) => row.enrollment.state === key).length; return <Link key={key} href={listHref(PATH, { tab: 'enrollment', q: query.q, within: query.within, sort: query.sort, dir: query.dir, cls: key })} className={`summary-item${cls === key ? ' summary-item-active' : ''}${value === 0 ? ' summary-item-empty' : ''}`} aria-current={cls === key ? 'true' : undefined} scroll={false}><strong>{value}</strong> {ENROLLMENT_LABELS[key].toLowerCase()}</Link> })}
       </nav>
       <nav className="summary-line" aria-label="Promotion urgency">
-        {URGENCY_ORDER.filter((key) => key !== 'started').map((key) => { const value = inWindow.filter((row) => row.promotion.urgency === key).length; return <Link key={key} href={listHref(PATH, { tab: 'enrollment', q: query.q, within: query.within, urg: key })} className={`summary-item${urg === key ? ' summary-item-active' : ''}${value === 0 ? ' summary-item-empty' : ''}`} aria-current={urg === key ? 'true' : undefined} scroll={false}><strong>{value}</strong> {URGENCY_LABELS[key].toLowerCase()}</Link> })}
+        {URGENCY_ORDER.filter((key) => key !== 'started').map((key) => { const value = inWindow.filter((row) => row.promotion.urgency === key).length; return <Link key={key} href={listHref(PATH, { tab: 'enrollment', q: query.q, within: query.within, sort: query.sort, dir: query.dir, urg: key })} className={`summary-item${urg === key ? ' summary-item-active' : ''}${value === 0 ? ' summary-item-empty' : ''}`} aria-current={urg === key ? 'true' : undefined} scroll={false}><strong>{value}</strong> {URGENCY_LABELS[key].toLowerCase()}</Link> })}
       </nav>
-      <AutoFilters path={PATH} keep={{ tab: 'enrollment', sort: query.sort, dir: query.dir }} label="Find sessions by enrollment">
+      <AutoFilters path={PATH} keep={{ tab: 'enrollment' }} label="Find sessions by enrollment">
         <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Session, course, venue" /></label>
         <label className="field"><span>Enrollment</span><select name="cls" defaultValue={cls}><option value="">All</option>{STATES.map((key) => <option key={key} value={key}>{ENROLLMENT_LABELS[key]}</option>)}</select></label>
         <label className="field"><span>Promotion</span><select name="urg" defaultValue={urg}><option value="">All</option>{URGENCY_ORDER.map((key) => <option key={key} value={key}>{URGENCY_LABELS[key]}</option>)}</select></label>
         <label className="field"><span>Capacity</span><select name="cap" defaultValue={cap}><option value="">All</option>{CAPACITIES.map((key) => <option key={key} value={key}>{CAPACITY_LABELS[key]}</option>)}</select></label>
         <label className="field"><span>Waitlist</span><select name="wait" defaultValue={wait ? '1' : ''}><option value="">All</option><option value="1">Waitlist present</option></select></label>
         <label className="field"><span>Starts within</span><select name="within" defaultValue={within ? String(within) : ''}><option value="">Any time</option>{WINDOWS.map((value) => <option key={value} value={value}>{value} days</option>)}</select></label>
+        <SortSelect state={state} usual="starts.asc" choices={[['starts.asc', 'Earliest start first'], ['starts.desc', 'Latest start first'], ['priority.asc', 'Highest priority first'], ['needed.desc', 'Most seats needed first']]} />
         {search || cls || within || urg || cap || wait ? <Link className="button button-secondary" href={to('enrollment')}>Reset</Link> : null}
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{selling.length === 0 ? 'No upcoming public session is published.' : 'No session matches this view.'}</EmptyState> : (
         <div className="table-wrap"><table className="stack-table marketing-table"><thead><tr>
-          <SortHeader {...sortProps} column="session">Session</SortHeader><SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="starts">Starts</SortHeader>
-          <SortHeader {...sortProps} column="minimum">Minimum</SortHeader><SortHeader {...sortProps} column="confirmed">Confirmed</SortHeader><SortHeader {...sortProps} column="left">Seats left</SortHeader><SortHeader {...sortProps} column="filled">Filled</SortHeader><SortHeader {...sortProps} column="needed">Still needed</SortHeader>
-          <th scope="col">Go decision</th><th scope="col">Promotion</th><th scope="col">Capacity</th>
+          <SortHeader {...sortProps} column="session">Session</SortHeader><SortHeader {...sortProps} column="course">Course</SortHeader><SortHeader {...sortProps} column="starts" kind="due">Starts</SortHeader>
+          <SortHeader {...sortProps} column="minimum" kind="number">Minimum</SortHeader><SortHeader {...sortProps} column="confirmed" kind="number">Confirmed</SortHeader><SortHeader {...sortProps} column="left" kind="number">Seats left</SortHeader><SortHeader {...sortProps} column="filled" kind="number">Filled</SortHeader><SortHeader {...sortProps} column="needed" kind="number">Still needed</SortHeader>
+          <th scope="col">Go decision</th><SortHeader {...sortProps} column="priority">Promotion</SortHeader><th scope="col">Capacity</th>
         </tr></thead><tbody>{page.rows.map((row) => <tr key={row.session.id}>
           <td data-label="Session">{sessionLink(row)}</td>
           <td data-label="Course"><span className="cell-title">{row.title}</span><span className="cell-subtitle">{row.code} · {modeLabel(row.session.learning_type)}</span></td>
