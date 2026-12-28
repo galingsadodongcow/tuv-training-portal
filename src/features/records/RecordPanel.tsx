@@ -94,7 +94,8 @@ export function RecordPanel() {
     if (Date.now() > answerUntil) return
     if (!saving.current) answerUntil = 0
     const top = window.scrollY
-    queueMicrotask(() => window.scrollTo({ top, behavior: 'instant' }))
+    // The router moves the page at once in the production build, and one step later on the test server. This comes after both.
+    queueMicrotask(() => queueMicrotask(() => window.scrollTo({ top, behavior: 'instant' })))
   })
 
   // The list under the panel is switched off, so that the Tab key does not walk through what nobody sees.
