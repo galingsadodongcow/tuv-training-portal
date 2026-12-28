@@ -20,7 +20,7 @@ import { ListPriceHint } from '@/features/sales/ListPriceHint'
 import { SalesContact } from '@/features/sales/SalesContact'
 import { formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
 import { NextStepBar, RecordUnavailable } from '@/features/sales/RecordParts'
-import { APPROVAL_BASIS_TEXT, DISCOUNT_LIMIT_PERCENT, displayNumber, lineDiscount, quotationNextStep, quotationPricing, quotationTotals, totalsByCurrency } from '@/features/sales/rules'
+import { APPROVAL_BASIS_TEXT, differsFromWebshop, DISCOUNT_LIMIT_PERCENT, displayNumber, lineDiscount, quotationNextStep, quotationPricing, quotationTotals, totalsByCurrency } from '@/features/sales/rules'
 import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
 import { getMailboxImport } from '@/features/mailbox/queries'
 import { LEARNING_TYPES, LEARNING_TYPE_LABELS } from '@/features/training/types'
@@ -77,7 +77,7 @@ export default async function QuotationPage({
       <Notice message={notice.message} error={notice.error} />
       <NextStepBar step={quotationNextStep(quotation, { lineCount: lines.length, hasOrder: Boolean(order) })} />
 
-      {webshopOrder && webshopOrder.netTotal !== null && Math.abs(webshopOrder.netTotal - totals.subtotal) >= 0.01 ? <div className="alert alert-error" role="alert">The webshop order total is {money(webshopOrder.netTotal)} excluding VAT. This quotation adds up to {money(totals.subtotal)}. Compare the lines with the webshop order below. A course missing from the catalogue is not added automatically.</div> : null}
+      {webshopOrder && differsFromWebshop(webshopOrder.netTotal, totals.subtotal) ? <div className="alert alert-error" role="alert">The webshop order total is {money(webshopOrder.netTotal)} excluding VAT. This quotation adds up to {money(totals.subtotal)}. Compare the lines with the webshop order below. A course missing from the catalogue is not added automatically.</div> : null}
 
       <div className="detail-layout">
         <section className="workspace-section" aria-labelledby="quote-lines-title">

@@ -90,7 +90,7 @@ test('a lead becomes a completed order from the panel, and each list keeps its p
   // The Manager reads the figures and approves from the list of approvals.
   await manager.goto('/approvals?kind=discount')
   await show(manager, manager.getByRole('row').filter({ hasText: company }), company)
-  await expect(panel(manager)).toContainText('12.5% below list')
+  await expect(panel(manager).locator('.record-facts')).toContainText('12.5%, −₱12,500.00')
   await expect(panel(manager).locator('.record-total')).toContainText('87,500')
   await panel(manager).getByRole('button', { name: 'Approve and issue' }).click()
   await saved(manager, 'Price approved and quotation issued.')
@@ -169,11 +169,13 @@ test('the panel follows the keyboard, the Back button and the list', async ({ br
   await rep.keyboard.press('Space')
   await expect(rows.first().getByRole('button', { name: /beside the list/ })).toHaveAttribute('aria-expanded', 'true')
   await panel(rep).getByRole('button', { name: 'Next record in the list' }).click()
-  await expect(panel(rep).getByRole('heading', { level: 2, name: names[1], exact: true })).toBeFocused()
+  await expect(panel(rep).getByRole('heading', { level: 2, name: names[1], exact: true })).toBeVisible()
   await panel(rep).getByRole('button', { name: 'Previous record in the list' }).click()
-  await expect(panel(rep).getByRole('heading', { level: 2, name: names[0], exact: true })).toBeFocused()
+  await expect(panel(rep).getByRole('heading', { level: 2, name: names[0], exact: true })).toBeVisible()
+  await expect(panel(rep).getByRole('button', { name: 'Previous record in the list' })).toHaveAttribute('aria-disabled', 'true')
   await rep.goBack()
   await expect(panel(rep)).toHaveCount(0)
+  await expect(rows.first().locator('a.square-button')).toBeFocused()
   await expect(rep).toHaveURL(/\/customers$/)
 
   // The address shows the same record after a reload.
@@ -187,6 +189,104 @@ test('the panel follows the keyboard, the Back button and the list', async ({ br
   await rep.goto('/customers?open=customer:nonsense')
   await expect(rows.first()).toBeVisible()
   await expect(panel(rep)).toHaveCount(0)
+})
+
+test('a save keeps the place in the list, and nothing typed is lost', async ({ browser }) => {
+  const rep = await signedIn(browser, 'melis.test@tuv-portal.local')
+  const { company } = await newLead(rep, Date.now())
+  // Low windows make the list scroll.
+  await rep.setViewportSize({ width: 1280, height: 420 })
+  await rep.goto(`/leads?q=${encodeURIComponent(company)}`)
+  await show(rep, rep.getByRole('row').filter({ hasText: company }), company)
+  await panel(rep).getByText('Next action and follow-up date').click()
+  const words = panel(rep).getByLabel('Next action')
+  await words.fill('Words that nobody saved')
+
+  // Closed with entries: the record offers them again, in the open.
+  await rep.keyboard.press('Escape')
+  await expect(panel(rep)).toHaveCount(0)
+  await rep.getByRole('row').filter({ hasText: company }).locator('a.square-button').click()
+  await panel(rep).getByRole('button', { name: 'Put them back' }).click()
+  await expect(words).toHaveValue('Words that nobody saved')
+
+  // No answer from the server: the form and the words stay.
+  await rep.route('**/leads**', (route) => route.request().method() === 'POST' ? route.abort() : route.continue())
+  await panel(rep).getByRole('button', { name: 'Save follow-up' }).click()
+  await expect(panel(rep).getByText('Not saved. The server did not answer.')).toBeVisible()
+  await expect(words).toHaveValue('Words that nobody saved')
+  await rep.unroute('**/leads**')
+
+  // While a save runs the record stays, so its answer is seen. Then it goes with the record.
+  await rep.route('**/leads**', async (route) => {
+    if (route.request().method() === 'POST') await new Promise((done) => { setTimeout(done, 1500) })
+    await route.continue()
+  })
+  await rep.evaluate(() => window.scrollTo({ top: 160, behavior: 'instant' }))
+  const place = await rep.evaluate(() => window.scrollY)
+  expect(place).toBeGreaterThan(40)
+  await panel(rep).getByRole('button', { name: 'Save follow-up' }).click()
+  await expect(panel(rep).getByRole('button', { name: 'Close record panel' })).toHaveAttribute('aria-disabled', 'true')
+  await rep.keyboard.press('Escape')
+  await expect(panel(rep).getByRole('status').filter({ hasText: 'Follow-up saved.' })).toBeVisible()
+  await expect(panel(rep).locator('.record-facts')).toContainText('Words that nobody saved')
+  await expect.poll(() => rep.evaluate(() => Math.round(window.scrollY))).toBe(place)
+  await expect(panel(rep).getByRole('button', { name: 'Close record panel' })).toHaveAttribute('aria-disabled', 'false')
+  await rep.keyboard.press('Escape')
+  await expect(panel(rep)).toHaveCount(0)
+  await expect(rep.getByText('Follow-up saved.')).toHaveCount(0)
+})
+
+test('Back goes to the record before a link, and leaves the list in one step', async ({ browser }) => {
+  const rep = await signedIn(browser, 'melis.test@tuv-portal.local')
+  const { company } = await newLead(rep, Date.now())
+  await rep.goto('/my-work')
+  await rep.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Customers' }).click()
+  await expect(rep.getByRole('heading', { level: 1 })).toHaveText('Customer directory')
+  // The menu is wide while the pointer is over it.
+  await rep.mouse.move(700, 300)
+  // The words are still on their way when the record opens. Both stay.
+  await rep.getByRole('searchbox', { name: 'Search' }).fill(company)
+  await expect(rep.locator('tr[data-open]')).toHaveCount(1)
+  await show(rep, rep.locator('tr[data-open]').first(), company)
+  await panel(rep).getByRole('link', { name: /^INQ-/ }).click()
+  await expect(panel(rep).locator('.record-number')).toHaveText(/^INQ-/)
+  await expect(rep).toHaveURL(/open=lead:/)
+  await rep.goBack()
+  await expect(rep).toHaveURL(/open=customer:/)
+  await expect(panel(rep)).toHaveCount(1)
+  await rep.keyboard.press('Escape')
+  await expect(panel(rep)).toHaveCount(0)
+  await expect(rep.locator('tr[data-open] a.square-button')).toBeFocused()
+
+  await rep.goto('/my-work')
+  await rep.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Customers' }).click()
+  await rep.mouse.move(700, 300)
+  const rows = rep.locator('tr[data-open]')
+  for (const row of [0, 1]) {
+    await rows.nth(row).locator('a.square-button').click()
+    await expect(panel(rep).locator('dl')).toBeVisible()
+    await rep.keyboard.press('Escape')
+    await expect(panel(rep)).toHaveCount(0)
+  }
+  await rep.goBack()
+  await expect(rep).toHaveURL(/\/my-work/)
+})
+
+test('a narrow window switches the list under the panel off', async ({ browser }) => {
+  const rep = await signedIn(browser, 'melis.test@tuv-portal.local', { width: 1024, height: 768 })
+  await rep.goto('/customers')
+  const rows = rep.locator('tr[data-open]')
+  await rows.first().locator('a.square-button').click()
+  await expect(panel(rep).locator('dl')).toBeVisible()
+  await expect(rep.locator('#main-content')).toHaveAttribute('inert', '')
+  // A press on a row under the panel opens that row. A press beside the rows closes the panel.
+  const second = await rows.nth(1).boundingBox()
+  await rep.mouse.click(second!.x + 6, second!.y + 6)
+  await expect(rows.nth(1)).toHaveAttribute('data-current', 'true')
+  const heading = await rep.locator('.page-heading').boundingBox()
+  await rep.mouse.click(heading!.x + 4, heading!.y + heading!.height - 2)
+  await expect(panel(rep)).toHaveCount(0)
+  await expect(rep.locator('#main-content')).not.toHaveAttribute('inert', '')
 })
 
 test('typed words in the panel are asked about before they are lost, and fit a phone', async ({ browser }) => {

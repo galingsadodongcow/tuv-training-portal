@@ -73,7 +73,7 @@ export function AppShell({
         <details className="mobile-navigation">
           <summary>Menu</summary>
           <nav aria-label="Mobile primary navigation">
-            <FindForm id="find-menu" value={find} />
+            <FindForm id="find-menu" user={profile.id} value={find} />
             <NavGroups groups={groups} active={active} idPrefix="mobile-nav" />
             {/* The phone top bar has no room for the name, so the link to the own settings is here. */}
             <Link className="nav-link" href="/preferences"><span className="nav-text">Your preferences</span></Link>
@@ -91,7 +91,7 @@ export function AppShell({
       <div className="shell-body">
         <nav className="sidebar" aria-label="Primary navigation">
           <div className="sidebar-inner">
-            <FindForm id="find" value={find} />
+            <FindForm id="find" user={profile.id} value={find} />
             <NavGroups groups={groups} active={active} idPrefix="nav" />
           </div>
         </nav>

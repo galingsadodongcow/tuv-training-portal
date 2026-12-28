@@ -2,6 +2,7 @@ import { canApproveDiscount, canAssignLeads, canViewCustomers, canViewSales } fr
 import { createClient } from '@/lib/supabase/server'
 import type { Profile } from '@/types/auth'
 import { currentManilaDate } from '@/features/delivery/calendar'
+import type { MailboxImport } from '@/features/mailbox/types'
 import { getQuotationMoment, getQuotationRejection, hasEffectivePricing } from '@/features/sales/queries'
 import type { Contact, Customer, Inquiry, OrderLine, Quotation, QuotationLine, SalesOrder } from '@/features/sales/types'
 import { describeCustomer, describeLead, describeOrder, describeQuotation, type RecordDetail } from './describe'
@@ -66,11 +67,13 @@ async function readQuotation(db: Client, profile: Profile, id: string): Promise<
   const quotation = first<Quotation>(quotations)
   if (!quotation) return null
   const lines = rows<QuotationLine>(lineRows)
-  const [customer, contact, owner, courseName, rejection] = await Promise.all([
+  const [imports, customer, contact, owner, courseName, rejection] = await Promise.all([
+    db.from('mailbox_imports').select('details').eq('inquiry_id', quotation.inquiry_id),
     readCustomer(db, quotation.customer_id), readContact(db, quotation.contact_id), readPeople(db, [quotation.owner_id]), readCourseNames(db, lines),
     quotation.approval_status === 'rejected' ? getQuotationRejection(id) : null,
   ])
-  return describeQuotation(profile, { quotation, seenAt, lines, courseName, customer: first<Customer>(customer), contact: first<Contact>(contact), owner: first(owner), order: first(orders), rejection })
+  const email = first<Pick<MailboxImport, 'details'>>(imports)?.details
+  return describeQuotation(profile, { webshopTotal: email?.kind === 'order' ? email.netTotal : null, quotation, seenAt, lines, courseName, customer: first<Customer>(customer), contact: first<Contact>(contact), owner: first(owner), order: first(orders), rejection })
 }
 
 async function readOrder(db: Client, profile: Profile, id: string): Promise<RecordDetail | null> {

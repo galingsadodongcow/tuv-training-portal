@@ -1,8 +1,10 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useFormStatus } from 'react-dom'
 import Link from 'next/link'
 import { ActionForm } from '@/components/ui/ActionForm'
+import { Notice } from '@/components/ui/Notice'
 import { RecordSelect } from '@/components/ui/RecordSelect'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { listAddress } from '@/lib/listMemory'
@@ -29,16 +31,37 @@ function Field({ field }: { field: PanelField }) {
   )
 }
 
-function Save({ action, returnTo, name, onSaved }: { action: PanelAction; returnTo: string; name: string; onSaved: () => void }) {
+/** Tells the panel while this save is on its way. */
+function SaveWatch({ onSaving }: { onSaving: (on: boolean) => void }) {
+  const { pending } = useFormStatus()
+  useLayoutEffect(() => {
+    if (!pending) return
+    onSaving(true)
+    return () => onSaving(false)
+  }, [pending, onSaving])
+  return null
+}
+
+/** A save answers with a new address, which arrives here as a redirect. Anything else never reached the server. */
+const isAnswer = (error: unknown) => error instanceof Error && 'digest' in error && String(error.digest).startsWith('NEXT_REDIRECT')
+
+function Save({ action, returnTo, name, onSaving, onSaved }: { action: PanelAction; returnTo: string; name: string; onSaving: (on: boolean) => void; onSaved: () => void }) {
   const form = (
     <ActionForm
       name={name}
       className="action-form"
       action={async (formData) => {
-        // The answer of a save is a new address, thrown as a redirect. The record is read again either way.
-        try { await SAVES[action.form](formData) } finally { onSaved() }
+        // The record is read again after every answer. Without one the form stays as it is, with what was typed.
+        try {
+          await SAVES[action.form](formData)
+          onSaved()
+        } catch (error) {
+          if (isAnswer(error)) onSaved()
+          throw error
+        }
       }}
     >
+      <SaveWatch onSaving={onSaving} />
       {Object.entries(action.hidden).map(([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}
       <input type="hidden" name="return_to" value={returnTo} />
       {action.fields?.map((field) => <Field key={field.name} field={field} />)}
@@ -48,36 +71,72 @@ function Save({ action, returnTo, name, onSaved }: { action: PanelAction; return
   return action.under ? <details><summary>{action.under}</summary>{form}</details> : form
 }
 
-type State = { for: string; record: RecordDetail | null; failed: '' | 'gone' | 'unreachable' }
+// Where the open record stands in the list. A decision takes it out of the list, and its neighbours keep their places.
+let place = { name: '', index: 0 }
+/** The records before and after the open one, as "lead:<id> lead:<id>". Either is empty at the end of the list. */
+function neighbours(name: string): string {
+  const names = Array.from(new Set(Array.from(document.querySelectorAll<HTMLElement>('tr[data-open]')).map((row) => row.dataset.open!)))
+  const at = names.indexOf(name)
+  if (at >= 0) place = { name, index: at }
+  // Gone from the list: the next record stands in its place now. Unless this one was opened from the panel itself.
+  const after = names[place.index] === place.name ? place.index + 1 : place.index
+  return `${names[place.index - 1] ?? ''} ${names[after] ?? ''}`
+}
+const never = () => () => {}
+
+type State = { for: string; record: RecordDetail | null; failed: '' | 'gone' | 'unreachable' | 'signed-out'; old?: boolean }
+
+/** The record as it was at a save. The answer builds the panel again, which shows this until the new facts are here. */
+let carried: State | null = null
 
 /** The body of the panel: the next step and its button first, then the facts. */
-export default function RecordView({ open, address, onClose, onShow, onPlaced }: {
-  open: OpenRecord; address: string; onClose: () => void; onShow: (name: string, from: HTMLElement | null) => void
+export default function RecordView({ open, address, onClose, onShow, onPlaced, onSaving }: {
+  open: OpenRecord; address: string; onClose: () => void; onShow: (name: string, from: HTMLElement | null | undefined) => void
   /** The panel is in the page now, so the list has its new width. */
   onPlaced: () => void
+  onSaving: (on: boolean) => void
 }) {
   const name = `${open.kind}:${open.id}`
   const title = useRef<HTMLHeadingElement>(null)
+  const box = useRef<HTMLElement>(null)
   const [saves, setSaves] = useState(0)
-  const [state, setState] = useState<State>({ for: '', record: null, failed: '' })
+  const [state, setState] = useState<State>(() => carried?.for === name ? carried : { for: '', record: null, failed: '' })
   const shown = state.for === name ? state : null
+  const [busy, setBusy] = useState(false)
+  const watch = useCallback((on: boolean) => { setBusy(on); onSaving(on) }, [onSaving])
+
+  useEffect(() => { carried = null }, [])
+  const onSaved = () => {
+    carried = shown && { ...shown, old: true }
+    setSaves((count) => count + 1)
+  }
 
   // Read again for another record, after a save here, and after a save in the list.
   useEffect(() => {
     const request = new AbortController()
+    // A read that fails later leaves the record in its place, with everything typed into its forms.
+    const fail = (failed: State['failed'], record: RecordDetail | null = null) => setState((last) => ({ for: name, record: record ?? (failed !== 'gone' && last.for === name ? last.record : null), failed }))
     fetch(`/api/record?open=${name}`, { signal: request.signal, cache: 'no-store' })
       .then(async (answer) => {
         const body = answer.headers.get('content-type')?.includes('json') ? await answer.json() as { record: RecordDetail | null } : null
-        setState({ for: name, record: body?.record ?? null, failed: body?.record ? '' : answer.status === 404 ? 'gone' : 'unreachable' })
+        // Without a sign-in the answer comes from the sign-in page.
+        fail(body?.record ? '' : answer.redirected ? 'signed-out' : answer.status === 404 ? 'gone' : 'unreachable', body?.record ?? null)
       })
-      .catch(() => { if (!request.signal.aborted) setState({ for: name, record: null, failed: 'unreachable' }) })
+      .catch(() => { if (!request.signal.aborted) fail('unreachable') })
     return () => request.abort()
   }, [name, address, saves])
 
   useLayoutEffect(() => {
     onPlaced()
-    title.current?.focus({ preventScroll: true })
+    box.current?.scrollTo({ top: 0 })
+    // On the way along the list the focus stays on the button for the next record.
+    if (!document.activeElement?.closest('.record-tools')) title.current?.focus({ preventScroll: true })
   }, [name, onPlaced])
+
+  // A save can take its own form away. The focus then stays in the panel.
+  useLayoutEffect(() => {
+    if (saves && document.activeElement === document.body) title.current?.focus({ preventScroll: true })
+  }, [state, saves])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -87,44 +146,47 @@ export default function RecordView({ open, address, onClose, onShow, onPlaced }:
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const step = (by: 1 | -1) => {
-    const names = Array.from(new Set(Array.from(document.querySelectorAll<HTMLElement>('tr[data-open]')).map((row) => row.dataset.open!)))
-    const next = names[names.indexOf(name) + by]
-    if (next && names.includes(name)) {
-      const link = document.querySelector<HTMLElement>(`a[data-open="${next}"]`)
-      link?.scrollIntoView({ block: 'nearest' })
-      onShow(next, link)
-    }
+  const [previous, next] = useSyncExternalStore(never, () => neighbours(name)).split(' ')
+  const step = (to: string) => {
+    if (!to || busy) return
+    const link = document.querySelector<HTMLElement>(`tr[data-open="${to}"] a[data-open="${to}"]`) ?? document.querySelector<HTMLElement>(`a[data-open="${to}"]`)
+    link?.scrollIntoView({ block: 'nearest' })
+    onShow(to, link)
   }
 
   const [path, search = ''] = address.split('?')
   const returnTo = listAddress(path, search)
   const separator = returnTo.includes('?') ? '&' : '?'
+  const result = new URLSearchParams(search)
   const record = shown?.record
   const inPanel = (href: string) => openFromHref(href) ?? undefined
 
   return (
-    <aside className="record-panel" aria-labelledby="record-title" aria-busy={!shown}>
+    <aside ref={box} className="record-panel" aria-labelledby="record-number record-title" aria-busy={!shown}>
+      {/* Read out when the record is there, because the focus arrives before it. */}
+      <p className="sr-only" role="status">{record ? `${record.number ?? ''} ${record.title}` : shown ? 'Record not available' : ''}</p>
       <header>
-        <p className="record-number">{record?.number ?? ''}</p>
+        <p className="record-number" id="record-number">{record?.number ?? ''}</p>
         <div className="record-tools">
-          <button type="button" className="square-button" onClick={() => step(-1)} aria-label="Previous record in the list" title="Previous">‹</button>
-          <button type="button" className="square-button" onClick={() => step(1)} aria-label="Next record in the list" title="Next">›</button>
-          <button type="button" className="square-button" onClick={onClose} aria-label="Close record panel" title="Close (Esc)">×</button>
+          <button type="button" className="square-button" aria-disabled={busy || !previous} onClick={() => step(previous)} aria-label="Previous record in the list" title="Previous">‹</button>
+          <button type="button" className="square-button" aria-disabled={busy || !next} onClick={() => step(next)} aria-label="Next record in the list" title="Next">›</button>
+          <button type="button" className="square-button" aria-disabled={busy} onClick={onClose} aria-label="Close record panel" title="Close (Esc)">×</button>
         </div>
         <h2 id="record-title" ref={title} tabIndex={-1}>{record?.title ?? (shown ? 'Not available' : 'Loading…')}</h2>
         {record ? <p className="record-badges">{record.badges.map((badge) => <span key={badge.text} className={`workflow-status status-${badge.status}`}>{badge.text}</span>)}</p> : null}
       </header>
+      <Notice inline message={result.get('message') ?? undefined} error={result.get('error') ?? undefined} />
 
       {shown?.failed === 'gone' ? <p>This record belongs to a colleague, or the address is wrong. Ask the Sales owner or the Sales Supervisor for the details.</p> : null}
       {shown?.failed === 'unreachable' ? <p role="alert">The record could not be read. Check your connection. <button type="button" className="text-button" onClick={() => setSaves((count) => count + 1)}>Try again</button></p> : null}
+      {shown?.failed === 'signed-out' ? <p role="alert">Your sign-in has ended. <a href="/login" target="_blank" rel="opener">Sign in again in a new tab</a>, then come back here. <button type="button" className="text-button" onClick={() => setSaves((count) => count + 1)}>Show the record</button></p> : null}
 
       {record ? <>
-        <section className="record-next" aria-label="Next step">
+        <section className="record-next" aria-label="Next step" inert={shown?.old}>
           {record.step ? <p><strong>{record.step.text}</strong>{record.step.holder ? <span className="record-holder"> With {record.step.holder}</span> : null}</p> : null}
-          {record.warning ? <p className="td-warn" role="note">{record.warning.text}{record.warning.link ? <> <Link className="table-link" href={record.warning.link.href} data-open={inPanel(record.warning.link.href)}>{record.warning.link.label}</Link></> : null}</p> : null}
+          {record.warnings.map((warning) => <p key={warning.text} className={warning.severe ? 'alert alert-error' : 'td-warn'} role="note">{warning.text}{warning.link ? <> <Link className="table-link" href={warning.link.href} data-open={warning.link.href === recordHref(open) ? undefined : inPanel(warning.link.href)}>{warning.link.label}</Link></> : null}</p>)}
           {record.mainLink ? <Link className="button" href={record.mainLink.href}>{record.mainLink.label}</Link> : null}
-          {record.actions.map((action) => <Save key={`${name}:${action.key}`} action={action} name={`panel-${open.kind}-${action.key}`} returnTo={`${returnTo}${separator}open=${name}`} onSaved={() => setSaves((count) => count + 1)} />)}
+          {record.actions.map((action) => <Save key={`${name}:${action.key}`} action={action} name={`panel-${open.kind}-${action.key}`} returnTo={`${returnTo}${separator}open=${name}`} onSaving={watch} onSaved={onSaved} />)}
           {record.links.length ? <p className="record-links">{record.links.map((link) => <Link key={link.href} className="button button-secondary" href={link.href} data-open={inPanel(link.href)}>{link.label}</Link>)}</p> : null}
         </section>
 

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { isLeftoverResult } from '@/lib/leftoverResult'
 
 const subscribeToNothing = () => () => {}
@@ -23,7 +24,14 @@ export function Notice({ message, error, inline = false, field = false }: { mess
   // After a reload the address still carries the last result. It is old news then.
   const leftover = useSyncExternalStore(subscribeToNothing, isLeftoverResult, () => false)
 
-  if (!text || leftover || dismissed === text) return null
+  // The result came with the address. Once the address moves on, to another record in the panel, the result is old too.
+  const address = useSearchParams()
+  const carried = Boolean(text) && address.get(error ? 'error' : 'message') === text
+  const [came, setCame] = useState(false)
+  if (carried && !came) setCame(true)
+  if (!carried && came && dismissed) setDismissed(null)
+
+  if (!text || leftover || dismissed === text || (came && !carried)) return null
   if (field) return <p ref={fieldNote} className="field-refusal" role={error ? 'alert' : 'status'}>{text}</p>
   return (
     <div className={`notice alert ${error ? 'alert-error' : 'alert-success'}${inline ? ' notice-inline' : ''}`} role={error ? 'alert' : 'status'}>

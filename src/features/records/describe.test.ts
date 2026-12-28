@@ -43,8 +43,8 @@ describe('a lead in the panel', () => {
 describe('a quotation in the panel', () => {
   const quotation = { id: 'q1', quotation_number: 3, customer_id: 'c1', owner_id: 'me', status: 'draft', discount_percent: 0, approval_status: 'not_required', valid_until: null } as unknown as Quotation
   const line = { id: 'x', quotation_id: 'q1', course_id: 'k', participant_count: 2, unit_price: 1000, list_price: 1000, currency: 'PHP', learning_type: 'classroom' } as unknown as QuotationLine
-  const show = (who: Profile, changes: Partial<Quotation> = {}, lines = [line]) =>
-    describeQuotation(who, { quotation: { ...quotation, ...changes }, seenAt: '2026-12-28T01:00:00Z', lines, courseName: new Map([['k', 'ISO']]), customer, contact: null, owner: null, order: null, rejection: null })
+  const show = (who: Profile, changes: Partial<Quotation> = {}, lines = [line], facts: Partial<Parameters<typeof describeQuotation>[1]> = {}) =>
+    describeQuotation(who, { quotation: { ...quotation, ...changes }, seenAt: '2026-12-28T01:00:00Z', lines, courseName: new Map([['k', 'ISO']]), customer, contact: null, owner: null, order: null, rejection: null, webshopTotal: null, ...facts })
 
   it('leads an empty draft to the full page, and submits a filled one', () => {
     expect(show(rep, {}, []).mainLink?.href).toBe('/sales/quotes/q1')
@@ -59,6 +59,39 @@ describe('a quotation in the panel', () => {
     expect(show(manager, waiting).actions.every((action) => action.hidden.seen_at === '2026-12-28T01:00:00Z')).toBe(true)
     expect(keys(show(manager, { ...waiting, owner_id: 'manager' }))).toEqual([])
     expect(keys(show(rep, waiting))).toEqual([])
+  })
+
+  it('names the discount and the missing list price beside the decision', () => {
+    const fact = (record: ReturnType<typeof show>, label: string) => record.facts.find((item) => item.label === label)?.value
+    const unlisted = { ...line, list_price: null } as QuotationLine
+    const cut = show(manager, { approval_status: 'pending', discount_percent: 15 }, [unlisted])
+    expect(fact(cut, 'Discount')).toMatch(/^15%, −.*300\.00$/)
+    expect(fact(cut, 'Against list price')).toBe('No approved list price')
+    expect(cut.lines?.rows[0].detail).toContain('no approved list price')
+    const mixed = show(manager, { approval_status: 'pending', discount_percent: 20 }, [line, unlisted])
+    expect(fact(mixed, 'Against list price')).toBe('20% below, not every line has a list price')
+    expect(mixed.lines?.rows[0].detail).toContain('net 20% below')
+    expect(fact(show(rep), 'Discount')).toBe('None')
+    expect(fact(show(rep), 'Against list price')).toBe('At or above')
+  })
+
+  it('warns when the webshop order adds up to another total, and leads a draft to the full page', () => {
+    const severe = (record: ReturnType<typeof show>) => record.warnings.filter((item) => item.severe).length
+    const draft = show(rep, {}, [line], { webshopTotal: 2500 })
+    expect(severe(draft)).toBe(1)
+    expect(keys(draft)).toEqual([])
+    expect(draft.mainLink?.href).toBe('/sales/quotes/q1')
+    expect(severe(show(manager, { approval_status: 'pending' }, [line], { webshopTotal: 2500 }))).toBe(1)
+    expect(severe(show(rep, {}, [line], { webshopTotal: 2000 }))).toBe(0)
+  })
+
+  it('says what the order will need, to the people who sell', () => {
+    const texts = (record: ReturnType<typeof show>) => record.warnings.map((item) => item.text.split('.')[0])
+    const facts = { customer: { ...customer, sap_customer_number: null } as Customer }
+    expect(texts(show(rep, { status: 'sent' }, [line], facts))).toEqual(['This customer has no SAP number', 'No customer contact yet'])
+    expect(texts(show(rep, { status: 'sent', contact_id: 'p' }))).toEqual([])
+    expect(texts(show(manager, { status: 'sent' }, [line], facts))).toEqual([])
+    expect(texts(show(rep, { status: 'expired' }, [line], facts))).toEqual([])
   })
 })
 
@@ -82,7 +115,7 @@ describe('an order in the panel', () => {
 
   it('names what an order still misses and leads Sales to the full page', () => {
     const draft = show(rep, { status: 'draft' })
-    expect(draft.warning?.text).toBe('Still missing: delivery notes.')
+    expect(draft.warnings.map((item) => item.text)).toEqual(['Still missing: delivery notes.'])
     expect(draft.mainLink).toEqual({ label: 'Prepare the order', href: '/sales/orders/o1' })
   })
 })

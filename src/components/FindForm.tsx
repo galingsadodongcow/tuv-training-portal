@@ -4,15 +4,25 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { matchPages, type JumpItem } from '@/features/search/match'
 
-// The pages of the signed-in person, read once per visit of the portal. The menu of another person reads its own.
-let pages: Promise<JumpItem[]> | null = null
-const read = (address: string, signal?: AbortSignal) => fetch(address, { signal, cache: 'no-store' }).then((answer) => (answer.ok ? answer.json() as Promise<{ items: JumpItem[] }> : { items: [] })).then((body) => body.items)
+async function read(address: string, signal?: AbortSignal): Promise<JumpItem[]> {
+  const answer = await fetch(address, { signal, cache: 'no-store' })
+  if (!answer.ok) throw new Error('The search did not answer.')
+  return (await answer.json() as { items: JumpItem[] }).items
+}
+
+// The pages of the signed-in person, read once per visit of the portal. The next person in the same tab reads their own,
+// and a failed read is tried again with the next words.
+let pages: { user: string; list: Promise<JumpItem[]> } | null = null
+function pagesOf(user: string): Promise<JumpItem[]> {
+  if (pages?.user !== user) pages = { user, list: read('/api/find').catch(() => { pages = null; return [] }) }
+  return pages.list
+}
 
 /**
  * The search field of the menu. It is a plain form, so the search works before the scripts of the page have loaded.
  * With them it offers pages, tasks and records while the person types. Ctrl K goes to the field from anywhere.
  */
-export function FindForm({ id, value }: { id: string; value?: string }) {
+export function FindForm({ id, user, value }: { id: string; user: string; value?: string }) {
   const router = useRouter()
   const listId = useId()
   const form = useRef<HTMLFormElement>(null)
@@ -41,15 +51,14 @@ export function FindForm({ id, value }: { id: string; value?: string }) {
     if (!asked) return
     const own = new AbortController()
     const wait = window.setTimeout(() => {
-      pages ??= read('/api/find').catch(() => { pages = null; return [] })
-      void pages.then((all) => { if (!own.signal.aborted) setShown((last) => ({ pages: matchPages(all, asked), records: last?.records ?? [], words: asked })) })
+      void pagesOf(user).then((all) => { if (!own.signal.aborted) setShown((last) => ({ pages: matchPages(all, asked), records: last?.records ?? [], words: asked })) })
       if (asked.length < 2) { setShown((last) => last ? { ...last, records: [] } : last); return }
       read(`/api/find?q=${encodeURIComponent(asked)}`, own.signal)
         .then((records) => setShown((last) => ({ pages: last?.words === asked ? last.pages : [], records, words: asked })))
         .catch(() => { if (!own.signal.aborted) setShown((last) => last ? { ...last, records: [] } : last) })
     }, 160)
     return () => { window.clearTimeout(wait); own.abort() }
-  }, [typed])
+  }, [typed, user])
 
   // Without words the effect above also stops its request.
   const close = () => { setTyped(''); setShown(null); setReached('') }
@@ -83,6 +92,10 @@ export function FindForm({ id, value }: { id: string; value?: string }) {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         event.preventDefault()
         close()
+        // A line can lead to another part of the same page. The menu of the phone then has to close by itself.
+        const own = event.currentTarget.closest('form')
+        own?.reset()
+        own?.closest('details')?.removeAttribute('open')
         router.push(item.href)
       }}>
       <span>{item.label}</span> <small>{item.detail}</small>

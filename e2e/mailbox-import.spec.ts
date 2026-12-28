@@ -70,6 +70,11 @@ test('a webshop order is imported, taken by a rep, quoted, and reassigned', asyn
   await melis.getByRole('button', { name: 'Create quote' }).click()
   await expect(melis.getByRole('region', { name: 'Commercial lines' })).toContainText('E-learning')
   await expect(melis.getByText('The webshop order total is ₱55,000.00 excluding VAT. This quotation adds up to ₱50,000.00.')).toBeVisible()
+  // The panel beside the list says the same and leads to the full page.
+  await melis.goto(`/sales?tab=quotations&open=quote:${new URL(melis.url()).pathname.split('/').pop()}`)
+  const quotePanel = melis.locator('.record-panel')
+  await expect(quotePanel).toContainText('The webshop order total is ₱55,000.00 excluding VAT.')
+  await expect(quotePanel.getByRole('link', { name: 'Compare on the full page' })).toBeVisible()
 
   // Rome reassigns after the quotation exists, and the quotation moves to the new owner.
   await rome.goto(leadPath)

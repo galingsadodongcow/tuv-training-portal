@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
+import { redirect, RedirectType } from 'next/navigation'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canApproveDiscount, canAssignLeads, canTakeLeads, canWriteSales } from '@/lib/permissions'
 import { customerReturnPath } from '@/features/customers/customer360'
@@ -19,7 +19,8 @@ type NoticeKind = 'message' | 'error'
 
 function finish(path: string, kind: NoticeKind, message: string): never {
   const separator = path.includes('?') ? '&' : '?'
-  redirect(`${path}${separator}${kind}=${encodeURIComponent(message)}`)
+  // The panel stays on its record, so its save adds no step for the Back button.
+  redirect(`${path}${separator}${kind}=${encodeURIComponent(message)}`, /[?&]open=/.test(path) ? RedirectType.replace : undefined)
 }
 
 function value(formData: FormData, key: string): string {

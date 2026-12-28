@@ -41,7 +41,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
       <FocusBox
         label="Approval kinds"
         figures={[{ key: 'all', label: 'All', value: items.length, href: '/approvals', current: !kind }, ...(Object.keys(APPROVAL_KINDS) as ApprovalKind[]).map((key) => ({ key, label: APPROVAL_KINDS[key], value: counts[key], href: `/approvals?kind=${key}`, current: key === kind }))]}
-        first={first ? { title: 'Decide first', what: first.number, context: first.title, why: first.detail, action: 'Review', href: first.href, open: openFromHref(first.href) ?? undefined } : undefined}
+        first={first ? { title: 'Decide first', what: `${APPROVAL_KINDS[first.kind]}, ${first.number}`, context: first.title, why: first.detail, action: 'Review', href: first.href, open: openFromHref(first.href) ?? undefined } : undefined}
       />
       <section className="workspace-section" aria-labelledby="approvals-title">
         <h2 id="approvals-title" className="sr-only">{kind ? APPROVAL_KINDS[kind] : 'Everything that waits'}</h2>
