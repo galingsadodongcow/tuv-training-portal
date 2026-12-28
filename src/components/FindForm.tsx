@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { matchPages, type JumpItem } from '@/features/search/match'
 
@@ -24,7 +24,8 @@ function pagesOf(user: string): Promise<JumpItem[]> {
  */
 export function FindForm({ id, user, value }: { id: string; user: string; value?: string }) {
   const router = useRouter()
-  const listId = useId()
+  // Made from the fixed id of the field. A generated id differs between the server and the browser on the test server.
+  const listId = `${id}-list`
   const form = useRef<HTMLFormElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const [typed, setTyped] = useState('')

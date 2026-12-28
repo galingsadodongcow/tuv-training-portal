@@ -295,6 +295,7 @@ begin
   update academy_v2.sales_form_requests set learning_type = 'classroom' where id = request;
   assert (academy_v2.sales_form_roster(request)) ->> 'session_id' = session_row::text, 'the classroom line is not the one';
   -- The session is cancelled and Operations books the line again. The names follow, once, and without the person who declined.
+  perform academy_v2.correct_participant((select participant_id from academy_v2.sales_form_participants where request_id = request and position = 1), '{"full_name":"Juan P. Rule","phone":"0917 000 0000"}', 'Name as on the ID card');
   perform academy_v2.transition_session(session_row, 'cancel', 'Trainer fell ill');
   roster := academy_v2.sales_form_roster(request);
   assert roster -> 'states' = '{"1":"session_cancelled","2":"session_cancelled","3":"session_cancelled"}', 'the names do not wait for a new session: ' || roster::text;
@@ -306,6 +307,9 @@ begin
   answer := academy_v2.register_sales_form_names(request);
   assert answer @> '{"registered":2,"waitlisted":0,"already":0}' and (answer ->> 'session_id')::uuid = next_session, 'the names did not follow to the new session: ' || answer::text;
   assert (academy_v2.sales_form_roster(request)) -> 'states' = '{"1":"registered","2":"registered","3":"cancelled"}', 'another state after the new session';
+  -- What Operations corrected on the first roster goes along, and not the text of the form.
+  assert exists (select 1 from academy_v2.participants where session_id = next_session and full_name = 'Juan P. Rule' and phone = '0917 000 0000' and email is not distinct from (
+    select x.email from academy_v2.participants x where x.session_id = session_row and x.full_name = 'Juan P. Rule')), 'the correction was lost on the new session';
   assert (academy_v2.register_sales_form_names(request)) @> '{"registered":0,"waitlisted":0,"already":0}', 'a second press added the names to the new session again';
   update academy_v2.orders set status = 'cancelled' where id = order_row;
   assert (academy_v2.sales_form_roster(request)) ->> 'problem' = 'This order is closed', 'a closed order takes names';
@@ -327,14 +331,16 @@ begin
     and (select count(*) from academy_v2.customer_billing b join academy_v2.inquiries i on i.customer_id = b.customer_id where i.id = second) = 1, 'the cover does not read the names or the billing details';
   reset role;
 
-  -- An archived company takes no request.
+  -- An archived company takes no request. A company with an open lead is not archived, so the lead closes first.
+  perform set_config('request.jwt.claims', json_build_object('sub', admin, 'role', 'authenticated')::text, true);
+  perform academy_v2.close_inquiry_lost(second, 'Rule check');
   update academy_v2.customers set status = 'archived' where name = 'Rule Form Company Three';
   refused := false;
   begin perform academy_v2.import_sales_form_request(base || jsonb_build_object('message_id', '<rule-0032-8@example>', 'fingerprint', repeat('8', 64), 'customer_name', 'rule form company three'), names, billing); exception when check_violation then refused := sqlerrm like 'This company is archived%'; end;
   assert refused, 'a request joined an archived company';
 
   -- The whole run left no name of a form and no tax number in the audit trail.
-  assert not exists (select 1 from academy_v2.audit_events where action not in ('participant.registered', 'participant.waitlisted') and details::text ~ '123-456-789|111-111-111|222-222-222|999-999-999|RULE-CERT-1|Juan Rule|Late Rule|Third Rule|Fourth Rule|Fifth Rule|shellfish|team@rule0032'), 'the audit trail holds personal or tax data';
+  assert not exists (select 1 from academy_v2.audit_events where action not in ('participant.registered', 'participant.waitlisted', 'participant.corrected') and details::text ~ '123-456-789|111-111-111|222-222-222|999-999-999|RULE-CERT-1|Juan Rule|Late Rule|Third Rule|Fourth Rule|Fifth Rule|shellfish|team@rule0032'), 'the audit trail holds personal or tax data';
   raise notice '0032 sales form: all checks passed';
 end;
 $$;

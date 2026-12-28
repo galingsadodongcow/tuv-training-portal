@@ -32,6 +32,8 @@ const OPEN_ORDER: SalesOrder['status'][] = ['draft', 'pending_operations', 'retu
 /** What is open for a customer, most pressing first. Empty when nothing needs a person. */
 export function customerAttention(facts: {
   sapNumber: string | null
+  /** TÜV Rheinland itself holds internal training. The record needs no SAP number and no contact. */
+  ownCompany?: boolean
   activeContacts: number
   inquiries: Pick<Inquiry, 'status' | 'follow_up_on'>[]
   quotations: Pick<Quotation, 'status' | 'approval_status'>[]
@@ -45,8 +47,8 @@ export function customerAttention(facts: {
   const waiting = facts.quotations.filter((item) => item.status === 'draft' || item.status === 'sent').length
   const openOrders = facts.orders.filter((item) => OPEN_ORDER.includes(item.status)).length
   const items: AttentionItem[] = []
-  if (!facts.sapNumber) items.push({ key: 'sap', count: 1, label: facts.orders.length ? 'SAP number missing, with orders on file' : 'SAP number missing', tab: 'overview', urgent: facts.orders.length > 0 })
-  if (facts.activeContacts === 0) items.push({ key: 'contact', count: 1, label: 'No active contact', tab: 'contacts', urgent: true })
+  if (!facts.sapNumber && !facts.ownCompany) items.push({ key: 'sap', count: 1, label: facts.orders.length ? 'SAP number missing, with orders on file' : 'SAP number missing', tab: 'overview', urgent: facts.orders.length > 0 })
+  if (facts.activeContacts === 0 && !facts.ownCompany) items.push({ key: 'contact', count: 1, label: 'No active contact', tab: 'contacts', urgent: true })
   if (overdue) items.push({ key: 'overdue', count: overdue, label: plural(overdue, 'overdue follow-up', 'overdue follow-ups'), tab: 'leads', urgent: true })
   if (openLeads.length) items.push({ key: 'leads', count: openLeads.length, label: plural(openLeads.length, 'open lead', 'open leads'), tab: 'leads', urgent: false })
   if (waiting) items.push({ key: 'quotations', count: waiting, label: plural(waiting, 'quotation waiting', 'quotations waiting'), tab: 'quotations', urgent: false })

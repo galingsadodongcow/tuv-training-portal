@@ -636,8 +636,12 @@ begin
   select o.customer_id into customer from academy_v2.order_lines l join academy_v2.orders o on o.id = l.order_id where l.id = target.target_line;
 
   perform 1 from academy_v2.sessions s where s.id = target.target_session for update;
+  -- After a cancelled session the record of the person counts, because Operations could have corrected it.
+  -- A record without an address was a shared address, or none, so the form decides again.
   for person in
-    select p.* from academy_v2.sales_form_participants p where p.request_id = p_request_id and academy_v2_private.form_name_waits(p.participant_id, target.target_session) order by p.position
+    select p.position, coalesce(x.full_name, p.full_name) as full_name, coalesce(lower(x.email), p.email) as email, x.phone
+    from academy_v2.sales_form_participants p left join academy_v2.participants x on x.id = p.participant_id
+    where p.request_id = p_request_id and academy_v2_private.form_name_waits(p.participant_id, target.target_session) order by p.position
   loop
     -- A person that Operations entered by hand, or that an earlier form brought, stays one record. The name decides on the
     -- seats of this order. Elsewhere the address has to fit too, because two people of one company can share a name.
@@ -658,7 +662,7 @@ begin
         where x.session_id = target.target_session and lower(x.email) = person.email and x.status not in ('cancelled', 'transferred')
       ) then null else person.email end;
       if address is distinct from person.email then shared := shared + 1; end if;
-      found_id := academy_v2_private.register_participant_v2(target.target_session, null, target.target_line, person.full_name, address);
+      found_id := academy_v2_private.register_participant_v2(target.target_session, null, target.target_line, person.full_name, address, person.phone);
       if (select x.status from academy_v2.participants x where x.id = found_id) = 'waitlisted' then waitlisted := waitlisted + 1; else registered := registered + 1; end if;
     end if;
     update academy_v2.sales_form_participants set participant_id = found_id where request_id = p_request_id and position = person.position;

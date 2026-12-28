@@ -16,12 +16,12 @@ describe('a lead in the panel', () => {
     describeLead(who, { lead: { ...lead, ...changes }, importKind: null, customer, contact: null, course: null, owner: null, quotation: null, order: null, sales: [{ id: 'me', full_name: 'User' }], today: '2026-12-28', ...facts })
 
   it('offers the owner the next step of each status', () => {
-    expect(keys(show(rep))).toEqual(['qualify', 'follow-up'])
-    expect(keys(show(rep, { status: 'qualified' }))).toEqual(['quote', 'follow-up'])
+    expect(keys(show(rep))).toEqual(['qualify', 'follow-up', 'lost'])
+    expect(keys(show(rep, { status: 'qualified' }))).toEqual(['quote', 'follow-up', 'lost'])
     expect(keys(show(rep, { status: 'lost' }))).toEqual([])
     // A webshop order is priced already and goes to the quotation at once.
-    expect(keys(show(rep, {}, { importKind: 'order' }))).toEqual(['quote', 'follow-up'])
-    expect(keys(show(rep, { channel: 'sales_form' }, { isRegistration: true }))).toEqual(['quote', 'follow-up'])
+    expect(keys(show(rep, {}, { importKind: 'order' }))).toEqual(['quote', 'follow-up', 'lost'])
+    expect(keys(show(rep, { channel: 'sales_form' }, { isRegistration: true }))).toEqual(['quote', 'follow-up', 'lost'])
   })
 
   it('offers a lead without an owner to be taken, and to be assigned by the supervisor', () => {
@@ -45,12 +45,21 @@ describe('a quotation in the panel', () => {
   const quotation = { id: 'q1', quotation_number: 3, customer_id: 'c1', owner_id: 'me', status: 'draft', discount_percent: 0, approval_status: 'not_required', valid_until: null } as unknown as Quotation
   const line = { id: 'x', quotation_id: 'q1', course_id: 'k', participant_count: 2, unit_price: 1000, list_price: 1000, currency: 'PHP', learning_type: 'classroom' } as unknown as QuotationLine
   const show = (who: Profile, changes: Partial<Quotation> = {}, lines = [line], facts: Partial<Parameters<typeof describeQuotation>[1]> = {}) =>
-    describeQuotation(who, { quotation: { ...quotation, ...changes }, seenAt: '2026-12-28T01:00:00Z', lines, courseName: new Map([['k', 'ISO']]), customer, contact: null, owner: null, order: null, rejection: null, webshopTotal: null, ...facts })
+    describeQuotation(who, { quotation: { ...quotation, ...changes }, seenAt: '2026-12-28T01:00:00Z', lines, courseName: new Map([['k', 'ISO']]), customer, contact: null, owner: null, order: null, rejection: null, webshopTotal: null, today: '2026-12-28', ...facts })
 
   it('leads an empty draft to the full page, and submits a filled one', () => {
     expect(show(rep, {}, []).mainLink?.href).toBe('/sales/quotes/q1')
     expect(keys(show(rep, {}, []))).toEqual([])
     expect(keys(show(rep))).toEqual(['submit'])
+  })
+
+  it('records a yes or a no of the customer, and says when the offer has expired', () => {
+    const sent = { status: 'sent', valid_until: '2026-12-28' } as Partial<Quotation>
+    expect(keys(show(rep, sent))).toEqual(['accept', 'decline'])
+    expect(show(rep, sent).badges[0].text).toBe('sent')
+    expect(show(rep, { ...sent, valid_until: '2026-12-27' }).badges[0].text).toBe('expired')
+    expect(keys(show(rep, { ...sent, valid_until: '2026-12-27' }))).toEqual(['accept', 'decline'])
+    expect(show(rep, { status: 'declined', closed_reason: 'Too expensive' }).facts).toContainEqual({ label: 'Declined because', value: 'Too expensive' })
   })
 
   it('lets a Manager decide a price, but never their own quotation', () => {

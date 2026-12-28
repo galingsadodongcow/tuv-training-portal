@@ -2,13 +2,13 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { isDateKey } from '@/features/delivery/calendar'
+import { currentManilaDate, isDateKey } from '@/features/delivery/calendar'
 import { parseAmount } from '@/features/pnl/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canApproveBids, canWriteSales } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 import type { Profile } from '@/types/auth'
-import { isDocumentUrl } from './rules'
+import { isDocumentUrl, isPastDue, PAST_DUE_WARNING } from './rules'
 
 const MESSAGES: Record<string, string> = {
   request_approval: 'Sent for approval.',
@@ -20,6 +20,8 @@ const MESSAGES: Record<string, string> = {
   lost: 'Request recorded as lost.',
   no_bid: 'Recorded as no bid.',
 }
+
+const pastDue = (dueOn: string) => isPastDue(dueOn, currentManilaDate()) ? ` ${PAST_DUE_WARNING}` : ''
 
 function finish(path: string, kind: 'message' | 'error', message: string): never {
   redirect(`${path}${path.includes('?') ? '&' : '?'}${kind}=${encodeURIComponent(message)}`)
@@ -61,7 +63,7 @@ export async function createBidAction(formData: FormData) {
   })
   if (error || !data) finish('/rfq?new=1', 'error', error ? databaseMessage(error) : 'The request could not be saved.')
   refresh('/rfq')
-  finish(`/rfq/${String(data)}`, 'message', 'Request recorded. Prepare the response next.')
+  finish(`/rfq/${String(data)}`, 'message', `Request recorded. Prepare the response next.${pastDue(dueOn)}`)
 }
 
 export async function saveBidResponseAction(formData: FormData) {
@@ -87,7 +89,7 @@ export async function saveBidResponseAction(formData: FormData) {
   })
   if (error) finish(path, 'error', databaseMessage(error))
   refresh(path)
-  if (value(formData, 'step') !== 'request') finish(path, 'message', 'Response saved.')
+  if (value(formData, 'step') !== 'request') finish(path, 'message', `Response saved.${pastDue(dueOn)}`)
   // The approval covers what is on the screen, so the save above comes first. It moves the version on by one.
   const asked = await supabase.rpc('transition_bid_request', { p_request_id: id, p_action: 'request_approval', p_version: Number(value(formData, 'version')) + 1, p_reason: null })
   if (asked.error) finish(path, 'error', `The response is saved. The approval is not requested yet. ${databaseMessage(asked.error)}`)

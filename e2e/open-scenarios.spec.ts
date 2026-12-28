@@ -123,7 +123,7 @@ test('damaged participant files are refused with the reason, and a cancelled per
   await ops.goto(`${path}?tab=participants`)
   const person = ops.getByRole('region', { name: 'Participant roster' }).getByRole('row').filter({ hasText: name })
   await person.locator('summary', { hasText: 'Cancel' }).click()
-  await person.locator('[name="reason"]').fill('Cancelled by the customer')
+  await person.locator('form').filter({ has: ops.getByRole('button', { name: /Cancel/ }) }).locator('[name="reason"]').fill('Cancelled by the customer')
   await person.getByRole('button', { name: /Cancel/ }).click()
   await expect(person.locator('.workflow-status')).toHaveText(/cancelled/i)
   await ops.goto(`${path}/import`)

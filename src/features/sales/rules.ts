@@ -146,16 +146,27 @@ export function leadNextStep(inquiry: Pick<Inquiry, 'status' | 'owner_id'>, fact
   return { text: 'Create the quotation.', holder: 'Sales' }
 }
 
-export function quotationNextStep(quotation: Pick<Quotation, 'status' | 'approval_status'>, facts: { lineCount: number; hasOrder: boolean }): NextStep {
+/** The status a person reads. A sent quotation is expired from the day after its validity date. The record itself stays sent, so a late yes still counts. */
+export function shownQuotationStatus(quotation: Pick<Quotation, 'status' | 'valid_until'>, today: string): Quotation['status'] {
+  return quotation.status === 'sent' && quotation.valid_until && quotation.valid_until < today ? 'expired' : quotation.status
+}
+
+export function quotationNextStep(quotation: Pick<Quotation, 'status' | 'approval_status' | 'valid_until'>, facts: { lineCount: number; hasOrder: boolean; today: string }): NextStep {
   if (quotation.approval_status === 'pending') return { text: 'Decide the price of this quotation.', holder: 'Manager' }
   if (quotation.status === 'draft') {
     if (facts.lineCount === 0) return { text: 'Add at least one course line.', holder: 'Sales' }
     if (quotation.approval_status === 'rejected') return { text: 'Raise the net price to within 10% of the list price, then submit again.', holder: 'Sales' }
     return { text: 'Submit the quotation.', holder: 'Sales' }
   }
-  if (quotation.status === 'sent') return { text: 'Wait for the customer, then record the acceptance.', holder: 'Customer' }
+  if (shownQuotationStatus(quotation, facts.today) === 'expired' && quotation.status === 'sent') return { text: 'The validity date has passed. Ask the customer, then record the acceptance or the decline.', holder: 'Sales' }
+  if (quotation.status === 'sent') return { text: 'Wait for the customer, then record the acceptance or the decline.', holder: 'Customer' }
   if (quotation.status === 'accepted') return facts.hasOrder ? { text: 'Follow the order.', holder: null } : { text: 'Create the order.', holder: 'Sales' }
   return { text: `${quotation.status === 'declined' ? 'Declined' : 'Expired'}. No step is open.`, holder: null }
+}
+
+/** True when a session of the order was cancelled and the line holds no other seat yet. */
+export function lostItsSession(lines: { id: string; session_id: string | null }[], sessions: { id: string; status: string }[], reservations: { order_line_id: string; status: string }[]): boolean {
+  return lines.some((line) => sessions.some((item) => item.id === line.session_id && item.status === 'cancelled') && !reservations.some((item) => item.order_line_id === line.id && item.status !== 'released'))
 }
 
 export function orderNextStep(order: Pick<SalesOrder, 'status'>, lostSession = false): NextStep {

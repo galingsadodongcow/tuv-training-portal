@@ -620,6 +620,24 @@ export async function issueCertificateAction(formData: FormData) {
   finish(returnPath, 'message', `Certificate ${String(data)} issued.`)
 }
 
+export async function correctParticipantAction(formData: FormData) {
+  const sessionId = value(formData, 'session_id')
+  const returnPath = sessionPath(formData, sessionId)
+  await requireDeliveryManager(returnPath)
+  // Only what the person changed is sent, so the correction of a colleague stays.
+  const clean: Record<string, (typed: string) => string> = { full_name: tidyName, email: (typed) => typed.toLowerCase(), phone: (typed) => typed }
+  const changes = Object.fromEntries(Object.entries(clean).map(([key, tidy]) => [key, tidy(value(formData, key)), value(formData, `seen_${key}`)] as const).filter(([, now, before]) => now !== before).map(([key, now]) => [key, now]))
+  if (!Object.keys(changes).length) finish(returnPath, 'message', 'Nothing was changed.')
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('correct_participant', { p_participant_id: value(formData, 'participant_id'), p_changes: changes, p_reason: value(formData, 'reason') })
+  if (error) finish(returnPath, 'error', databaseMessage(error))
+  refreshSession(sessionId)
+  const result = data as { certificate: 'none' | 'reissued' | 'waiting_for_signoff'; old_number: string | null; new_number: string | null }
+  finish(returnPath, 'message', result.certificate === 'reissued' ? `Details corrected. Certificate ${result.old_number} is revoked. The new certificate is ${result.new_number}. Send the new one to the participant.`
+    : result.certificate === 'waiting_for_signoff' ? `Details corrected. Certificate ${result.old_number} is revoked. Ask a Manager to sign off the certificates again, then issue the new one.`
+    : 'Details corrected. The reason is in the audit trail.')
+}
+
 export async function revokeCertificateAction(formData: FormData) {
   const sessionId = value(formData, 'session_id')
   const returnPath = sessionPath(formData, sessionId)

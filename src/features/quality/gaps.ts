@@ -69,7 +69,7 @@ export function dataGaps(data: QualityData, today: string): Gaps {
   const openOrders = Map.groupBy(data.orders.filter((item) => !CLOSED_ORDER.includes(item.status)), (item) => item.customer_id)
   const live = data.customers.filter((item) => item.status === 'active')
   const customers = live
-    .filter((item) => !item.sap_customer_number?.trim())
+    .filter((item) => !item.sap_customer_number?.trim() && !item.is_own_company)
     .map((item): CustomerGap => ({ id: item.id, name: item.name, sample: isSample(item.name), openOrders: openOrders.get(item.id)?.length ?? 0 }))
     .sort((a, b) => Number(a.sample) - Number(b.sample) || b.openOrders - a.openOrders || a.name.localeCompare(b.name))
   return { sessions: upcoming, courses, customers, activeCustomers: live.length, activeCourses: active.length }

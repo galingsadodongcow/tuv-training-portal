@@ -96,14 +96,14 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             const href = `/customers/${customer.id}`
             // One step per company: the gap that blocks work first, then the open work.
             const step = !customer.sap_customer_number && orders > 0 && mayWrite ? <Link className="table-link" href={`${href}?edit=sap#sap-title`}>Add SAP number</Link>
-              : activeContacts === 0 && mayWrite && rowStage !== 'archived' ? <Link className="table-link" href={`${href}?tab=contacts&add=contact#tab-title`}>Add a contact</Link>
+              : activeContacts === 0 && !customer.is_own_company && mayWrite && rowStage !== 'archived' ? <Link className="table-link" href={`${href}?tab=contacts&add=contact#tab-title`}>Add a contact</Link>
               : leads === 1 && onlyLead ? <Link className="table-link" href={`/leads/${onlyLead}`} data-open={`lead:${onlyLead}`}>Open lead</Link>
               : leads > 0 ? <Link className="table-link" href={`${href}?tab=leads#tab-title`}>{`${leads} open leads`}</Link>
               : null
             return <tr key={customer.id} data-open={`customer:${customer.id}`}>
               <td className="cell-open"><OpenButton open={`customer:${customer.id}`} label={customer.name} /></td>
               <td data-label="Customer"><Link className="cell-title table-link" href={href}>{customer.name}</Link><span className="cell-subtitle">{customer.email_domain ?? 'No domain recorded'}{customer.first_contact ? ` · ${customer.first_contact}` : ''}</span></td>
-              <td data-label="SAP number" className="col-extra">{customer.sap_customer_number ? <span className="code">{customer.sap_customer_number}</span> : <span className="muted">Not recorded</span>}</td>
+              <td data-label="SAP number" className="col-extra">{customer.sap_customer_number ? <span className="code">{customer.sap_customer_number}</span> : <span className="muted">{customer.is_own_company ? 'Not needed' : 'Not recorded'}</span>}</td>
               <td data-label="Industry" className="col-extra">{customer.industry ?? <span className="muted">—</span>}</td>
               <td data-label="Contacts" className="col-extra">{activeContacts}</td>
               <td data-label="Open leads">{leads}</td>

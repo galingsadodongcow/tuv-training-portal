@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { displayBidNumber, dueLabel, isDocumentUrl, isOpenBid, salesNextStep, winRate } from './rules'
+import { displayBidNumber, dueLabel, isDocumentUrl, isOpenBid, isPastDue, salesNextStep, winRate } from './rules'
 
 describe('RFQ and RFP rules', () => {
   it('numbers a request by its kind', () => {
@@ -31,5 +31,11 @@ describe('RFQ and RFP rules', () => {
     expect(isDocumentUrl('https://files.example.com/bid.pdf')).toBe(true)
     expect(isDocumentUrl('javascript:alert(1)')).toBe(false)
     expect(isDocumentUrl('http://files.example.com')).toBe(false)
+  })
+
+  it('warns about a due date in the past, not about today', () => {
+    expect(isPastDue('2026-12-30', '2026-12-31')).toBe(true)
+    expect(isPastDue('2026-12-31', '2026-12-31')).toBe(false)
+    expect(isPastDue('', '2026-12-31')).toBe(false)
   })
 })

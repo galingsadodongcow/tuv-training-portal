@@ -7,6 +7,7 @@ import { notFound, redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { saveBidResponseAction, transitionBidAction } from '@/features/bids/actions'
 import { getBidRequests } from '@/features/bids/queries'
+import { DueDateField } from '@/features/bids/DueDateField'
 import { BID_STATUS_LABELS, displayBidNumber, dueLabel, bidNextStep } from '@/features/bids/rules'
 import { NextStepBar } from '@/features/sales/RecordParts'
 import { formatSessionDate } from '@/features/delivery/rules'
@@ -73,7 +74,7 @@ export default async function BidPage({
             <div className="field-grid">
               <label className="field field-wide"><span>Scope</span><textarea name="scope" rows={4} minLength={5} maxLength={2000} required defaultValue={bid.scope} /></label>
               <label className="field"><span>Response amount</span><input name="response_amount" inputMode="decimal" placeholder="450,000.00" defaultValue={bid.response_amount ?? ''} /></label>
-              <label className="field"><span>Due date</span><input name="due_on" type="date" required defaultValue={bid.due_on} /></label>
+              <DueDateField today={today} defaultValue={bid.due_on} />
               <label className="field"><span>Customer reference <small>optional</small></span><input name="customer_reference" minLength={2} maxLength={100} defaultValue={bid.customer_reference ?? ''} /></label>
               <label className="field"><span>Document link <small>optional</small></span><input name="document_url" type="url" maxLength={1000} placeholder="https://" defaultValue={bid.document_url ?? ''} /></label>
             </div>

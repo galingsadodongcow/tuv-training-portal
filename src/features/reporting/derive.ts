@@ -1,6 +1,7 @@
 import type { CommercialWorkspace, Inquiry, OrderStatus } from '@/features/sales/types'
 import type { DeliveryScheduleBlock, DeliverySession, DeliveryWorkspace, Participant } from '@/features/delivery/types'
-import { manilaDateKey, sessionDateKey } from '../delivery/calendar'
+import { currentManilaDate, manilaDateKey, sessionDateKey } from '../delivery/calendar'
+import { shownQuotationStatus } from '../sales/rules'
 import type {
   CoursePerformanceRow,
   ManagementReport,
@@ -81,6 +82,7 @@ export function buildManagementReport(
   commercial: Pick<CommercialWorkspace, 'inquiries' | 'orderLines' | 'orders' | 'profiles' | 'quotationLines' | 'quotations' | 'reservations'>,
   delivery: DeliveryWorkspace,
   filters: ReportingFilters,
+  today = currentManilaDate(),
 ): ManagementReport {
   // How an order line reaches a session: the line names the session, a seat reservation joins them,
   // or the session was created for the line or for the order (private training).
@@ -295,7 +297,7 @@ export function buildManagementReport(
     followUps,
     followUpTotal: toFollowUp.length,
     funnel: (['new', 'qualified', 'quoted', 'won', 'lost'] as const).map((key) => ({ key, label: key.charAt(0).toUpperCase() + key.slice(1), count: inquiries.filter((inquiry) => inquiry.status === key).length })),
-    quotes: (['draft', 'sent', 'accepted', 'declined', 'expired'] as const).map((key) => ({ key, label: key.charAt(0).toUpperCase() + key.slice(1), count: quotations.filter((quotation) => quotation.status === key).length })),
+    quotes: (['draft', 'sent', 'accepted', 'declined', 'expired'] as const).map((key) => ({ key, label: key.charAt(0).toUpperCase() + key.slice(1), count: quotations.filter((quotation) => shownQuotationStatus(quotation, today) === key).length })),
     sessionStatus: (['scheduled', 'open', 'in_progress', 'completed', 'cancelled'] as const).map((key) => ({ key, label: (key.charAt(0).toUpperCase() + key.slice(1)).replaceAll('_', ' '), count: sessions.filter((session) => session.status === key).length })),
     owners: ownerRows(inquiries, commercial.profiles),
     committedOrders: committedOrderIds.size,

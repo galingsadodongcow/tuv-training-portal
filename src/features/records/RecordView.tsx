@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useFormStatus } from 'react-dom'
 import Link from 'next/link'
 import { ActionForm } from '@/components/ui/ActionForm'
@@ -10,14 +10,14 @@ import { SubmitButton } from '@/components/ui/SubmitButton'
 import { listAddress } from '@/lib/listMemory'
 import {
   assignInquiryAction, claimInquiryAction, convertQuotationAction, createQuotationAction, qualifyInquiryAction, transitionOrderAction,
-  transitionQuotationAction, updateFollowUpAction, updateSapNumberAction,
+  transitionQuotationAction, updateFollowUpAction, updateSapNumberAction, closeLeadAction,
 } from '@/features/sales/actions'
 import type { PanelAction, PanelField, PanelForm, RecordDetail } from './describe'
 import { openFromHref, recordHref, type OpenRecord } from './open'
 
 const SAVES: Record<PanelForm, (formData: FormData) => Promise<void>> = {
   take: claimInquiryAction, assign: assignInquiryAction, qualify: qualifyInquiryAction, quote: createQuotationAction, 'follow-up': updateFollowUpAction,
-  quotation: transitionQuotationAction, convert: convertQuotationAction, order: transitionOrderAction, sap: updateSapNumberAction,
+  quotation: transitionQuotationAction, convert: convertQuotationAction, order: transitionOrderAction, sap: updateSapNumberAction, 'close-lead': closeLeadAction,
 }
 
 function Field({ field }: { field: PanelField }) {
@@ -108,7 +108,8 @@ export default function RecordView({ open, address, onClose, onShow, onPlaced, o
   useEffect(() => { carried = null }, [])
   const onSaved = () => {
     carried = shown && { ...shown, old: true }
-    setSaves((count) => count + 1)
+    // Part of the same change as the answer. On its own it would draw the sent form once more, which React reports as an error.
+    startTransition(() => setSaves((count) => count + 1))
   }
 
   // Read again for another record, after a save here, and after a save in the list.

@@ -36,7 +36,7 @@ export async function getCommercialWorkspace(...parts: CommercialPart[]): Promis
     return data ? { data, error: null } : inPages()
   }
   const reads: Record<CommercialPart, () => PromiseLike<{ data: unknown; error: unknown }>> = {
-    customers: () => whole('customers', () => fetchAll((from, to) => supabase.from('customers').select('id, name, email_domain, industry, address, sap_customer_number, status').order('name').order('id').range(from, to))),
+    customers: () => whole('customers', () => fetchAll((from, to) => supabase.from('customers').select('id, name, email_domain, industry, address, sap_customer_number, status, is_own_company').order('name').order('id').range(from, to))),
     contacts: () => fetchAll((from, to) => supabase.from('contacts').select('id, customer_id, full_name, job_title, email, phone, is_active').order('full_name').order('id').range(from, to)),
     inquiries: () => whole('inquiries', () => fetchAll((from, to) => supabase.from('inquiries').select('id, inquiry_number, customer_id, contact_id, course_id, owner_id, channel, status, requirement_summary, participant_estimate, next_action, follow_up_on, created_at').order('created_at', { ascending: false }).order('id').range(from, to))),
     quotations: () => whole('quotations', async () => {
@@ -72,7 +72,7 @@ export interface CustomerDirectoryData {
 export async function getCustomerDirectoryData(): Promise<CustomerDirectoryData> {
   const supabase = await createClient()
   const [customers, contacts, inquiries, orders] = await Promise.all([
-    fetchAll((from, to) => supabase.from('customers').select('id, name, email_domain, industry, address, sap_customer_number, status').order('name').order('id').range(from, to)),
+    fetchAll((from, to) => supabase.from('customers').select('id, name, email_domain, industry, address, sap_customer_number, status, is_own_company').order('name').order('id').range(from, to)),
     fetchAll((from, to) => supabase.from('contacts').select('id, customer_id, full_name, job_title, email, phone, is_active').order('full_name').order('id').range(from, to)),
     fetchAll((from, to) => supabase.from('inquiries').select('id, customer_id, status').order('created_at', { ascending: false }).order('id').range(from, to)),
     fetchAll((from, to) => supabase.from('orders').select('id, customer_id').order('created_at', { ascending: false }).order('id').range(from, to)),
@@ -98,7 +98,7 @@ export async function getWaitingOrderCount(): Promise<number> {
 /** Every company with the fields the duplicate check reads. Asked for only while a new company is being typed. */
 export async function getCustomerNames(): Promise<Customer[]> {
   const supabase = await createClient()
-  const { data, error } = await fetchAll((from, to) => supabase.from('customers').select('id, name, email_domain, industry, address, sap_customer_number, status').order('name').order('id').range(from, to))
+  const { data, error } = await fetchAll((from, to) => supabase.from('customers').select('id, name, email_domain, industry, address, sap_customer_number, status, is_own_company').order('name').order('id').range(from, to))
   if (error) throw new Error('The companies could not be loaded.')
   return (data ?? []) as Customer[]
 }

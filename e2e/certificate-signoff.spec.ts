@@ -73,7 +73,7 @@ test('missed time waits for the manager, and no certificate is issued before the
   let customerName = ''
   for (const name of ['Signoff Full Days', 'Signoff Missed Time']) {
     await admin.goto(`${path}?tab=participants`)
-    const add = admin.locator('form', { hasText: 'Full name' })
+    const add = admin.locator('form', { hasText: 'Add to roster' })
     const customer = add.locator('select[name="customer_id"]')
     await customer.selectOption({ index: 1 })
     customerName = (await customer.locator('option').nth(1).innerText()).trim()

@@ -118,3 +118,6 @@ export function sessionRoomLimit(blocks: { venue_id: string; room_id: string | n
 export function isConfirmedSession(session: Pick<DeliverySession, 'publication_status' | 'go_status' | 'status'>): boolean {
   return session.publication_status === 'published' || session.go_status === 'go' || session.status === 'open'
 }
+
+/** The choice for own staff on an internal session. The database puts them on the one record of TÜV Rheinland. */
+export const OWN_STAFF = 'TÜV Rheinland, own staff'

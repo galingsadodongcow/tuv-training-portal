@@ -5,13 +5,13 @@ import { customerAttention, customerReturnPath } from '../customers/customer360'
 import { customerStage, STAGE_LABELS } from '../customers/customerList'
 import {
   APPROVAL_BASIS_TEXT, canReassignInquiry, differsFromWebshop, displayNumber, isOverdueInquiry, isUnassignedLead, LEAD_CHANNELS, leadNextStep, lineDiscount, orderNextStep,
-  quotationNextStep, quotationPricing, quotationTotals, totalsByCurrency, type NextStep,
+  quotationNextStep, quotationPricing, quotationTotals, shownQuotationStatus, totalsByCurrency, type NextStep,
 } from '../sales/rules'
 import type { Contact, Customer, Inquiry, Quotation, QuotationLine, SalesOrder } from '../sales/types'
 import { recordHref, type OpenRecord } from './open'
 
 /** The saves the panel offers. Each name stands for one server action, which checks the person and the record again. */
-export type PanelForm = 'take' | 'assign' | 'qualify' | 'quote' | 'follow-up' | 'quotation' | 'convert' | 'order' | 'sap'
+export type PanelForm = 'take' | 'assign' | 'qualify' | 'quote' | 'follow-up' | 'quotation' | 'convert' | 'order' | 'sap' | 'close-lead'
 
 export interface PanelField {
   name: string
@@ -115,6 +115,7 @@ export function describeLead(profile: Profile, facts: {
       { name: 'follow_up_on', label: 'Follow-up date', type: 'date', value: lead.follow_up_on ?? '' },
     ],
   })
+  if (mayWork && open) actions.push({ key: 'lost', form: 'close-lead', label: 'Close as lost', hidden, fields: [{ ...REASON, label: 'Reason', max: 1000 }], under: 'Close this lead as lost' })
   const mayOpenQuote = canViewSales(profile.role) || canApproveDiscount(profile)
   const links: PanelLink[] = [
     ...(quotation && mayOpenQuote ? [{ label: `Open ${displayNumber('Q', quotation.quotation_number)}`, href: recordHref({ kind: 'quote', id: quotation.id }) }] : []),
@@ -137,6 +138,7 @@ export function describeLead(profile: Profile, facts: {
       { label: 'Course', value: facts.course ? `${facts.course.code} · ${facts.course.title}` : isOrder ? 'See the webshop order' : 'To confirm' },
       { label: 'Participants', value: lead.participant_estimate ? String(lead.participant_estimate) : isOrder ? 'See the webshop order' : 'Not recorded' },
       ...contactFacts(facts.contact),
+      ...(lead.closed_reason ? [{ label: 'Closed because', value: lead.closed_reason }] : []),
     ],
     text: { label: 'Requirement', value: lead.requirement_summary },
     actions: inOrder(actions), links,
@@ -166,6 +168,7 @@ export function describeQuotation(profile: Profile, facts: {
   rejection: { reason: string } | null
   /** The total of the webshop order behind this quotation, without VAT. Null when there is none. */
   webshopTotal: number | null
+  today: string
 }): RecordDetail {
   const { quotation, lines, order, customer } = facts
   const mayEdit = canWriteSales(profile)
@@ -183,12 +186,14 @@ export function describeQuotation(profile: Profile, facts: {
   const differs = differsFromWebshop(facts.webshopTotal, subtotal)
   if (mayEdit && quotation.status === 'draft' && quotation.approval_status !== 'pending' && lines.length && !lacksReason && !differs) actions.push({ key: 'submit', form: 'quotation', label: 'Submit quotation', hidden: { ...hidden, transition: 'submit' }, main: quotation.approval_status !== 'rejected' })
   if (mayEdit && quotation.status === 'sent') actions.push({ key: 'accept', form: 'quotation', label: 'Record customer acceptance', hidden: { ...hidden, transition: 'accept' }, main: true })
+  if (mayEdit && quotation.status === 'sent') actions.push({ key: 'decline', form: 'quotation', label: 'Record as declined', hidden: { ...hidden, transition: 'decline' }, fields: [{ ...REASON, label: 'Reason', max: 1000 }], under: 'The customer declined' })
   if (mayEdit && quotation.status === 'accepted' && !order) actions.push({ key: 'convert', form: 'convert', label: 'Create order', hidden, main: true })
   if (mayDecide && !lacksReason) actions.push({ key: 'approve', form: 'quotation', label: 'Approve and issue', hidden: { ...hidden, transition: 'approve', seen_at: facts.seenAt ?? '' }, main: true })
   if (mayDecide) actions.push({ key: 'reject', form: 'quotation', label: 'Reject price', hidden: { ...hidden, transition: 'reject', seen_at: facts.seenAt ?? '' }, fields: [{ ...REASON, label: 'Rejection reason' }], under: 'Reject this price' })
   const draftNeedsPage = mayEdit && quotation.status === 'draft' && quotation.approval_status !== 'pending' && !actions.some((item) => item.main)
   const priceNote = quotation.approval_status === 'rejected' && facts.rejection ? `Rejected: ${facts.rejection.reason}`
     : quotation.approval_status === 'pending' ? `${APPROVAL_BASIS_TEXT[pricing.basis === 'within_limit' ? 'discount_above_limit' : pricing.basis]}${quotation.complimentary_reason ? ` Reason given: ${quotation.complimentary_reason}` : lacksReason ? ' The reason is still missing.' : ''}` : null
+  const status = shownQuotationStatus(quotation, facts.today)
   const mayContinue = ['draft', 'sent', 'accepted'].includes(quotation.status)
   const listed = lines.some((line) => lineDiscount(line, discount) !== null)
   const belowList = (line: QuotationLine) => {
@@ -199,10 +204,10 @@ export function describeQuotation(profile: Profile, facts: {
   return {
     kind: 'quote', id: quotation.id, number: displayNumber('Q', quotation.quotation_number), title: facts.customer?.name ?? 'Quotation',
     badges: [
-      { text: quotation.status, status: quotation.status },
+      { text: status, status },
       ...(quotation.approval_status === 'not_required' ? [] : [{ text: quotation.approval_status === 'pending' ? 'Price waits for approval' : `Price ${quotation.approval_status}`, status: quotation.approval_status }]),
     ],
-    step: quotationNextStep(quotation, { lineCount: lines.length, hasOrder: Boolean(order) }),
+    step: quotationNextStep(quotation, { lineCount: lines.length, hasOrder: Boolean(order), today: facts.today }),
     warnings: [
       ...(differs ? [{ text: `The webshop order total is ${money(facts.webshopTotal!)} excluding VAT. This quotation adds up to ${money(subtotal)}. A course missing from the catalogue is not added automatically.`, link: { label: 'Compare on the full page', href: page }, severe: true }] : []),
       ...(priceNote ? [{ text: priceNote }] : []),
@@ -217,6 +222,7 @@ export function describeQuotation(profile: Profile, facts: {
       { label: 'Discount', value: discount > 0 ? [`${discount}%`, ...totals.map((sum) => `−${money(sum.discount, sum.currency)}`)].join(', ') : 'None' },
       ...(lines.length ? [{ label: 'Against list price', value: listed ? `${pricing.effective > 0 ? `${pricing.effective}% below` : 'At or above'}${pricing.missingReference ? ', not every line has a list price' : ''}` : 'No approved list price' }] : []),
       ...contactFacts(facts.contact),
+      ...(quotation.closed_reason ? [{ label: 'Declined because', value: quotation.closed_reason }] : []),
     ],
     lines: { label: 'Course lines', empty: 'No course line yet.', rows: lineRows(lines, facts.courseName, belowList), total: totals.map((sum) => money(sum.total, sum.currency)).join(' + ') || undefined },
     actions: inOrder(actions),
@@ -275,7 +281,7 @@ export function describeCustomer(profile: Profile, facts: {
   customer: Customer
   contacts: Contact[]
   leads: Pick<Inquiry, 'id' | 'inquiry_number' | 'status' | 'requirement_summary' | 'follow_up_on'>[]
-  quotations: Pick<Quotation, 'id' | 'quotation_number' | 'status' | 'approval_status'>[]
+  quotations: Pick<Quotation, 'id' | 'quotation_number' | 'status' | 'approval_status' | 'valid_until'>[]
   orders: Pick<SalesOrder, 'id' | 'order_number' | 'status'>[]
   today: string
 }): RecordDetail {
@@ -284,11 +290,11 @@ export function describeCustomer(profile: Profile, facts: {
   const mayOpenQuote = canViewSales(profile.role) || canApproveDiscount(profile)
   const active = facts.contacts.filter((item) => item.is_active)
   const stage = customerStage(customer, facts.orders.length)
-  const attention = customerAttention({ sapNumber: customer.sap_customer_number, activeContacts: active.length, inquiries: facts.leads, quotations: facts.quotations, orders: facts.orders, upcomingSessions: 0, today: facts.today })
+  const attention = customerAttention({ sapNumber: customer.sap_customer_number, ownCompany: customer.is_own_company, activeContacts: active.length, inquiries: facts.leads, quotations: facts.quotations, orders: facts.orders, upcomingSessions: 0, today: facts.today })
   // What is open now. The full page holds the history.
   const rows = [
     ...facts.leads.filter((item) => !['won', 'lost'].includes(item.status)).map((item) => ({ title: displayNumber('INQ', item.inquiry_number), detail: `${item.status} · ${item.requirement_summary.length > 70 ? `${item.requirement_summary.slice(0, 70)}…` : item.requirement_summary}`, href: recordHref({ kind: 'lead', id: item.id }) })),
-    ...facts.quotations.filter((item) => ['draft', 'sent'].includes(item.status)).map((item) => ({ title: displayNumber('Q', item.quotation_number), detail: `Quotation · ${item.approval_status === 'pending' ? 'price waits for approval' : item.status}`, href: mayOpenQuote ? recordHref({ kind: 'quote', id: item.id }) : undefined })),
+    ...facts.quotations.filter((item) => ['draft', 'sent'].includes(item.status)).map((item) => ({ title: displayNumber('Q', item.quotation_number), detail: `Quotation · ${item.approval_status === 'pending' ? 'price waits for approval' : shownQuotationStatus(item, facts.today)}`, href: mayOpenQuote ? recordHref({ kind: 'quote', id: item.id }) : undefined })),
     ...facts.orders.filter((item) => !['completed', 'cancelled'].includes(item.status)).map((item) => ({ title: displayNumber('ORD', item.order_number), detail: `Order · ${words(item.status)}`, href: recordHref({ kind: 'order', id: item.id }) })),
   ]
   return {
@@ -299,7 +305,7 @@ export function describeCustomer(profile: Profile, facts: {
     ],
     step: null, warnings: [],
     facts: [
-      { label: 'SAP number', value: customer.sap_customer_number ?? 'Not recorded' },
+      { label: 'SAP number', value: customer.sap_customer_number ?? (customer.is_own_company ? 'Not needed, own company' : 'Not recorded') },
       { label: 'Industry', value: customer.industry ?? 'Not recorded' },
       { label: 'Email domain', value: customer.email_domain ?? 'Not recorded' },
       ...contactFacts(active[0] ?? null),
@@ -307,7 +313,7 @@ export function describeCustomer(profile: Profile, facts: {
       ...(customer.address ? [{ label: 'Address', value: customer.address }] : []),
     ],
     lines: { label: 'Open now', empty: 'Nothing is open for this customer.', rows: rows.slice(0, 8), total: rows.length > 8 ? `${rows.length - 8} more on the full page` : undefined },
-    actions: mayWrite && !customer.sap_customer_number && stage !== 'archived' ? [{ key: 'sap', form: 'sap', label: 'Save SAP number', hidden: { customer_id: customer.id }, main: facts.orders.length > 0, fields: [{ name: 'sap_customer_number', label: 'SAP customer number', type: 'text', required: true, pattern: '[0-9]{5,10}', hint: '5 to 10 digits' }], under: facts.orders.length ? undefined : 'Add the SAP number' }] : [],
+    actions: mayWrite && !customer.sap_customer_number && !customer.is_own_company && stage !== 'archived' ? [{ key: 'sap', form: 'sap', label: 'Save SAP number', hidden: { customer_id: customer.id }, main: facts.orders.length > 0, fields: [{ name: 'sap_customer_number', label: 'SAP customer number', type: 'text', required: true, pattern: '[0-9]{5,10}', hint: '5 to 10 digits' }], under: facts.orders.length ? undefined : 'Add the SAP number' }] : [],
     links: mayWrite && stage !== 'archived' ? [
       { label: 'New inquiry', href: `/sales?new=1&customer=${customer.id}` },
       ...(active.length ? [] : [{ label: 'Add a contact', href: `${customerReturnPath(customer.id, 'contacts')}&add=contact#tab-title` }]),
