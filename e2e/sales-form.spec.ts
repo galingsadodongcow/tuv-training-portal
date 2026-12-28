@@ -6,7 +6,13 @@ import { expect, test, type Browser, type Page } from './support/test'
 const PASSWORD = process.env.ACADEMY_DEV_PASSWORD ?? 'portaldev123'
 
 async function signIn(browser: Browser, email: string): Promise<Page> {
-  const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] })
+  // Only Chromium lets a test read the real clipboard. In the other engines the page writes to a stand-in.
+  const real = browser.browserType().name() === 'chromium'
+  const context = await browser.newContext(real ? { permissions: ['clipboard-read', 'clipboard-write'] } : {})
+  if (!real) await context.addInitScript(() => {
+    let held = ''
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { held = text }, readText: async () => held } })
+  })
   const page = await context.newPage()
   await page.goto('/login')
   await page.locator('input[name="email"]').fill(email)
