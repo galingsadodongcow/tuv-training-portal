@@ -118,7 +118,7 @@ test('an order without a contact gets one, and Send to Operations keeps what was
   }
   await rep.goto(`/my-work?view=waiting`)
   await rep.getByRole('searchbox', { name: 'Search' }).fill('Harbor')
-  await expect(rep.locator(`a[href="${order}"]`)).toBeVisible()
+  await expect(rep.locator(`a.table-link[href="${order}"]`)).toBeVisible()
 })
 
 test('Request approval sends the amount on the screen', async ({ browser }) => {

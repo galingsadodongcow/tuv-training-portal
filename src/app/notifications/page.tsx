@@ -32,7 +32,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
 
   return (
     <AppShell profile={profile}>
-      <div className="page-heading"><div><p className="eyebrow">For you</p><h1>Notifications</h1><p>What changed for you, newest first. Each line opens its record.{hasActionQueue(profile.role) ? ' My Work holds the full list of open work.' : null}</p></div></div>
+      <div className="page-heading"><div><h1>Notifications</h1><p>What changed for you, newest first. Each line opens its record.{hasActionQueue(profile.role) ? ' My Work holds the full list of open work.' : null}</p></div></div>
       <Notice message={query.message} error={query.error} />
       <nav className="tabs" aria-label="Notification views">
         {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((key) => <Link key={key} href={key === 'unread' ? '/notifications' : `/notifications?tab=${key}`} className={key === tab ? 'tab tab-active' : 'tab'} aria-current={key === tab ? 'page' : undefined}>{VIEWS[key]}</Link>)}

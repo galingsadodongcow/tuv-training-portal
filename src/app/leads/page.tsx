@@ -18,7 +18,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const data = await getLeadList(query, profile)
 
   return <AppShell profile={profile} active="leads">
-    <div className="page-heading"><div><p className="eyebrow">Leads</p><h1>Leads and webshop orders</h1><p>Everyone sees every lead and who owns it. Any sales member takes a lead that has no owner.</p></div>{canWriteSales(profile) ? <div className="heading-actions"><Link className="button" href="/sales?new=1">New inquiry</Link><Link className="button button-secondary" href="/leads/import">Import Outlook email</Link></div> : null}</div>
+    <div className="page-heading"><div><h1>Leads and webshop orders</h1><p>Everyone sees every lead and who owns it. Any sales member takes a lead that has no owner.</p></div>{canWriteSales(profile) ? <div className="heading-actions"><Link className="button" href="/sales?new=1">New inquiry</Link><Link className="button button-secondary" href="/leads/import">Import Outlook email</Link></div> : null}</div>
     <Notice message={message} error={error} />
     <section className="workspace-section" aria-labelledby="leads-title">
       <h2 id="leads-title" className="sr-only">Leads</h2>

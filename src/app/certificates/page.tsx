@@ -53,7 +53,7 @@ export default async function CertificatesPage({ searchParams }: { searchParams:
 
   return <AppShell profile={profile} active="participants">
     <div className="breadcrumb"><Link href="/participants">Participants</Link><span>/</span><span>Certificates</span></div>
-    <div className="page-heading page-heading-compact"><div><h1>Certificate register</h1><p>Certificates are issued from the session page. Open a certificate number for its document.</p></div><Link prefetch={false} className="button button-secondary" href="/api/exports/certificates">Export register</Link></div>
+    <div className="page-heading"><div><h1>Certificate register</h1><p>Certificates are issued from the session page. Open a certificate number for its document.</p></div><Link prefetch={false} className="button button-secondary" href="/api/exports/certificates">Export register</Link></div>
     <nav className="summary-line" aria-label="Certificate counts">
       {summary.map((item) => <Link key={item.key} href={listHref(PATH, query, { status: item.key, page: '1' })} className={`summary-item${status === item.key ? ' summary-item-active' : ''}`} aria-current={status === item.key ? 'true' : undefined}><strong>{item.value}</strong> {item.label}</Link>)}
     </nav>

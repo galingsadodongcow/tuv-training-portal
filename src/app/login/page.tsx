@@ -11,7 +11,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <main className="auth-page">
       <section className="auth-card" aria-labelledby="login-title">
         <div className="auth-brand"><span className="brand-name">TÜV Rheinland</span></div>
-        <p className="eyebrow">Internal training operations</p>
         <h1 id="login-title">Sign in to TÜV Rheinland Academy Portal</h1>
         <p className="muted">Use the account issued by your administrator.</p>
         {error ? <div className="alert alert-error" role="alert">{error}</div> : null}

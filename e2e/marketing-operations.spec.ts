@@ -117,7 +117,7 @@ test('a campaign holds its tracking address, and a lead counts for one campaign 
   // Marketing records the campaign on a lead. The first campaign of a lead is its acquisition campaign. The lead source stays.
   await marketing.goto('/leads')
   // The journey test runs at the same time and counts the campaigns of its own newest lead, so leave that lead alone.
-  await marketing.locator('main tbody tr').filter({ hasNotText: /Journey \d+/ }).locator('a[href^="/leads/"]').first().click()
+  await marketing.locator('main tbody tr').filter({ hasNotText: /Journey \d+/ }).locator('a.table-link[href^="/leads/"]').first().click()
   await expect(marketing).toHaveURL(/\/leads\/[0-9a-f-]{36}/)
   const leadUrl = marketing.url().split('?')[0]
   const section = marketing.getByRole('region', { name: 'Campaigns' })

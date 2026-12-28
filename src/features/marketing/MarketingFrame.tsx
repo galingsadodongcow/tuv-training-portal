@@ -12,7 +12,7 @@ export function MarketingFrame({ profile, active, title, lead, actions, message,
   return (
     <AppShell profile={profile} active="marketing">
       {back}
-      <div className="page-heading"><div><p className="eyebrow">Marketing</p><h1>{title}</h1><p>{lead}</p></div>{actions ? <div className="heading-actions">{actions}</div> : null}</div>
+      <div className="page-heading"><div><h1>{title}</h1><p>{lead}</p></div>{actions ? <div className="heading-actions">{actions}</div> : null}</div>
       <Notice message={message} error={error} />
       <MarketingNav active={active} ops={ops} hidden={hiddenMarketingPages(profile)} />
       {children}
