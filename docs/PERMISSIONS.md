@@ -17,6 +17,9 @@ rate, access, audit payload, and unnecessary participant/contact fields.
 | Participants/attendance/assessment | Repair/CRUD | CRUD | Own/team delivery read | Masked read | Masked read |
 | Certificate issue/revoke | Issue/revoke | Issue | Read own/team | Read status | Read status |
 | Customers/contacts | Repair/CRUD | Fulfilment-context read | Own/team CRUD + dedupe search | Read | Masked read |
+| Archive/restore customers and contacts | Execute | — | Supervisor executes | — | — |
+| Correct participant name, email, phone | Execute, with reason | Execute, with reason | — | — | — |
+| Close a lost lead or declined quotation | Execute, with reason | — | Lead owner or Supervisor, with reason | — | — |
 | Inquiries | Repair/CRUD | — | Own/team CRUD | Read | Read |
 | Lead assignment | Assign | — | Supervisor assigns; others own what they record | Read | Read |
 | SAP customer number | Edit, audited | Read | Edit, audited | Read | Read |
@@ -34,6 +37,7 @@ rate, access, audit payload, and unnecessary participant/contact fields.
 | Search over the portal | Read own scope | Read own scope | Read own scope | Read own scope | Read own scope |
 | Surveys and evaluations | Run and record | Run and record | — | Read | Read |
 | Webshop readiness | Record | Read | Read | Read | Read |
+| Campaign order totals | Read | With Marketing access, no customer names | With Marketing access, no customer names | Read | Read |
 | Marketing requests | Answer all | Send, read own | Send, read own | Read | Read |
 | Audit events | Read/export | Own action receipt | Own action receipt | Summary | Read/export |
 | Sensitive rate/margin | Only if required | Only if required | Never | Approved summary only | Policy-specific |

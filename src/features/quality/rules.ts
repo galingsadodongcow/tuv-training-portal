@@ -119,7 +119,7 @@ export interface QualityData {
   sessions: { id: string; session_number: string; course_id: string; trainer_id: string | null; status: string; offering_type: string; publication_status: string; starts_on: string; /** The Philippine date of the last hour. */ ends_on?: string }[]
   /** `starts_on`: the Philippine date of the block, when the caller knows the date. */
   blocks: { session_id: string; trainer_id: string | null; starts_at: string; ends_at: string; starts_on?: string }[]
-  customers: { id: string; name: string; status: string; sap_customer_number: string | null }[]
+  customers: { id: string; name: string; status: string; sap_customer_number: string | null; is_own_company?: boolean }[]
   contacts: { id: string; customer_id: string; full_name: string; email: string | null; phone: string | null; is_active: boolean }[]
   leads: { id: string; inquiry_number: string; customer_id: string; owner_id: string | null; status: string; channel: string | null; follow_up_on: string | null }[]
   quotations: { id: string; quotation_number: string; status: string; lines: number }[]
@@ -310,7 +310,7 @@ function evaluate(data: QualityData, today: string): Finding[] {
   const ordersPerCustomer = new Map<string, number>()
   for (const order of data.orders) if (order.status !== 'cancelled') ordersPerCustomer.set(order.customer_id, (ordersPerCustomer.get(order.customer_id) ?? 0) + 1)
   const customerRecord = (item: QualityData['customers'][number], suffix = '', detail?: string): QualityRecord => ({ id: item.id, ref: item.name, label: item.sap_customer_number?.trim() ? `SAP ${item.sap_customer_number.trim()}` : 'No SAP number', href: `/customers/${item.id}${suffix}`, detail })
-  const noSap = activeCustomers.filter((item) => !item.sap_customer_number?.trim())
+  const noSap = activeCustomers.filter((item) => !item.sap_customer_number?.trim() && !item.is_own_company)
   add({
     key: 'customer-sap-ordered', area: 'customers', title: 'Customers with an order and no SAP number', severity: 'high', cls: 'missing', department: 'Sales',
     impact: 'An order of this customer is refused at the handoff to Operations until the number is recorded.',

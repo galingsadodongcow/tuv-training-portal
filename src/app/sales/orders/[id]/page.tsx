@@ -13,7 +13,7 @@ import { prepareOrderAction, setOrderOperationsOwnerAction, transitionOrderActio
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { SalesContact } from '@/features/sales/SalesContact'
 import { NextStepBar, RecordUnavailable } from '@/features/sales/RecordParts'
-import { displayNumber, orderNextStep, totalsByCurrency } from '@/features/sales/rules'
+import { displayNumber, lostItsSession, orderNextStep, totalsByCurrency } from '@/features/sales/rules'
 import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
 import { getMailboxImport } from '@/features/mailbox/queries'
 import { LEARNING_TYPE_LABELS } from '@/features/training/types'
@@ -61,7 +61,7 @@ export default async function OrderPage({
       <BackToCustomer customerId={order.customer_id} />
       <div className="page-heading"><div><h1>{displayNumber('ORD', order.order_number)} · {customer?.name}</h1><p>Sales owner: {salesOwner?.full_name ?? '—'} · Operations owner: {operationsOwner?.full_name ?? 'Not accepted'}</p></div><span className={`workflow-status status-${order.status}`}>{order.status.replaceAll('_', ' ')}</span></div>
       <Notice message={notice.message} error={notice.error} />
-      <NextStepBar step={orderNextStep(order, lines.some((line) => workspace.sessions.some((item) => item.id === line.session_id && item.status === 'cancelled') && !workspace.reservations.some((item) => item.order_line_id === line.id && item.status !== 'released')))} />
+      <NextStepBar step={orderNextStep(order, lostItsSession(lines, workspace.sessions, workspace.reservations))} />
       {order.status === 'returned' && order.operations_note ? <div className="alert alert-error" role="alert"><strong>Returned for correction:</strong> {order.operations_note}</div> : null}
 
       {order.status === 'cancelled' && order.operations_note ? <div className="alert alert-error" role="note"><strong>Cancelled:</strong> {order.operations_note}</div> : null}

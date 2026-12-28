@@ -1,6 +1,7 @@
 'use client'
 
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react'
+import { OWN_STAFF } from '@/features/delivery/rules'
 import { participantImportAction } from './actions'
 import { initialParticipantImportState } from './participantImportState'
 
@@ -9,11 +10,14 @@ export function ParticipantImportForm({
   defaultOrderLineId,
   allocations,
   customers,
+  internal = false,
 }: {
   sessionId: string
   defaultOrderLineId: string | null
   allocations: { id: string; label: string }[]
   customers: { id: string; name: string }[]
+  /** An internal session: people without a customer are own staff. */
+  internal?: boolean
 }) {
   const [csv, setCsv] = useState('')
   // Held in state: the form clears plain fields after each check, and the import step must send the same choices as the preview.
@@ -47,7 +51,7 @@ export function ParticipantImportForm({
       }}
     >
       <input type="hidden" name="session_id" value={sessionId} />
-      {defaultOrderLineId ? <input type="hidden" name="order_line_id" value={defaultOrderLineId} /> : <div className="field-grid"><label className="field"><span>Seat allocation <small>optional</small></span><select name="order_line_id" value={orderLine} onChange={(event) => setOrderLine(event.currentTarget.value)}><option value="">Unreserved registrations</option>{allocations.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label><label className="field"><span>Customer <small>required when unreserved</small></span><select name="customer_id" value={customer} onChange={(event) => setCustomer(event.currentTarget.value)}><option value="">Choose customer</option>{customers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label></div>}
+      {defaultOrderLineId ? <input type="hidden" name="order_line_id" value={defaultOrderLineId} /> : <div className="field-grid"><label className="field"><span>Seat allocation <small>optional</small></span><select name="order_line_id" value={orderLine} onChange={(event) => setOrderLine(event.currentTarget.value)}><option value="">Unreserved registrations</option>{allocations.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label><label className="field"><span>Customer <small>{internal ? 'own staff unless you choose another' : 'required when unreserved'}</small></span><select name="customer_id" value={customer} onChange={(event) => setCustomer(event.currentTarget.value)}><option value="">{internal ? OWN_STAFF : 'Choose customer'}</option>{customers.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label></div>}
       <label className="field"><span>CSV file</span><input type="file" accept=".csv,text/csv" onChange={async (event) => setCsv(await event.currentTarget.files?.[0]?.text() ?? '')} /></label>
       <label className="field"><span>CSV data</span><textarea name="csv" rows={8} value={csv} onChange={(event) => setCsv(event.currentTarget.value)} placeholder="full_name,email,phone,employee_reference" required /></label>
       <p className="form-help">Required column: full_name. Optional columns: email, phone, employee_reference. Maximum 200 rows and 250 KB.</p>

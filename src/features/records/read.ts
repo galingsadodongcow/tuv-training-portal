@@ -19,7 +19,7 @@ function rows<Row>(answer: Answer): Row[] {
 const first = <Row,>(answer: Answer): Row | null => rows<Row>(answer)[0] ?? null
 const none = { data: [], error: null }
 
-const CUSTOMER = 'id, name, email_domain, industry, address, sap_customer_number, status'
+const CUSTOMER = 'id, name, email_domain, industry, address, sap_customer_number, status, is_own_company'
 const CONTACT = 'id, customer_id, full_name, job_title, email, phone, is_active'
 const readCustomer = (db: Client, id: string) => db.from('customers').select(CUSTOMER).eq('id', id)
 const readContact = (db: Client, id: string | null) => id ? db.from('contacts').select(CONTACT).eq('id', id) : none
@@ -35,7 +35,7 @@ async function readCourseNames(db: Client, lines: { course_id: string }[]) {
 
 async function readLead(db: Client, profile: Profile, id: string): Promise<RecordDetail | null> {
   const [leads, imports, quotations, orders] = await Promise.all([
-    db.from('inquiries').select('id, inquiry_number, customer_id, contact_id, course_id, owner_id, channel, status, requirement_summary, participant_estimate, next_action, follow_up_on, created_at').eq('id', id),
+    db.from('inquiries').select('id, inquiry_number, customer_id, contact_id, course_id, owner_id, channel, status, requirement_summary, participant_estimate, next_action, follow_up_on, created_at, closed_reason').eq('id', id),
     db.from('mailbox_imports').select('kind').eq('inquiry_id', id),
     db.from('quotations').select('id, quotation_number').eq('inquiry_id', id).order('created_at', { ascending: false }).limit(1),
     db.from('orders').select('id, order_number').eq('inquiry_id', id).order('created_at', { ascending: false }).limit(1),
@@ -60,7 +60,7 @@ async function readQuotation(db: Client, profile: Profile, id: string): Promise<
   const seenAt = canApproveDiscount(profile) ? await getQuotationMoment(id) : null
   const priced = await hasEffectivePricing()
   const [quotations, lineRows, orders] = await Promise.all([
-    db.from('quotations').select(`id, quotation_number, inquiry_id, customer_id, contact_id, owner_id, status, discount_percent, approval_status, approved_by, approved_at, issued_at, valid_until, created_at${priced ? ', effective_discount_percent, approval_basis, complimentary_reason' : ''}`).eq('id', id),
+    db.from('quotations').select(`id, quotation_number, inquiry_id, customer_id, contact_id, owner_id, status, discount_percent, approval_status, approved_by, approved_at, issued_at, valid_until, created_at, closed_reason${priced ? ', effective_discount_percent, approval_basis, complimentary_reason' : ''}`).eq('id', id),
     db.from('quotation_lines').select(`id, quotation_id, course_id, learning_type, participant_count, unit_price, currency, delivery_intent, session_id${priced ? ', list_price' : ''}`).eq('quotation_id', id).order('id'),
     db.from('orders').select('id, order_number').eq('quotation_id', id).limit(1),
   ])
@@ -73,7 +73,7 @@ async function readQuotation(db: Client, profile: Profile, id: string): Promise<
     quotation.approval_status === 'rejected' ? getQuotationRejection(id) : null,
   ])
   const email = first<Pick<MailboxImport, 'details'>>(imports)?.details
-  return describeQuotation(profile, { webshopTotal: email?.kind === 'order' ? email.netTotal : null, quotation, seenAt, lines, courseName, customer: first<Customer>(customer), contact: first<Contact>(contact), owner: first(owner), order: first(orders), rejection })
+  return describeQuotation(profile, { webshopTotal: email?.kind === 'order' ? email.netTotal : null, quotation, seenAt, lines, courseName, customer: first<Customer>(customer), contact: first<Contact>(contact), owner: first(owner), order: first(orders), rejection, today: currentManilaDate() })
 }
 
 async function readOrder(db: Client, profile: Profile, id: string): Promise<RecordDetail | null> {
@@ -96,7 +96,7 @@ async function readCustomerRecord(db: Client, profile: Profile, id: string): Pro
     readCustomer(db, id),
     db.from('contacts').select(CONTACT).eq('customer_id', id).order('full_name'),
     db.from('inquiries').select('id, inquiry_number, status, requirement_summary, follow_up_on').eq('customer_id', id).order('created_at', { ascending: false }),
-    db.from('quotations').select('id, quotation_number, status, approval_status').eq('customer_id', id).order('created_at', { ascending: false }),
+    db.from('quotations').select('id, quotation_number, status, approval_status, valid_until').eq('customer_id', id).order('created_at', { ascending: false }),
     db.from('orders').select('id, order_number, status').eq('customer_id', id).order('created_at', { ascending: false }),
   ])
   const customer = first<Customer>(customers)

@@ -97,3 +97,11 @@ export async function getWaitlistOrder(sessionId: string): Promise<Map<string, W
   return new Map(((data ?? []) as { participant_id: string; line_position: number; moved_forward: boolean }[])
     .map((row) => [row.participant_id, { position: row.line_position, movedForward: row.moved_forward }]))
 }
+
+/** Seats that orders held in a session and lost. Read on the page of a cancelled session only. */
+export async function getReleasedReservations(sessionId: string): Promise<{ id: string; order_line_id: string; requested_seats: number }[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('session_reservations').select('id, order_line_id, requested_seats').eq('session_id', sessionId).eq('status', 'released').order('id')
+  if (error) throw new Error('The released seats could not be loaded.')
+  return data ?? []
+}

@@ -28,6 +28,13 @@ function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 }
 
+/** A due date before today. The portal warns and saves. */
+export function isPastDue(dueOn: string, today: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(dueOn) && dueOn < today
+}
+
+export const PAST_DUE_WARNING = 'This due date is in the past. Check the date with the customer.'
+
 export function dueLabel(bid: Pick<BidRequest, 'status' | 'due_on'>, today: string): { text: string; urgent: boolean } | null {
   if (!isAwaitingSubmission(bid)) return null
   const days = daysBetween(today, bid.due_on)

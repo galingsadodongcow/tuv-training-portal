@@ -97,7 +97,7 @@ export const KPIS: Kpi[] = [
   },
   {
     key: 'quotations', name: 'Quotations by status', views: ['sales'],
-    definition: 'How many quotations stand at each status today.', formula: 'Count of quotations per status: Draft, Sent, Accepted, Declined, Expired.', numerator: 'Quotations', denominator: 'None',
+    definition: 'How many quotations stand at each status today.', formula: 'Count of quotations per status: Draft, Sent, Accepted, Declined, Expired. A sent quotation counts as Expired from the day after its validity date.', numerator: 'Quotations', denominator: 'None',
     source: 'Quotations', includes: 'Quotations created in the date range, for the chosen customer.', excludes: 'The course, trainer and venue filters do not apply to quotations.',
     dateBasis: 'Quotation creation date in Asia/Manila', currency: 'Not a money figure.', refresh: LIVE, permissions: ROLE, owner: OWNER_OPEN, validation: 'Compare with the status counts on the quotation list.',
   },
