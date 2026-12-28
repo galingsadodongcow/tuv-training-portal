@@ -8,7 +8,18 @@ import { parseOpen } from './open'
 // Most pages open without a record, so the body of the panel loads with the first one.
 const RecordView = lazy(() => import('./RecordView'))
 
-const subscribeToNothing = () => () => {}
+// The record in the address bar. The Back button changes it at once, before the page around it is told.
+const listeners = new Set<() => void>()
+const tell = () => { for (const changed of listeners) changed() }
+const listen = (changed: () => void) => {
+  listeners.add(changed)
+  window.addEventListener('popstate', changed)
+  return () => { listeners.delete(changed); window.removeEventListener('popstate', changed) }
+}
+const inAddress = () => {
+  const open = parseOpen(new URLSearchParams(window.location.search).get('open'))
+  return open ? `${open.kind}:${open.id}` : ''
+}
 /** A press on these does its own thing and never opens the row behind it. */
 const OWN_PRESS = 'a, button, input, select, textarea, label, summary, [contenteditable]'
 
@@ -20,9 +31,10 @@ const OWN_PRESS = 'a, button, input, select, textarea, label, summary, [contente
 export function RecordPanel() {
   const path = usePathname()
   const search = useSearchParams().toString()
-  const inBrowser = useSyncExternalStore(subscribeToNothing, () => true, () => false)
-  const open = parseOpen(new URLSearchParams(search).get('open'))
-  const name = open ? `${open.kind}:${open.id}` : ''
+  const located = useSyncExternalStore(listen, inAddress, () => '')
+  // On the way to another page the address bar still names the old record for a moment. The new page does not.
+  const name = new URLSearchParams(search).has('open') ? located : ''
+  const open = parseOpen(name)
   // The control that opened the panel gets the focus back.
   const opener = useRef<HTMLElement | null>(null)
 
@@ -48,14 +60,16 @@ export function RecordPanel() {
     // The first record is a step the Back button undoes. Going from record to record is not.
     const replace = new URLSearchParams(window.location.search).has('open')
     window.history[replace ? 'replaceState' : 'pushState'](null, '', address.pathname + address.search.replaceAll('%3A', ':'))
+    tell()
   }, [hold])
 
   const close = useCallback(() => {
-    const last = parseOpen(new URLSearchParams(window.location.search).get('open'))
-    const row = last ? document.querySelector<HTMLElement>(`a[data-open="${last.kind}:${last.id}"]`) : null
+    const last = inAddress()
+    const row = last ? document.querySelector<HTMLElement>(`a[data-open="${last}"]`) : null
     const target = opener.current?.isConnected ? opener.current : row
     hold(target)
     window.history.replaceState(null, '', listAddress(window.location.pathname, window.location.search))
+    tell()
     ;(target ?? document.getElementById('main-content'))?.focus({ preventScroll: Boolean(target) })
     opener.current = null
   }, [hold])
@@ -99,7 +113,7 @@ export function RecordPanel() {
     return () => { for (const row of rows) mark(row, false) }
   })
 
-  if (!inBrowser || !open) return null
+  if (!open) return null
   return (
     <Suspense fallback={null}>
       <RecordView key={path} open={open} address={`${path}?${search}`} onClose={close} onShow={show} onPlaced={settle} />
