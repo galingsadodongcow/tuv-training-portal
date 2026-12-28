@@ -20,7 +20,7 @@ import { REQUEST_LABELS } from '@/features/salesForm/types'
 import { currentManilaDate, formatCalendarDay } from '@/features/delivery/calendar'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { LeadCampaigns } from '@/features/marketing/LeadCampaigns'
-import { canManageLead, canManageMarketingAs } from '@/lib/permissions'
+import { canManageLead, canWriteSales, canManageMarketingAs } from '@/lib/permissions'
 
 export const metadata = { title: 'Lead' }
 
@@ -85,6 +85,6 @@ export default async function LeadPage({ params, searchParams }: {
     </div>
     <LeadCampaigns inquiryId={id} mayRecord={canWork || canManageMarketingAs(profile)} mayManageMarketing={canManageMarketingAs(profile)} />
     {record ? <MailboxImportPanel record={record} /> : null}
-    <SalesFormPanel requests={formRequests} />
+    <SalesFormPanel requests={formRequests} comparesBilling={canWriteSales(profile)} />
   </AppShell>
 }

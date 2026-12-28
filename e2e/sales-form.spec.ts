@@ -148,9 +148,17 @@ test('a registration becomes a lead, a quotation at list price, an order, and na
   await expect(melis).toHaveURL(new RegExp(orderPath))
   await expect(melis.getByRole('region', { name: 'Names from the sales form' })).toContainText(`Lea Lim ${stamp}`)
 
-  // The audit trail says who copied the details and holds no tax number.
+  // The order holds three seats, so the fourth person waits, and the list says so.
+  await joane.goto(orderPath)
+  await joane.getByRole('button', { name: 'Add 1 name to the roster' }).click()
+  await expect(joane.getByText('1 name added to the waiting list, because the order has no free seat.')).toBeVisible()
+  await expect(joane.getByRole('region', { name: 'Names from the sales form' }).getByRole('row').filter({ hasText: `Lea Lim ${stamp}` })).toContainText('Waiting list')
+
+  // The audit trail says who saved and copied the details, and holds no tax number.
   await admin.goto('/audit?action=customer.billing_copied_for_finance')
   await expect(admin.getByRole('row').filter({ hasText: 'Billing copied for finance' }).first()).toContainText('Melis — Sales')
+  await admin.goto('/audit?action=customer.billing_saved')
+  await expect(admin.getByRole('row').filter({ hasText: 'Billing' }).first()).toBeVisible()
   await expect(admin.getByText('123-456-789')).toHaveCount(0)
 })
 
@@ -179,16 +187,23 @@ test('a proposal without a sales code joins the open queue, and other billing de
   await expect(melis.getByText('This customer has an open lead from the last 30 days.')).toBeVisible()
   await melis.getByLabel('Portal course').selectOption('none')
   await melis.getByRole('button', { name: 'Save proposal request' }).click()
-  await expect(melis.getByText('This customer has other billing details on record. Choose which ones to keep, then save again.')).toBeVisible()
-  await expect(melis.getByRole('group', { name: 'This customer has other details on record: TIN, branch code.' })).toBeVisible()
+  await expect(melis.getByText('Not saved yet. This customer has other billing details on record. Choose which ones to keep, then save again.')).toBeVisible()
+  const choice = melis.getByRole('group', { name: 'This customer has other billing details on record' })
+  await expect(choice).toContainText('123-456-789')
+  // The question belongs to this customer. Another one gets no choice about these details.
+  await melis.locator('select[name="customer_id"]').selectOption('')
+  await expect(choice).toHaveCount(0)
+  await melis.locator('select[name="customer_id"]').selectOption({ label: company })
   await expect(melis.getByLabel('Portal course')).toHaveValue('none')
-  await melis.getByRole('radio', { name: 'Replace them with the details of this form' }).check()
+  await melis.getByRole('radio', { name: 'Replace them with the details of this form.' }).check()
   await melis.getByRole('button', { name: 'Save proposal request' }).click()
   await expect(melis.getByText('Proposal request saved.')).toBeVisible()
 
   await melis.getByRole('region', { name: 'Lead details' }).getByRole('link', { name: company }).click()
   const billing = melis.getByRole('region', { name: 'Billing details' })
   await expect(billing).toContainText('999-456-789-00001')
+  await billing.getByRole('button', { name: 'Copy for Finance' }).click()
+  await expect(billing).toContainText('by Melis — Sales')
   await billing.getByRole('link', { name: 'Edit billing details' }).click()
   await melis.getByLabel(/^TIN/).fill('12-3')
   await melis.getByRole('button', { name: 'Save billing details' }).click()
@@ -200,4 +215,46 @@ test('a proposal without a sales code joins the open queue, and other billing de
   await expect(melis.getByText('Billing details saved.')).toBeVisible()
   await expect(billing).toContainText('111-222-333-00001')
   await expect(billing).toContainText('VAT-registered (12% VAT)')
+  await expect(billing).toContainText('The details changed after the last copy')
+})
+
+test('a registration for the order of a colleague asks first, and leaves the billing details on record', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const [melis, rome] = await Promise.all([people.melis, people.rome].map((email) => signIn(browser, email)))
+  const stamp = Date.now()
+  const company = `Sample Cargo ${stamp}`
+  const registration = (name: string, tin: string) => alertFile({ type: 'Registration', company, title: 'HACCP Level 3 for Food Manufacturing Training', tin, people: [`${name} ${stamp}`], extra: ['Training start date: 02/01/2027'] })
+
+  await readAlert(rome, registration('Juan Dela Cruz', '123-456-789-00000'))
+  await rome.getByRole('button', { name: 'Save registration' }).click()
+  await rome.getByRole('button', { name: /^Take this lead/ }).click()
+  await rome.getByRole('button', { name: 'Create quote' }).click()
+  await rome.getByRole('button', { name: 'Submit quotation' }).click()
+  await rome.getByRole('button', { name: 'Record customer acceptance' }).click()
+  await rome.getByRole('button', { name: 'Create order' }).click()
+  await expect(rome).toHaveURL(/\/sales\/orders\/[0-9a-f-]{36}/)
+
+  // Melis does not see that order. The portal names it, and saves nothing before the answer.
+  await readAlert(melis, registration('Maria Santos', '999-456-789-00001'))
+  await expect(melis.getByRole('group', { name: 'What does this registration bring?' })).toHaveCount(0)
+  await melis.getByLabel('Name of participant 1').fill(`Maria S. Santos ${stamp}`)
+  await melis.getByRole('button', { name: 'Save registration' }).click()
+  const question = melis.getByRole('group', { name: /^Do these names belong to ORD-\d{5} of Romely — Sales Supervisor\?$/ })
+  await question.getByRole('checkbox', { name: 'No, this is a new request.' }).check()
+
+  // A lost connection keeps the corrected check on the screen.
+  await melis.route('**/leads/import', (route) => route.request().method() === 'POST' ? route.abort() : route.continue())
+  await melis.getByRole('button', { name: 'Save registration' }).click()
+  await expect(melis.getByText('Not saved. The server did not answer. Check your connection and save again. Your entries are still here.')).toBeVisible()
+  await expect(melis.getByLabel('Name of participant 1')).toHaveValue(`Maria S. Santos ${stamp}`)
+  await melis.unroute('**/leads/import')
+  await melis.getByRole('button', { name: 'Save registration' }).click()
+  await expect(melis.getByText(/Registration saved\..*The form has other billing details than the record: TIN, branch code\./)).toBeVisible()
+
+  // The record of the customer stays with the details that Finance knows.
+  await rome.goto(new URL(melis.url()).pathname)
+  const panel = rome.getByRole('region', { name: 'Sales form: registration' })
+  await expect(panel).toContainText('The form had other billing details than the record: TIN, branch code.')
+  await rome.getByRole('region', { name: 'Lead details' }).getByRole('link', { name: company }).click()
+  await expect(rome.getByRole('region', { name: 'Billing details' })).toContainText('123-456-789-00000')
 })

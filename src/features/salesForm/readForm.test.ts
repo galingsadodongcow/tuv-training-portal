@@ -28,6 +28,7 @@ describe('participant rows', () => {
   })
   it('names the row to correct', () => {
     expect(readNames(form({ participant_name: ['Juan Dela Cruz', ''], participant_email: ['', 'x@sample.example'] })).problem).toBe('Enter the full name of participant 2.')
+    expect(readNames(form({ participant_name: ['Juan Dela Cruz', '', 'Pedro Reyes'], participant_email: ['', '', 'pedro'] })).problem).toBe('Check the email of participant 3.')
     expect(readNames(form({ participant_name: ['Juan Dela Cruz'], participant_email: ['juan'] })).problem).toBe('Check the email of participant 1.')
     expect(readNames(form({ participant_name: ['Ana Cruz', 'ana cruz'], participant_email: ['', ''] })).problem).toContain('twice')
   })

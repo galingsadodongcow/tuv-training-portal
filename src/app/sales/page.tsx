@@ -66,7 +66,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
           ) : null}
           <ActionForm name="sales-1" action={createInquiryAction} className="workflow-form">
             <div className="field-grid field-grid-three">
-              <label className="field"><span>Channel</span><select name="channel" required defaultValue=""><option value="" disabled>Choose channel</option>{Object.entries(LEAD_CHANNELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+              <label className="field"><span>Channel</span><select name="channel" required defaultValue=""><option value="" disabled>Choose channel</option>{/* The import sets the source "Sales form" itself. */ Object.entries(LEAD_CHANNELS).filter(([key]) => key !== 'sales_form').map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
               <CustomerContactFields
                 lookup={form?.lookup ?? { customers: [], total: 0 }}
                 initialCustomerId={forCustomer?.id}

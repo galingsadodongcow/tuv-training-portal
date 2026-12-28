@@ -93,7 +93,7 @@ function fill(form: HTMLFormElement, values: Record<string, string>) {
 }
 
 /** True when the sign-in has ended. A signed-in page answers itself, a signed-out one sends to the sign-in page. */
-async function signInEnded(): Promise<boolean> {
+export async function signInEnded(): Promise<boolean> {
   try {
     return (await fetch(window.location.href, { method: 'HEAD', redirect: 'manual', cache: 'no-store' })).type === 'opaqueredirect'
   } catch {

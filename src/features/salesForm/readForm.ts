@@ -30,14 +30,16 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 /** The participant rows of the check screen. An empty row is left out. */
 export function readNames(formData: FormData): { people: FormParticipant[]; problem: string } {
   const emails = formData.getAll('participant_email').map((item) => String(item).trim().toLowerCase())
-  const people = formData.getAll('participant_name').map((item, index) => ({ name: String(item).replace(/\s+/g, ' ').trim(), email: emails[index] ?? '' })).filter((person) => person.name || person.email)
-  const wrongName = people.findIndex((person) => person.name.length < 2 || person.name.length > 160)
-  const wrongEmail = people.findIndex((person) => person.email && !EMAIL.test(person.email))
+  // A message names the row as the table numbers it, and an empty row counts there.
+  const filled = formData.getAll('participant_name').map((item, index) => ({ row: index + 1, name: String(item).replace(/\s+/g, ' ').trim(), email: emails[index] ?? '' })).filter((person) => person.name || person.email)
+  const people = filled.map(({ name, email }) => ({ name, email }))
+  const wrongName = filled.find((person) => person.name.length < 2 || person.name.length > 160)
+  const wrongEmail = filled.find((person) => person.email && !EMAIL.test(person.email))
   const seen = new Set<string>()
   const twice = people.find((person) => { const key = `${person.name.toLowerCase()}|${person.email}`; const known = seen.has(key); seen.add(key); return known })
   return {
     people,
-    problem: wrongName >= 0 ? `Enter the full name of participant ${wrongName + 1}.` : wrongEmail >= 0 ? `Check the email of participant ${wrongEmail + 1}.`
+    problem: wrongName ? `Enter the full name of participant ${wrongName.row}.` : wrongEmail ? `Check the email of participant ${wrongEmail.row}.`
       : twice ? `${twice.name} is on the list twice. Remove one row.` : people.length > 999 ? 'The list holds more than 999 names.' : '',
   }
 }

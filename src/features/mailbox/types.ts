@@ -36,6 +36,8 @@ export interface MailboxImportState {
   preview: MailboxPreview | null
   /** Set when the file is an alert of the sales form. */
   form?: SalesFormPreview | null
+  /** The save did not reach the portal because the sign-in has ended. */
+  signedOut?: boolean
   /** The mark of the read or save this answers, sent by the page. */
   reading: string
 }

@@ -22,6 +22,7 @@ const FIELDS: [string, string][] = [
 const body = (...parts: string[]) => ({ body: parts.join('\r\n') })
 const summaries = (colon = ': ') => [`requestSummary${colon}${REGISTRATION_BLOCK.join('\r\n')}`, `financeSummary${colon}${CUSTOMER_BLOCK.join('\r\n')}`]
 
+const JOINED = 'Several people stand on one line of the list. Check the names and the number of participants.'
 const EXPECTED = {
   requestType: 'registration', company: 'Sample Foods', contactName: 'Ana Cruz', contactTitle: 'Training Manager', contactEmail: 'ana@sample.example', contactPhone: '+63 917 000 0000',
   trainingTitle: 'ISO 45001:2018 Internal Auditor Training', learningType: 'classroom', startsOn: '2027-02-15', participantCount: 3, repCode: 'AX', repName: 'Alex Rep', source: 'newsletter / email / q1 iso',
@@ -46,7 +47,41 @@ describe('sales form alert', () => {
 
   it('reads blocks that lost their line breaks', () => {
     const one = parseSalesFormAlert(body(`requestSummary: ${REGISTRATION_BLOCK.filter((line) => line !== 'Pedro Reyes').join(' ')}`, `financeSummary: ${CUSTOMER_BLOCK.join(' ')}`, 'salesRep: AX'))
-    expect(one).toMatchObject({ ...EXPECTED, source: '', participantCount: 2, participants: EXPECTED.participants.slice(0, 2), foodRestrictions: 'No shellfish' })
+    expect(one).toMatchObject({ ...EXPECTED, source: '', participantCount: 2, participants: EXPECTED.participants.slice(0, 2), foodRestrictions: 'No shellfish', warnings: [JOINED] })
+  })
+
+  it('reads the labels customers see, with empty fields printed or left out', () => {
+    const labelled = (keep: (value: string) => boolean, list: string) => parseSalesFormAlert(body(...([
+      ['Request type', 'Registration'], ['Company Name', 'Sample Foods'], ['First Name', 'Ana'], ['Last Name', 'Cruz'], ['E-Mail', 'ana@sample.example'], ['Training Title', 'Food Safety Awareness'],
+      ['Training Start Date', '02/15/2027'], ['Mode of Training', 'Virtual'], ['Participants', list], ['Food Restrictions', ''], ['Other requests (seat arrangement, accessibility)', 'Front row'], ['Data Protection', 'on'],
+    ] as [string, string][]).filter(([, value]) => keep(value)).map(([label, value]) => `${label}: ${value}`)))
+    for (const alert of [labelled(() => true, 'Juan Dela Cruz\nMaria Santos'), labelled(Boolean, 'Juan Dela Cruz\nMaria Santos')]) {
+      expect(alert).toMatchObject({ participantCount: 2, foodRestrictions: '', otherRequests: 'Front row', warnings: [] })
+    }
+    // The words "Email:" inside the list belong to the people, not to the contact.
+    expect(labelled(Boolean, 'Name: Juan Dela Cruz\nEmail: juan@sample.example\nName: Maria Santos\nEmail: maria@sample.example')).toMatchObject({
+      contactEmail: 'ana@sample.example', participants: EXPECTED.participants.slice(0, 2) })
+  })
+
+  it('reads a linked copy like the original, so the same request is known again', () => {
+    const plain = body(...FIELDS.map(([name, value]) => `${name}: ${value}`), ...summaries())
+    const linked = { body: plain.body.replace(/\S+@sample\.example/gi, (address) => `${address} <mailto:${address}>`) }
+    expect(linked.body).not.toBe(plain.body)
+    expect(parseSalesFormAlert(linked)).toEqual(parseSalesFormAlert(plain))
+  })
+
+  it('uses the code of the link when the form page does not know it', () => {
+    const fields = FIELDS.filter(([name]) => !/^(salesRep|salesRepName|sourceUrl)$/.test(name)).map(([name, value]) => `${name}: ${value}`)
+    expect(parseSalesFormAlert(body(...fields, 'salesRep: UNASSIGNED', 'sourceUrl: rep=zq&type=register'))).toMatchObject({ repCode: 'ZQ' })
+    expect(parseSalesFormAlert(body(...fields, 'salesRep: UNASSIGNED', 'sourceUrl: rep=UNASSIGNED&type=register'))).toMatchObject({ repCode: '' })
+  })
+
+  it('keeps the customer when a signature or a remark names another company', () => {
+    const signature = ['Company: Forwarding Office', 'Email: rep@office.example', '']
+    expect(parseSalesFormAlert(body(...signature, ...FIELDS.map(([name, value]) => `${name}: ${value}`)))).toMatchObject({ company: 'Sample Foods', contactEmail: 'ana@sample.example' })
+    const remark = 'Invoice to Company name: Other Corp'
+    const alert = parseSalesFormAlert(body(...FIELDS.map(([name, value]) => `${name}: ${name === 'otherRequests' ? remark : value}`), ...summaries().map((block) => block.replace('Parking for two cars', remark))))
+    expect(alert).toMatchObject({ company: 'Sample Foods', otherRequests: remark })
   })
 
   it('reads the single fields when an alert holds no blocks', () => {
@@ -87,6 +122,15 @@ describe('single values', () => {
       { name: 'Juan Dela Cruz', email: 'juan@sample.example' }, { name: 'Maria Santos', email: 'maria@sample.example' }, { name: 'Pedro Reyes', email: 'pedro@sample.example' }])
     expect(readParticipants('noname@sample.example')).toEqual([{ name: '', email: 'noname@sample.example' }])
     expect(readParticipants('')).toEqual([])
+  })
+  it('reads a list pasted from a sheet, and names that stand on one line', () => {
+    const two = [{ name: 'Juan Dela Cruz', email: 'juan@sample.example' }, { name: 'Maria Santos', email: 'maria@sample.example' }]
+    expect(readParticipants('No.\tName\tEmail\n1\tJuan Dela Cruz\tjuan@sample.example\n2\tMaria Santos\tmaria@sample.example')).toEqual(two)
+    expect(readParticipants('First Name, Last Name, Email\n(1) Juan, Dela Cruz, juan@sample.example\n#2 Maria Santos/maria@sample.example.')).toEqual(two)
+    expect(readParticipants('Juan Dela Cruz; Maria Santos')).toEqual(two.map((person) => ({ ...person, email: '' })))
+    expect(readParticipants('Juan Dela Cruz, juan@sample.example or juan2@sample.example\nMaria Santos – maria@sample.example')).toEqual(two)
+    // Real parts of a name and of an address stay.
+    expect(readParticipants('Ana Santos-Reyes, Jr., santos-reyes@sample.example')).toEqual([{ name: 'Ana Santos-Reyes Jr.', email: 'santos-reyes@sample.example' }])
   })
   it('reads dates and tax numbers', () => {
     expect([readFormDate('2/5/2027'), readFormDate('02/30/2027'), readFormDate('15 February')]).toEqual(['2027-02-05', '', ''])

@@ -7,6 +7,7 @@ declare
   admin uuid; rep uuid; ops uuid; manager uuid; auditor uuid := gen_random_uuid(); colleague uuid := gen_random_uuid(); supervisor uuid := gen_random_uuid();
   course uuid; room uuid; session_row uuid; answer jsonb; lead uuid; quote uuid; order_row uuid; line uuid; request uuid; late uuid;
   customer uuid; person uuid; refused boolean; message text; detail text; shown integer;
+  other_line uuid; lines uuid[]; onsite uuid; second uuid; roster jsonb;
   names jsonb := '[{"position":1,"full_name":"Juan Rule","email":"team@rule0032.example"},{"position":2,"full_name":"Maria Rule","email":"team@rule0032.example"},{"position":3,"full_name":"Pedro Rule","email":"team@rule0032.example"}]';
   billing jsonb := '{"registered_name":"Rule Form Holdings Inc.","tin":"123-456-789","branch_code":"00000","tax_classification":"zero_rated","tax_agency":"PEZA","tax_certificate_number":"RULE-CERT-1","address":"1 Rule Street","city":"Makati","postal_code":"1200","country":"Philippines"}';
   base jsonb;
@@ -121,7 +122,6 @@ begin
   assert (select city = 'Pasig' and finance_copied_by = rep and finance_copied_at is not null from academy_v2.customer_billing where customer_id = customer), 'the billing details did not change';
   assert (select details -> 'fields' from academy_v2.audit_events where action = 'customer.billing_saved' and entity_id = customer::text and actor_id = rep order by id desc limit 1) = '["city"]', 'the entry names other fields';
   assert exists (select 1 from academy_v2.audit_events where action = 'customer.billing_copied_for_finance' and entity_id = customer::text), 'copying left no entry';
-  assert not exists (select 1 from academy_v2.audit_events where details::text ~ '123-456-789|RULE-CERT-1|Juan Rule|shellfish|team@rule0032'), 'the audit trail holds personal or tax data';
 
   -- The registration skips Qualify and opens its quotation with the approved price and the session.
   set local role authenticated;
@@ -130,11 +130,12 @@ begin
   assert (select count(*) = 1 and bool_and(unit_price = 12500 and list_price = 12500 and participant_count = 3 and session_id = session_row and delivery_intent = 'existing_session') from academy_v2.quotation_lines where quotation_id = quote), 'the quotation starts with other lines';
   assert (select approval_status from academy_v2.quotations where id = quote) = 'not_required', 'the list price waits for a Manager';
 
-  -- Names reach the roster only through an order that holds seats.
+  -- Names reach the roster only through an order that holds seats. The panel gives the same reason as the button.
   perform set_config('request.jwt.claims', json_build_object('sub', ops, 'role', 'authenticated')::text, true);
   refused := false;
   begin perform academy_v2.register_sales_form_names(request); exception when check_violation then refused := true; end;
   assert refused, 'names joined a roster without an order';
+  assert (academy_v2.sales_form_roster(request)) ->> 'problem' = 'There is no order with a training for these names yet', 'the panel gives another reason';
   perform set_config('request.jwt.claims', json_build_object('sub', rep, 'role', 'authenticated')::text, true);
   perform academy_v2.transition_quotation(quote, 'submit', null);
   perform academy_v2.transition_quotation(quote, 'accept', null);
@@ -149,7 +150,7 @@ begin
   -- Two seats are free and three names came, all with one address. The roster holds an address once, and a person
   -- of this customer that Operations entered by hand is not added twice.
   perform set_config('request.jwt.claims', json_build_object('sub', ops, 'role', 'authenticated')::text, true);
-  perform academy_v2.register_participant_v2(session_row, null, line, 'juan rule', null, null, null);
+  perform academy_v2.register_participant_v2(session_row, null, line, 'juan rule', 'own.address@rule0032.example', null, null);
   set local role authenticated;
   answer := academy_v2.register_sales_form_names(request);
   reset role;
@@ -158,11 +159,38 @@ begin
   assert (academy_v2.register_sales_form_names(request)) @> '{"registered":0,"waitlisted":0,"already":0}', 'a second press added names again';
   assert (select count(*) from academy_v2.participants where session_id = session_row) = 3, 'the roster holds another number of people';
 
+  -- Everyone who reads the names sees who sits on the waiting list. A colleague gets nothing.
+  for person, message in select * from (values (rep, 'owner'), (ops, 'operations'), (colleague, 'colleague'), (manager, 'manager')) as x(id, label) loop
+    perform set_config('request.jwt.claims', json_build_object('sub', person, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    roster := academy_v2.sales_form_roster(request);
+    reset role;
+    if message in ('owner', 'operations') then
+      assert roster -> 'states' = '{"1":"registered","2":"registered","3":"waitlisted"}' and roster ->> 'problem' is null, 'another roster state: ' || roster::text;
+    else
+      assert roster is null, 'the roster states are open to the ' || message;
+    end if;
+  end loop;
+
   -- A later registration brings names for the order that exists. It opens no second lead.
   perform set_config('request.jwt.claims', json_build_object('sub', colleague, 'role', 'authenticated')::text, true);
   refused := false;
   begin perform academy_v2.import_sales_form_request(base || jsonb_build_object('message_id', '<rule-0032-2@example>', 'fingerprint', repeat('b', 64), 'order_line_id', line), names, billing); exception when insufficient_privilege then refused := true; end;
   assert refused, 'a colleague added names to the order of another owner';
+  -- Without the order, the colleague hears whose order possibly waits for these names, and saves only after a yes.
+  refused := false;
+  begin perform academy_v2.import_sales_form_request(base || jsonb_build_object('message_id', '<rule-0032-5@example>', 'fingerprint', repeat('e', 64), 'rep_code', ''), names, billing); exception when check_violation then refused := sqlerrm like 'A colleague has an open order for this training: ORD-%'; end;
+  assert refused, 'the open order of a colleague stayed unnamed';
+
+  -- The colleague cannot read the stored billing details, so they stay, and the request names what differs.
+  -- The shared contact stays too, and the request holds the person of the form.
+  answer := academy_v2.import_sales_form_request(base || jsonb_build_object('message_id', '<rule-0032-5@example>', 'fingerprint', repeat('e', 64), 'rep_code', '', 'confirmed_new', true, 'billing_choice', 'replace', 'contact_name', 'Other Contact', 'contact_phone', '+63 918 111 1111'),
+    '[]', billing || '{"tin":"999-999-999","branch_code":"00009"}');
+  second := (answer ->> 'inquiry_id')::uuid;
+  assert answer -> 'billing_left' = '["tin","branch_code","city"]', 'the answer names other fields: ' || answer::text;
+  assert (select tin = '123-456-789' and branch_code = '00000' and city = 'Pasig' from academy_v2.customer_billing where customer_id = customer), 'a colleague without access replaced the billing details';
+  assert (select r.billing_left = '{tin,branch_code,city}' and r.contact_in_form = 'Other Contact, Training Manager, +63 918 111 1111' from academy_v2.sales_form_requests r where r.inquiry_id = second), 'the request does not name what differs';
+  assert (select full_name = 'Rule Contact' and phone = '+63 917 000 0000' from academy_v2.contacts where customer_id = customer), 'the contact on record changed';
   update academy_v2.orders set operations_owner_id = ops, status = 'with_operations' where id = order_row;
   perform set_config('request.jwt.claims', json_build_object('sub', rep, 'role', 'authenticated')::text, true);
 
@@ -177,7 +205,7 @@ begin
   assert refused, 'other billing details replaced the stored ones without a question';
   answer := academy_v2.import_sales_form_request(base || jsonb_build_object('message_id', '<rule-0032-2@example>', 'fingerprint', repeat('b', 64), 'order_line_id', line, 'billing_choice', 'keep'), '[{"position":1,"full_name":"Late Rule","email":""}]', billing);
   assert (answer ->> 'inquiry_id')::uuid = lead and (answer ->> 'order_id')::uuid = order_row, 'the names opened another lead';
-  assert (select count(*) from academy_v2.inquiries where customer_id = customer) = 1, 'the registration opened a second lead';
+  assert (select count(*) from academy_v2.inquiries where customer_id = customer and id <> second) = 1, 'the registration opened a second lead';
   assert (select city from academy_v2.customer_billing where customer_id = customer) = 'Pasig', '"keep" changed the billing details';
   assert exists (select 1 from academy_v2.notifications where recipient_id = ops and title like 'Participant names arrived for ORD-%'), 'Operations hears nothing of the names';
   select r.id into late from academy_v2.sales_form_requests r where r.order_line_id = line;
@@ -200,6 +228,64 @@ begin
   answer := academy_v2.import_sales_form_request(base || jsonb_build_object('message_id', '<rule-0032-4@example>', 'fingerprint', repeat('d', 64), 'rep_code', 'RULE2', 'customer_name', 'Rule Form Company Two'), names, '{}');
   assert (select owner_id is null from academy_v2.inquiries where id = (answer ->> 'inquiry_id')::uuid), 'a request went to an account that is off';
   assert not exists (select 1 from academy_v2.customer_billing b join academy_v2.inquiries i on i.customer_id = b.customer_id where i.id = (answer ->> 'inquiry_id')::uuid), 'an empty form left a billing record';
+
+  -- "Keep" fills what the record did not have. A TIN never gets the branch code of another TIN.
+  perform set_config('request.jwt.claims', json_build_object('sub', rep, 'role', 'authenticated')::text, true);
+  perform academy_v2.save_customer_billing(customer, '{"tin":"111-111-111","address":"1 Rule Street","city":"Pasig"}');
+  message := repeat('f', 64);
+  refused := false;
+  begin perform academy_v2.import_sales_form_request(base || jsonb_build_object('message_id', '<rule-0032-6@example>', 'fingerprint', message, 'order_line_id', line), '[{"position":1,"full_name":"Third Rule","email":""}]', billing);
+  exception when check_violation then get stacked diagnostics detail = pg_exception_detail; refused := detail = 'tin,city'; end;
+  assert refused, 'the question names other fields: ' || detail;
+  perform academy_v2.import_sales_form_request(base || jsonb_build_object('message_id', '<rule-0032-6@example>', 'fingerprint', message, 'order_line_id', line, 'billing_choice', 'keep'), '[{"position":1,"full_name":"Third Rule","email":""}]', billing);
+  assert (select tin = '111-111-111' and branch_code is null and city = 'Pasig' and postal_code is null and tax_classification = 'zero_rated' and tax_certificate_number = 'RULE-CERT-1' and registered_name = 'Rule Form Holdings Inc.'
+    from academy_v2.customer_billing where customer_id = customer), '"keep" lost new details or mixed two sources';
+  -- A value that a rule refuses is not repeated in the message.
+  refused := false;
+  begin perform academy_v2.save_customer_billing(customer, '{"tin":"111-111-111","registered_name":"x"}');
+  exception when check_violation then get stacked diagnostics message = message_text, detail = pg_exception_detail; refused := message = 'One billing field is not valid' and coalesce(detail, '') = ''; end;
+  assert refused, 'the refusal repeats the billing details: ' || message || ' ' || coalesce(detail, '');
+
+  -- The course of the form is not in the catalogue, or Sales corrected it: the only line of the order takes the names.
+  update academy_v2.sales_form_requests set course_id = null where id = request;
+  perform set_config('request.jwt.claims', json_build_object('sub', ops, 'role', 'authenticated')::text, true);
+  assert (academy_v2.sales_form_roster(request)) ->> 'session_id' = session_row::text, 'the only line of the order does not take the names';
+  -- With several lines the course decides, then the type.
+  insert into academy_v2.order_lines(order_id, course_id, learning_type, participant_count, unit_price, currency, delivery_intent)
+    select order_row, course, 'onsite', 4, 1000, 'PHP', 'operations_to_assign' returning id into other_line;
+  assert (academy_v2.sales_form_roster(request)) ->> 'problem' like 'No line of the order has the course%', 'a line was chosen without a reason';
+  update academy_v2.sales_form_requests set course_id = course, learning_type = 'onsite' where id = request;
+  assert (academy_v2.sales_form_roster(request)) ->> 'problem' = 'This order holds no seats on a session yet. Schedule the training first', 'the onsite line is not the one';
+  update academy_v2.sales_form_requests set learning_type = 'classroom' where id = request;
+  assert (academy_v2.sales_form_roster(request)) ->> 'session_id' = session_row::text, 'the classroom line is not the one';
+  update academy_v2.orders set status = 'cancelled' where id = order_row;
+  assert (academy_v2.sales_form_roster(request)) ->> 'problem' = 'This order is closed', 'a closed order takes names';
+
+  -- A course without a list price opens an empty quotation. A cover reads what the absent owner reads.
+  update academy_v2.course_prices set is_active = false where course_id = course;
+  perform set_config('request.jwt.claims', json_build_object('sub', admin, 'role', 'authenticated')::text, true);
+  answer := academy_v2.import_sales_form_request(base || jsonb_build_object('message_id', '<rule-0032-7@example>', 'fingerprint', repeat('9', 64), 'customer_name', 'Rule Form Company Three'), names, billing);
+  second := (answer ->> 'inquiry_id')::uuid;
+  assert (select owner_id = rep from academy_v2.inquiries where id = second), 'the code gave the lead to another person';
+  perform set_config('request.jwt.claims', json_build_object('sub', rep, 'role', 'authenticated')::text, true);
+  quote := academy_v2.create_quotation_from_inquiry(second);
+  assert not exists (select 1 from academy_v2.quotation_lines where quotation_id = quote), 'a line without an approved price';
+  update academy_v2.profiles set is_active = true where id = colleague;
+  insert into academy_v2.delegations(owner_id, delegate_id, scope, starts_on, ends_on, reason, created_by) values (rep, colleague, 'sales', current_date - 1, current_date + 1, 'leave', admin);
+  perform set_config('request.jwt.claims', json_build_object('sub', colleague, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  assert (select count(*) from academy_v2.sales_form_participants p join academy_v2.sales_form_requests r on r.id = p.request_id where r.inquiry_id = second) = 3
+    and (select count(*) from academy_v2.customer_billing b join academy_v2.inquiries i on i.customer_id = b.customer_id where i.id = second) = 1, 'the cover does not read the names or the billing details';
+  reset role;
+
+  -- An archived company takes no request.
+  update academy_v2.customers set status = 'archived' where name = 'Rule Form Company Three';
+  refused := false;
+  begin perform academy_v2.import_sales_form_request(base || jsonb_build_object('message_id', '<rule-0032-8@example>', 'fingerprint', repeat('8', 64), 'customer_name', 'rule form company three'), names, billing); exception when check_violation then refused := sqlerrm like 'This company is archived%'; end;
+  assert refused, 'a request joined an archived company';
+
+  -- The whole run left no name of a form and no tax number in the audit trail.
+  assert not exists (select 1 from academy_v2.audit_events where action not in ('participant.registered', 'participant.waitlisted') and details::text ~ '123-456-789|111-111-111|999-999-999|RULE-CERT-1|Juan Rule|Late Rule|Third Rule|shellfish|team@rule0032'), 'the audit trail holds personal or tax data';
   raise notice '0032 sales form: all checks passed';
 end;
 $$;

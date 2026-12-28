@@ -13,7 +13,7 @@ import { tidyName } from '@/lib/text'
 import type { Profile } from '@/types/auth'
 import { formContent, formSummary, matchFormCourse } from './match'
 import { readBilling, readNames } from './readForm'
-import type { SalesFormAlert, SalesFormPreview } from './types'
+import { billingFieldNames, type BillingDetails, type SalesFormAlert, type SalesFormPreview, type SalesFormQuestion } from './types'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PRIVATE_MAIL = /^(gmail|googlemail|yahoo|outlook|hotmail|live|icloud|aol|proton|protonmail)\./
@@ -30,17 +30,23 @@ export async function previewSalesForm(alert: SalesFormAlert, message: OutlookEm
   if (missing) return { message: ['42P01', 'PGRST205'].includes(missing.code) ? NEEDS_UPDATE : 'The sales form requests could not be read. Try again.', form: null }
 
   const isRegistration = alert.requestType === 'registration'
-  const [workspace, owner] = await Promise.all([
+  const [workspace, owner, contacts] = await Promise.all([
     getCommercialWorkspace('courses', 'customers', 'sessions', 'orders', 'orderLines'),
     alert.repCode ? supabase.from('profiles').select('full_name').eq('sales_form_code', alert.repCode).eq('role', 'sales').eq('is_active', true).maybeSingle() : null,
+    alert.contactEmail ? supabase.from('contacts').select('customer_id, full_name').eq('email', alert.contactEmail).limit(50) : null,
   ])
   const sameName = (name: string) => name.trim().toLowerCase() === alert.company.trim().toLowerCase()
   const customer = workspace.customers.find((item) => item.status === 'active' && sameName(item.name))
   const { courseId, closest } = matchFormCourse(workspace.courses, alert.trainingTitle)
-  const similar = customer ? await getSimilarLeads(customer.id, courseId) : []
   const domain = alert.contactEmail.split('@')[1] ?? ''
+  const lookalikes = customer ? [] : findLookalikes({ name: alert.company, email_domain: domain && !PRIVATE_MAIL.test(domain) ? domain : null }, workspace.customers).slice(0, 5)
+    .map((item) => ({ id: item.id, name: item.name, archived: workspace.customers.find((known) => known.id === item.id)?.status === 'archived' }))
+  // The person possibly picks one of the companies that look the same, so their open leads come along.
+  const similar = (await Promise.all((customer ? [customer] : lookalikes.filter((item) => !item.archived)).map(async ({ id }) =>
+    (await getSimilarLeads(id, courseId)).slice(0, 5).map((lead) => ({ id: lead.id, customerId: id, label: `${displayNumber('INQ', lead.inquiry_number)} · ${lead.requirement_summary.slice(0, 120)}` }))))).flat()
   const courseName = new Map(workspace.courses.map((course) => [course.id, `${course.code} · ${course.title}`]))
   const today = currentManilaDate()
+  const sessionDay = new Map(workspace.sessions.map((session) => [session.id, manilaDateKey(session.starts_at)]))
   const orderOf = new Map(workspace.orders.filter((order) => OPEN_ORDER.has(order.status) && canManageLead(profile, order.sales_owner_id)).map((order) => [order.id, order]))
 
   return {
@@ -51,9 +57,9 @@ export async function previewSalesForm(alert: SalesFormAlert, message: OutlookEm
       alert,
       owner: owner?.data?.full_name ?? null,
       customerId: customer?.id ?? null,
-      lookalikes: customer ? [] : findLookalikes({ name: alert.company, email_domain: domain && !PRIVATE_MAIL.test(domain) ? domain : null }, workspace.customers).slice(0, 5)
-        .map((item) => ({ id: item.id, name: item.name, archived: workspace.customers.find((known) => known.id === item.id)?.status === 'archived' })),
-      similar: similar.slice(0, 5).map((lead) => ({ id: lead.id, label: `${displayNumber('INQ', lead.inquiry_number)} · ${lead.requirement_summary.slice(0, 120)}` })),
+      lookalikes,
+      similar,
+      contacts: (contacts?.data ?? []).map((contact) => ({ customerId: contact.customer_id as string, name: contact.full_name as string })),
       courseId,
       closest,
       sessions: isRegistration ? workspace.sessions
@@ -64,9 +70,10 @@ export async function previewSalesForm(alert: SalesFormAlert, message: OutlookEm
         })) : [],
       orderLines: isRegistration ? workspace.orderLines.flatMap((line) => {
         const order = orderOf.get(line.order_id)
+        const startsOn = (line.session_id && sessionDay.get(line.session_id)) || order?.requested_start_date || ''
         return order && line.learning_type !== 'e_learning' ? [{
-          id: line.id, customerId: order.customer_id, courseId: line.course_id,
-          label: `${displayNumber('ORD', order.order_number)} · ${courseName.get(line.course_id) ?? 'Course'} · ${LEARNING_TYPE_LABELS[line.learning_type]} · ${line.participant_count} ${line.participant_count === 1 ? 'seat' : 'seats'}`,
+          id: line.id, customerId: order.customer_id, courseId: line.course_id, startsOn,
+          label: `${displayNumber('ORD', order.order_number)} · ${courseName.get(line.course_id) ?? 'Course'} · ${LEARNING_TYPE_LABELS[line.learning_type]} · ${line.participant_count} ${line.participant_count === 1 ? 'seat' : 'seats'} · ${startsOn ? `starts ${formatCalendarDay(startsOn, LONG_DATE)}` : 'no date yet'}`,
         }] : []
       }) : [],
     },
@@ -79,7 +86,7 @@ async function sha256(content: string): Promise<string> {
 }
 
 /** Saves what the person checked. The file is read again, so the facts of the alert never come from the page. */
-export async function saveSalesForm(alert: SalesFormAlert, message: OutlookEmail, formData: FormData): Promise<{ message: string; billingConflicts?: string[] }> {
+export async function saveSalesForm(alert: SalesFormAlert, message: OutlookEmail, formData: FormData): Promise<{ message: string; question?: SalesFormQuestion }> {
   const text = (key: string) => String(formData.get(key) ?? '').trim()
   const isRegistration = alert.requestType === 'registration'
   const forOrder = isRegistration && text('target') === 'order'
@@ -129,21 +136,29 @@ export async function saveSalesForm(alert: SalesFormAlert, message: OutlookEmail
       customer_id: customerId, customer_name: customerName, customer_address: [billing.address, billing.city, billing.postal_code, billing.country].filter(Boolean).join(', ').slice(0, 500),
       contact_name: contactName, contact_title: contactTitle, contact_email: contactEmail, contact_phone: contactPhone,
       course_id: course === 'none' ? '' : course, learning_type: learningType, session_id: course === 'none' || !isRegistration ? '' : text('session_id'),
-      starts_on: startsOn, preferred_schedule: preferredSchedule.slice(0, 300), participant_count: isRegistration ? '' : text('participant_count'),
+      // With an order the date of the form stays on record too, so Operations sees when it is another one.
+      starts_on: forOrder ? alert.startsOn : startsOn, confirmed_new: text('confirmed_new') === 'yes', preferred_schedule: preferredSchedule.slice(0, 300), participant_count: isRegistration ? '' : text('participant_count'),
       summary: formSummary(alert, startsOn, preferredSchedule), food_restrictions: food, other_requests: other, billing_choice: ['keep', 'replace'].includes(text('billing_choice')) ? text('billing_choice') : '',
     },
     p_participants: names.people.map((person, index) => ({ position: index + 1, full_name: person.name, email: person.email })),
     p_billing: billing,
   })
-  const saved = data as { inquiry_id: string; order_id: string | null; owner_id: string | null } | null
+  const saved = data as { inquiry_id: string; order_id: string | null; owner_id: string | null; billing_left: string[] } | null
   if (error || !saved) {
-    if (error?.code === '23514' && error.message.startsWith('This customer already has other billing')) return { message: 'This customer has other billing details on record. Choose which ones to keep, then save again.', billingConflicts: (error.details ?? '').split(',').filter(Boolean) }
-    if (error?.code === '23514' && /^(This form request|This order|The session|Only a registration|An e-learning)/.test(error.message)) return { message: `${error.message}.` }
+    if (error?.code === '23514' && error.message.startsWith('This customer already has other billing')) {
+      const fields = (error.details ?? '').split(',').filter(Boolean) as (keyof BillingDetails)[]
+      const stored = customerId ? (await supabase.from('customer_billing').select(fields.join(', ')).eq('customer_id', customerId).maybeSingle()).data as Partial<BillingDetails> | null : null
+      return { message: 'Not saved yet. This customer has other billing details on record. Choose which ones to keep, then save again.', question: { customerId, billing: fields.map((field) => ({ field, stored: stored?.[field] ?? null })) } }
+    }
+    const colleague = error?.code === '23514' ? /^A colleague has an open order for this training: (.+)$/.exec(error.message)?.[1] : undefined
+    if (colleague) return { message: 'Not saved yet. A colleague has an open order of this customer for the same training. Answer the question below, then save again.', question: { customerId, order: colleague } }
+    if (error?.code === '23514' && /^(This form request|This order|This company|The session|Only a registration|An e-learning|One billing field)/.test(error.message)) return { message: `${error.message}.` }
     if (error?.code === '42501') return { message: `${error.message}.` }
     if (error?.code === '23505') return { message: 'This form request is already in the portal.' }
     return { message: 'The form request could not be saved.' }
   }
   for (const path of ['/leads', '/sales', '/my-work', '/customers', '/order-queue']) revalidatePath(path)
-  if (saved.order_id) redirect(`/sales/orders/${saved.order_id}?message=${encodeURIComponent(`${names.people.length} participant ${names.people.length === 1 ? 'name' : 'names'} saved with this order.`)}`)
-  redirect(`/leads/${saved.inquiry_id}?message=${encodeURIComponent(`${isRegistration ? 'Registration' : 'Proposal request'} saved. ${saved.owner_id ? 'The sales owner is set.' : 'It waits in the open queue for a sales owner.'}`)}`)
+  const left = saved.billing_left.length ? ` The form has other billing details than the record: ${billingFieldNames(saved.billing_left)}. The record stays, and the lead tells the sales owner.` : ''
+  if (saved.order_id) redirect(`/sales/orders/${saved.order_id}?message=${encodeURIComponent(`${names.people.length} participant ${names.people.length === 1 ? 'name' : 'names'} saved with this order.${left}`)}`)
+  redirect(`/leads/${saved.inquiry_id}?message=${encodeURIComponent(`${isRegistration ? 'Registration' : 'Proposal request'} saved. ${saved.owner_id ? 'The sales owner is set.' : 'It waits in the open queue for a sales owner.'}${left}`)}`)
 }

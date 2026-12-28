@@ -1,5 +1,5 @@
 -- Requests of the sales form (Request a Proposal, Register for a Training), read from the form's alert email.
--- Additive: four tables, one column on profiles, one more lead source, seven functions and one replaced function body.
+-- Additive: four tables, one column on profiles, one more lead source, new functions and one replaced function body.
 -- No existing row changes.
 --
 -- Who reads what:
@@ -8,9 +8,15 @@
 --   billing details with the tax numbers         sales owner of a lead of this customer and cover, Sales Supervisor, Administrator
 -- The audit trail says who saved or copied billing details and which fields, never the values.
 --
--- Rollback, while no request is saved: drop the functions and the four tables below, drop profiles.sales_form_code,
--- set inquiries_channel_check back to the four older sources, and run create_quotation_from_inquiry from
--- 20261226110000_mailbox_import.sql again with "alter function ... set timezone to 'Asia/Manila'" from 20261227190000.
+-- Rollback, while no request is saved, in this order:
+--   1. create_quotation_from_inquiry from 20261226110000_mailbox_import.sql again, then
+--      alter function academy_v2_private.create_quotation_from_inquiry(uuid) set timezone to 'Asia/Manila'
+--   2. drop trigger profiles_audit_sales_form_code on academy_v2.profiles
+--   3. drop table academy_v2.sales_form_participants, academy_v2.sales_form_notes, academy_v2.sales_form_requests, academy_v2.customer_billing
+--   4. drop the functions of this file, all except create_quotation_from_inquiry
+--   5. alter table academy_v2.profiles drop column sales_form_code
+--   6. inquiries_channel_check without 'sales_form'
+-- Once leads with the source 'sales_form' exist, the source check and the tables stay, and only the app goes back.
 
 -- 1. The lead source.
 alter table academy_v2.inquiries
@@ -61,6 +67,10 @@ create table academy_v2.sales_form_requests (
   rep_code text check (char_length(rep_code) <= 20),
   rep_name text check (char_length(rep_name) <= 120),
   source text check (char_length(source) <= 300),
+  -- Set when the contact on record says something else than the form.
+  contact_in_form text check (char_length(contact_in_form) <= 300),
+  -- Names of the billing fields that differ, when a person without access to the stored ones saved the request.
+  billing_left text[],
   created_by uuid not null references academy_v2.profiles(id) on delete restrict,
   created_at timestamptz not null default now(),
   check (order_line_id is null or request_type = 'registration')
@@ -160,61 +170,77 @@ using (academy_v2_private.may_read_form_names(request_id));
 create policy customer_billing_scoped_read on academy_v2.customer_billing for select to authenticated
 using (academy_v2_private.may_use_billing(customer_id));
 
--- 4. Billing details. p_from_form: a field the form leaves empty keeps its stored value, and a stored value
--- that the form contradicts needs a choice first: keep or replace.
+-- 4. Billing details. Fields that belong together change together, so a TIN never gets the branch code of another TIN.
+-- p_from_form: a part that the form leaves empty or repeats keeps its stored values, and a part that the form
+-- contradicts needs a choice first, keep or replace. Returns the fields in which the stored values stayed.
 create function academy_v2_private.write_customer_billing(p_customer_id uuid, p_billing jsonb, p_contact_id uuid, p_from_form boolean, p_choice text)
-returns void language plpgsql security definer set search_path = ''
+returns text[] language plpgsql security definer set search_path = ''
 as $$
 declare
   actor uuid := (select auth.uid());
-  before jsonb;
-  incoming jsonb := '{}'::jsonb;
+  stored jsonb;
+  result jsonb := '{}'::jsonb;
   changed text[] := '{}';
   conflicts text[] := '{}';
+  part jsonb;
+  contradicts boolean;
   field text;
   new_value text;
+  old_value text;
 begin
   perform 1 from academy_v2.customers c where c.id = p_customer_id for update;
   if not found then raise exception 'Customer not found' using errcode = 'P0002'; end if;
-  select to_jsonb(b) into before from academy_v2.customer_billing b where b.customer_id = p_customer_id;
+  select to_jsonb(b) into stored from academy_v2.customer_billing b where b.customer_id = p_customer_id;
 
-  foreach field in array array['registered_name', 'tin', 'branch_code', 'tax_classification', 'tax_agency',
-    'tax_certificate_number', 'address', 'city', 'postal_code', 'country'] loop
-    new_value := nullif(btrim(p_billing ->> field), '');
-    -- A VAT-registered company has no agency and no certificate, so older ones end with that answer.
-    if new_value is null and p_from_form
-      and not (field in ('tax_agency', 'tax_certificate_number') and p_billing ->> 'tax_classification' = 'vat_liable') then
-      new_value := before ->> field;
-    end if;
-    if new_value is distinct from (before ->> field) then
-      changed := changed || field;
-      if before ->> field is not null then conflicts := conflicts || field; end if;
-    end if;
-    incoming := incoming || jsonb_build_object(field, new_value);
+  for part in select value from jsonb_array_elements('[["registered_name"], ["tin", "branch_code"],
+    ["tax_classification", "tax_agency", "tax_certificate_number"], ["address", "city", "postal_code", "country"]]'::jsonb) loop
+    -- A VAT-registered company has no agency and no certificate, so that answer contradicts older ones.
+    select coalesce(bool_or(stored ->> f is not null and case
+        when nullif(btrim(p_billing ->> f), '') is null then f in ('tax_agency', 'tax_certificate_number') and p_billing ->> 'tax_classification' = 'vat_liable'
+        else lower(regexp_replace(btrim(p_billing ->> f), '\s+', ' ', 'g')) <> lower(stored ->> f) end), false)
+    into contradicts from jsonb_array_elements_text(part) as f;
+
+    for field in select jsonb_array_elements_text(part) loop
+      new_value := nullif(btrim(p_billing ->> field), '');
+      old_value := stored ->> field;
+      if p_from_form then
+        if contradicts then
+          if old_value is not null and new_value is distinct from old_value then conflicts := conflicts || field; end if;
+          if p_choice = 'keep' then new_value := old_value; end if;
+        else
+          new_value := coalesce(old_value, new_value);
+        end if;
+      end if;
+      if new_value is distinct from old_value then changed := changed || field; end if;
+      result := result || jsonb_build_object(field, new_value);
+    end loop;
   end loop;
-  if cardinality(changed) = 0 then return; end if;
 
-  if p_from_form and cardinality(conflicts) > 0 then
-    if p_choice is null then
-      raise exception 'This customer already has other billing details' using errcode = '23514', detail = array_to_string(conflicts, ',');
-    end if;
-    if p_choice = 'keep' then return; end if;
+  if cardinality(conflicts) > 0 and p_choice is null then
+    raise exception 'This customer already has other billing details' using errcode = '23514', detail = array_to_string(conflicts, ',');
   end if;
-
-  insert into academy_v2.customer_billing as b (customer_id, contact_id, registered_name, tin, branch_code, tax_classification,
-    tax_agency, tax_certificate_number, address, city, postal_code, country, updated_by)
-  values (p_customer_id, p_contact_id, incoming ->> 'registered_name', incoming ->> 'tin', incoming ->> 'branch_code',
-    incoming ->> 'tax_classification', incoming ->> 'tax_agency', incoming ->> 'tax_certificate_number', incoming ->> 'address',
-    incoming ->> 'city', incoming ->> 'postal_code', incoming ->> 'country', actor)
-  on conflict (customer_id) do update set contact_id = coalesce(excluded.contact_id, b.contact_id),
-    registered_name = excluded.registered_name, tin = excluded.tin, branch_code = excluded.branch_code,
-    tax_classification = excluded.tax_classification, tax_agency = excluded.tax_agency,
-    tax_certificate_number = excluded.tax_certificate_number, address = excluded.address, city = excluded.city,
-    postal_code = excluded.postal_code, country = excluded.country, updated_by = excluded.updated_by, updated_at = now();
-
-  insert into academy_v2.audit_events(actor_id, action, entity_type, entity_id, details)
-  values (actor, 'customer.billing_saved', 'customer', p_customer_id::text,
-    jsonb_build_object('fields', to_jsonb(changed), 'from_sales_form', p_from_form));
+  if cardinality(changed) > 0 then
+    begin
+      insert into academy_v2.customer_billing as b (customer_id, contact_id, registered_name, tin, branch_code, tax_classification,
+        tax_agency, tax_certificate_number, address, city, postal_code, country, updated_by)
+      values (p_customer_id, p_contact_id, result ->> 'registered_name', result ->> 'tin', result ->> 'branch_code',
+        result ->> 'tax_classification', result ->> 'tax_agency', result ->> 'tax_certificate_number', result ->> 'address',
+        result ->> 'city', result ->> 'postal_code', result ->> 'country', actor)
+      on conflict (customer_id) do update set
+        contact_id = case when p_choice = 'keep' then coalesce(b.contact_id, excluded.contact_id) else coalesce(excluded.contact_id, b.contact_id) end,
+        registered_name = excluded.registered_name, tin = excluded.tin, branch_code = excluded.branch_code,
+        tax_classification = excluded.tax_classification, tax_agency = excluded.tax_agency,
+        tax_certificate_number = excluded.tax_certificate_number, address = excluded.address, city = excluded.city,
+        postal_code = excluded.postal_code, country = excluded.country, updated_by = excluded.updated_by, updated_at = now();
+    exception when check_violation then
+      -- The message of the database repeats the whole row, with tax numbers.
+      raise exception 'One billing field is not valid' using errcode = '23514';
+    end;
+    insert into academy_v2.audit_events(actor_id, action, entity_type, entity_id, details)
+    values (actor, 'customer.billing_saved', 'customer', p_customer_id::text,
+      jsonb_build_object('fields', to_jsonb(changed), 'from_sales_form', p_from_form));
+  end if;
+  return case when p_choice = 'keep' then conflicts else '{}'::text[] end;
 end;
 $$;
 revoke all on function academy_v2_private.write_customer_billing(uuid, jsonb, uuid, boolean, text) from public, anon, authenticated;
@@ -269,6 +295,10 @@ declare
   target_owner uuid;
   target_inquiry uuid;
   new_request uuid;
+  other_order text;
+  contact_text text;
+  sees_billing boolean;
+  left_fields text[];
 begin
   if actor is null then raise exception 'Authentication required' using errcode = '42501'; end if;
   if not academy_v2_private.has_role(array['administrator', 'sales']::text[]) then
@@ -311,6 +341,23 @@ begin
     select c.id into target_customer from academy_v2.customers c
     where lower(btrim(c.name)) = lower(btrim(p_request ->> 'customer_name'));
   end if;
+  if line_id is null and target_customer is not null then
+    if exists (select 1 from academy_v2.customers c where c.id = target_customer and c.status = 'archived') then
+      raise exception 'This company is archived. Ask an Administrator to restore it first' using errcode = '23514';
+    end if;
+    -- The person sees only own orders. An order of a colleague possibly waits for these names, so the person confirms.
+    if kind = 'registration' and not coalesce((p_request ->> 'confirmed_new')::boolean, false) then
+      select 'ORD-' || lpad(o.order_number::text, 5, '0') || ' of ' || p.full_name into other_order
+      from academy_v2.orders o
+      join academy_v2.order_lines l on l.order_id = o.id and l.learning_type <> 'e_learning' and (course is null or l.course_id = course)
+      join academy_v2.profiles p on p.id = o.sales_owner_id
+      where o.customer_id = target_customer and o.status not in ('completed', 'cancelled') and not academy_v2_private.can_manage_sales(o.sales_owner_id)
+      order by o.created_at desc limit 1;
+      if other_order is not null then raise exception 'A colleague has an open order for this training: %', other_order using errcode = '23514'; end if;
+    end if;
+  end if;
+  -- Only a person who reads the stored billing details decides about them. For everyone else the stored ones stay.
+  sees_billing := target_customer is null or academy_v2_private.may_use_billing(target_customer);
   if target_customer is null then
     insert into academy_v2.customers(name, address, created_by)
     values (btrim(p_request ->> 'customer_name'), nullif(btrim(p_request ->> 'customer_address'), ''), actor)
@@ -324,6 +371,17 @@ begin
     values (target_customer, btrim(p_request ->> 'contact_name'), nullif(btrim(p_request ->> 'contact_title'), ''),
       nullif(lower(btrim(p_request ->> 'contact_email')), ''), nullif(btrim(p_request ->> 'contact_phone'), ''), actor)
     returning id into target_contact;
+  else
+    -- The contact on record stays. The form fills what is empty, and what differs stays with the request.
+    update academy_v2.contacts c set job_title = coalesce(c.job_title, nullif(btrim(p_request ->> 'contact_title'), '')),
+      phone = coalesce(c.phone, nullif(btrim(p_request ->> 'contact_phone'), ''))
+    where c.id = target_contact and (c.job_title is null and nullif(btrim(p_request ->> 'contact_title'), '') is not null
+      or c.phone is null and nullif(btrim(p_request ->> 'contact_phone'), '') is not null);
+    select left(concat_ws(', ', btrim(p_request ->> 'contact_name'), nullif(btrim(p_request ->> 'contact_title'), ''), nullif(btrim(p_request ->> 'contact_phone'), '')), 300)
+    into contact_text from academy_v2.contacts c
+    where c.id = target_contact and (lower(btrim(c.full_name)) <> lower(btrim(p_request ->> 'contact_name'))
+      or lower(c.job_title) <> lower(nullif(btrim(p_request ->> 'contact_title'), ''))
+      or regexp_replace(c.phone, '\D', '', 'g') <> regexp_replace(nullif(btrim(p_request ->> 'contact_phone'), ''), '\D', '', 'g'));
   end if;
 
   if target_inquiry is null then
@@ -336,11 +394,11 @@ begin
   end if;
 
   insert into academy_v2.sales_form_requests(request_type, inquiry_id, order_line_id, message_id, fingerprint, received_at, training_title,
-    course_id, learning_type, session_id, starts_on, preferred_schedule, participant_count, rep_code, rep_name, source, created_by)
+    course_id, learning_type, session_id, starts_on, preferred_schedule, participant_count, rep_code, rep_name, source, contact_in_form, created_by)
   values (kind, target_inquiry, line_id, mail, mark, arrived, p_request ->> 'training_title', course, modality, chosen_session,
     nullif(p_request ->> 'starts_on', '')::date, nullif(btrim(p_request ->> 'preferred_schedule'), ''),
     coalesce(nullif(names, 0), nullif(p_request ->> 'participant_count', '')::integer),
-    code, nullif(btrim(p_request ->> 'rep_name'), ''), nullif(btrim(p_request ->> 'source'), ''), actor)
+    code, nullif(btrim(p_request ->> 'rep_name'), ''), nullif(btrim(p_request ->> 'source'), ''), contact_text, actor)
   returning id into new_request;
 
   insert into academy_v2.sales_form_participants(request_id, position, full_name, email)
@@ -350,7 +408,13 @@ begin
     insert into academy_v2.sales_form_notes(request_id, food_restrictions, other_requests)
     values (new_request, nullif(btrim(p_request ->> 'food_restrictions'), ''), nullif(btrim(p_request ->> 'other_requests'), ''));
   end if;
-  perform academy_v2_private.write_customer_billing(target_customer, p_billing, target_contact, true, nullif(p_request ->> 'billing_choice', ''));
+  left_fields := academy_v2_private.write_customer_billing(target_customer, p_billing, target_contact, true,
+    case when sees_billing then nullif(p_request ->> 'billing_choice', '') else 'keep' end);
+  if sees_billing then
+    left_fields := '{}';
+  elsif cardinality(left_fields) > 0 then
+    update academy_v2.sales_form_requests set billing_left = left_fields where id = new_request;
+  end if;
 
   if line_id is null then
     insert into academy_v2.audit_events(actor_id, action, entity_type, entity_id, details)
@@ -366,7 +430,7 @@ begin
         names || case names when 1 then ' name' else ' names' end || ' from the sales form', '/sales/orders/' || order_row.id, 'form-names:' || new_request);
     end if;
   end if;
-  return jsonb_build_object('inquiry_id', target_inquiry, 'order_id', order_row.id, 'owner_id', target_owner);
+  return jsonb_build_object('inquiry_id', target_inquiry, 'order_id', order_row.id, 'owner_id', target_owner, 'billing_left', to_jsonb(left_fields));
 end;
 $$;
 
@@ -464,15 +528,73 @@ begin
 end;
 $$;
 
--- 7. Operations moves the checked names to the roster of the session that holds the seats of the order line.
+-- 7. Where the names of a registration belong: the order line, and the session that holds its seats.
+-- Without both, the problem says what is in the way.
+create function academy_v2_private.sales_form_target(p_request_id uuid, out target_line uuid, out target_session uuid, out problem text)
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  request academy_v2.sales_form_requests%rowtype;
+  lines uuid[];
+  fitting uuid[];
+  held uuid[];
+begin
+  select * into request from academy_v2.sales_form_requests r where r.id = p_request_id;
+  if request.order_line_id is not null then
+    lines := array[request.order_line_id];
+  else
+    select array_agg(l.id) into lines from academy_v2.orders o join academy_v2.order_lines l on l.order_id = o.id
+    where o.inquiry_id = request.inquiry_id and l.learning_type <> 'e_learning';
+    if lines is null then problem := 'There is no order with a training for these names yet'; return; end if;
+    -- The only line takes the names, also when Sales changed the course after the check. With more lines the course decides,
+    -- then the type of training, then the session.
+    if cardinality(lines) > 1 then
+      select array_agg(l.id) into lines from academy_v2.order_lines l where l.id = any(lines) and l.course_id = request.course_id;
+      if lines is null then problem := 'No line of the order has the course of this registration. Add the names on the session page'; return; end if;
+    end if;
+    if cardinality(lines) > 1 then
+      select array_agg(l.id) into fitting from academy_v2.order_lines l where l.id = any(lines) and l.learning_type = request.learning_type;
+      lines := coalesce(fitting, lines);
+    end if;
+    if cardinality(lines) > 1 then
+      select array_agg(l.id) into fitting from academy_v2.order_lines l where l.id = any(lines) and l.session_id = request.session_id;
+      lines := coalesce(fitting, lines);
+    end if;
+    if cardinality(lines) > 1 then problem := 'The order has several lines for this course. Add the names on the session page'; return; end if;
+  end if;
+  if exists (select 1 from academy_v2.order_lines l join academy_v2.orders o on o.id = l.order_id where l.id = lines[1] and o.status in ('cancelled', 'completed')) then
+    problem := 'This order is closed'; return;
+  end if;
+  select array_agg(distinct r.session_id) into held from academy_v2.session_reservations r where r.order_line_id = lines[1] and r.status <> 'released';
+  if held is null then problem := 'This order holds no seats on a session yet. Schedule the training first'; return; end if;
+  if cardinality(held) > 1 then problem := 'This order holds seats on several sessions. Add the names on the session page'; return; end if;
+  target_line := lines[1];
+  target_session := held[1];
+end;
+$$;
+revoke all on function academy_v2_private.sales_form_target(uuid) from public, anon, authenticated;
+
+-- What a person who reads the names sees next to them: the state of each one on the roster, and where the others go.
+create function academy_v2_private.sales_form_roster(p_request_id uuid)
+returns jsonb language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  target record;
+begin
+  if (select auth.uid()) is null or not academy_v2_private.may_read_form_names(p_request_id) then return null; end if;
+  select * into target from academy_v2_private.sales_form_target(p_request_id);
+  return jsonb_build_object('session_id', target.target_session, 'problem', target.problem, 'states', (
+    select coalesce(jsonb_object_agg(f.position, x.status), '{}'::jsonb)
+    from academy_v2.sales_form_participants f join academy_v2.participants x on x.id = f.participant_id where f.request_id = p_request_id));
+end;
+$$;
+
+-- Operations moves the checked names to that roster.
 create function academy_v2_private.register_sales_form_names(p_request_id uuid)
 returns jsonb language plpgsql security definer set search_path = ''
 as $$
 declare
-  request academy_v2.sales_form_requests%rowtype;
-  line_id uuid;
-  candidates integer;
-  target_session uuid;
+  target record;
   customer uuid;
   person record;
   address text;
@@ -485,51 +607,40 @@ begin
   if (select auth.uid()) is null or not academy_v2_private.has_role(array['administrator', 'operations']::text[]) then
     raise exception 'Operations access required' using errcode = '42501';
   end if;
-  select * into request from academy_v2.sales_form_requests where id = p_request_id for update;
+  perform 1 from academy_v2.sales_form_requests r where r.id = p_request_id for update;
   if not found then raise exception 'Form request not found' using errcode = 'P0002'; end if;
+  select * into target from academy_v2_private.sales_form_target(p_request_id);
+  if target.problem is not null then raise exception '%', target.problem using errcode = '23514'; end if;
+  select o.customer_id into customer from academy_v2.order_lines l join academy_v2.orders o on o.id = l.order_id where l.id = target.target_line;
 
-  line_id := request.order_line_id;
-  if line_id is null then
-    select count(*), (array_agg(l.id))[1] into candidates, line_id
-    from academy_v2.orders o join academy_v2.order_lines l on l.order_id = o.id
-    where o.inquiry_id = request.inquiry_id and l.course_id = request.course_id;
-    if candidates = 0 then raise exception 'The order has no line for the course of this registration. Add the names on the session page' using errcode = '23514'; end if;
-    if candidates > 1 then raise exception 'The order has several lines for this course. Add the names on the session page' using errcode = '23514'; end if;
-  end if;
-  select o.customer_id into customer from academy_v2.order_lines l join academy_v2.orders o on o.id = l.order_id
-  where l.id = line_id and o.status not in ('cancelled', 'completed');
-  if customer is null then raise exception 'This order is closed' using errcode = '23514'; end if;
-
-  select count(*), (array_agg(r.session_id))[1] into candidates, target_session
-  from academy_v2.session_reservations r where r.order_line_id = line_id and r.status <> 'released';
-  if candidates = 0 then raise exception 'This order holds no seats on a session yet. Schedule the training first' using errcode = '23514'; end if;
-  if candidates > 1 then raise exception 'This order holds seats on several sessions. Add the names on the session page' using errcode = '23514'; end if;
-
-  perform 1 from academy_v2.sessions s where s.id = target_session for update;
+  perform 1 from academy_v2.sessions s where s.id = target.target_session for update;
   for person in
     select p.* from academy_v2.sales_form_participants p where p.request_id = p_request_id and p.participant_id is null order by p.position
   loop
-    -- A person of this customer that Operations entered by hand stays one record. The name decides,
-    -- because colleagues often share one address.
+    -- A person that Operations entered by hand, or that an earlier form brought, stays one record. The name decides on the
+    -- seats of this order. Elsewhere the address has to fit too, because two people of one company can share a name.
     select x.id into found_id from academy_v2.participants x
-    where x.session_id = target_session and x.customer_id = customer and x.status not in ('cancelled', 'transferred')
-      and lower(btrim(x.full_name)) = lower(person.full_name) and (x.email is null or person.email is null or lower(x.email) = person.email)
-    order by x.created_at limit 1;
+    where x.session_id = target.target_session and x.customer_id = customer and x.status not in ('cancelled', 'transferred')
+      and lower(btrim(x.full_name)) = lower(btrim(person.full_name))
+      and not exists (select 1 from academy_v2.sales_form_participants f where f.participant_id = x.id and f.request_id = p_request_id)
+      and (x.email is null or person.email is null or lower(x.email) = person.email
+        or (x.order_line_id = target.target_line and not exists (select 1 from academy_v2.sales_form_participants f where f.participant_id = x.id)))
+    order by coalesce(lower(x.email) = person.email, false) desc, x.created_at limit 1;
     if found_id is not null then
       already := already + 1;
     else
       -- A roster holds each address once. Colleagues often give one shared address, so the next person joins without it.
       address := case when exists (
         select 1 from academy_v2.participants x
-        where x.session_id = target_session and lower(x.email) = person.email and x.status not in ('cancelled', 'transferred')
+        where x.session_id = target.target_session and lower(x.email) = person.email and x.status not in ('cancelled', 'transferred')
       ) then null else person.email end;
       if address is distinct from person.email then shared := shared + 1; end if;
-      found_id := academy_v2_private.register_participant_v2(target_session, null, line_id, person.full_name, address);
+      found_id := academy_v2_private.register_participant_v2(target.target_session, null, target.target_line, person.full_name, address);
       if (select x.status from academy_v2.participants x where x.id = found_id) = 'waitlisted' then waitlisted := waitlisted + 1; else registered := registered + 1; end if;
     end if;
     update academy_v2.sales_form_participants set participant_id = found_id where request_id = p_request_id and position = person.position;
   end loop;
-  return jsonb_build_object('session_id', target_session, 'registered', registered, 'waitlisted', waitlisted, 'already', already, 'shared_email', shared);
+  return jsonb_build_object('session_id', target.target_session, 'registered', registered, 'waitlisted', waitlisted, 'already', already, 'shared_email', shared);
 end;
 $$;
 
@@ -542,6 +653,8 @@ create function academy_v2.import_sales_form_request(p_request jsonb, p_particip
 returns jsonb language sql security invoker set search_path = '' as $$ select academy_v2_private.import_sales_form_request(p_request, p_participants, p_billing); $$;
 create function academy_v2.register_sales_form_names(p_request_id uuid)
 returns jsonb language sql security invoker set search_path = '' as $$ select academy_v2_private.register_sales_form_names(p_request_id); $$;
+create function academy_v2.sales_form_roster(p_request_id uuid)
+returns jsonb language sql stable security invoker set search_path = '' as $$ select academy_v2_private.sales_form_roster(p_request_id); $$;
 
 do $$
 declare
@@ -552,7 +665,8 @@ begin
     'academy_v2_private.save_customer_billing(uuid, jsonb)', 'academy_v2.save_customer_billing(uuid, jsonb)',
     'academy_v2_private.mark_billing_copied(uuid)', 'academy_v2.mark_billing_copied(uuid)',
     'academy_v2_private.import_sales_form_request(jsonb, jsonb, jsonb)', 'academy_v2.import_sales_form_request(jsonb, jsonb, jsonb)',
-    'academy_v2_private.register_sales_form_names(uuid)', 'academy_v2.register_sales_form_names(uuid)'] loop
+    'academy_v2_private.register_sales_form_names(uuid)', 'academy_v2.register_sales_form_names(uuid)',
+    'academy_v2_private.sales_form_roster(uuid)', 'academy_v2.sales_form_roster(uuid)'] loop
     execute format('revoke all on function %s from public, anon', signature);
     execute format('grant execute on function %s to authenticated', signature);
   end loop;

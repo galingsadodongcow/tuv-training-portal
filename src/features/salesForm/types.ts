@@ -1,3 +1,5 @@
+import type { ParticipantStatus } from '../delivery/types'
+
 export type FormRequestType = 'proposal' | 'registration'
 /** The form knows no e-learning, and it does not tell classroom and onsite apart. */
 export type FormLearningType = 'classroom' | 'onsite' | 'virtual'
@@ -25,6 +27,9 @@ export const BILLING_LABELS: Record<keyof BillingDetails, string> = {
   registered_name: 'Registered business name', tin: 'TIN', branch_code: 'Branch code', tax_classification: 'Tax classification',
   tax_agency: 'Registering agency', tax_certificate_number: 'Certificate number', address: 'Address', city: 'City', postal_code: 'Postal code', country: 'Country',
 }
+
+/** "TIN, branch code": billing fields inside a sentence. */
+export const billingFieldNames = (fields: string[]) => fields.map((field) => (BILLING_LABELS[field as keyof BillingDetails] ?? field).replace(/^(?!TIN)./, (letter) => letter.toLowerCase())).join(', ')
 
 export interface FormParticipant { name: string; email: string }
 
@@ -64,15 +69,26 @@ export interface SalesFormPreview {
   owner: string | null
   customerId: string | null
   lookalikes: { id: string; name: string; archived: boolean }[]
-  similar: { id: string; label: string }[]
+  /** Open leads of the matched customer, or of the companies that look the same. */
+  similar: { id: string; customerId: string; label: string }[]
+  /** People on record with the email of this contact. */
+  contacts: { customerId: string; name: string }[]
   /** The course with the same title or code, and the ones that come closest. */
   courseId: string | null
   closest: string[]
   sessions: { id: string; courseId: string; learningType: string; startsOn: string; label: string }[]
   /** Open orders of this person that take names. */
-  orderLines: { id: string; customerId: string; courseId: string; label: string }[]
-  /** Billing fields on record that this form contradicts. The person chooses before the save. */
-  billingConflicts?: string[]
+  orderLines: { id: string; customerId: string; courseId: string; startsOn: string; label: string }[]
+  question?: SalesFormQuestion
+}
+
+/** What the last save asked. It belongs to the customer of that save. */
+export interface SalesFormQuestion {
+  customerId: string
+  /** Billing details on record that this form contradicts. The value is there for a person who may read it. */
+  billing?: { field: keyof BillingDetails; stored: string | null }[]
+  /** The open order of a colleague for the same training, as "ORD-00001 of Name". */
+  order?: string
 }
 
 export interface StoredFormParticipant { position: number; full_name: string; email: string | null; participant_id: string | null }
@@ -93,10 +109,16 @@ export interface StoredFormRequest {
   rep_code: string | null
   rep_name: string | null
   source: string | null
+  /** The contact as the form names it, where the record says something else. */
+  contact_in_form: string | null
+  /** Billing fields in which the form differs and the record stayed. */
+  billing_left: (keyof BillingDetails)[] | null
   created_at: string
   /** Empty when the reader may not see the names. */
   participants: StoredFormParticipant[]
   notes: { food_restrictions: string | null; other_requests: string | null } | null
+  /** Where the names belong, and the state of each one there by its position. Null for a reader without the names. */
+  roster: { session_id: string | null; problem: string | null; states: Record<string, ParticipantStatus> } | null
 }
 
 export interface StoredBilling extends Record<keyof BillingDetails, string | null> {

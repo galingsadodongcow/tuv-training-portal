@@ -50,8 +50,10 @@ async function readOrSave(state: MailboxImportState, formData: FormData): Promis
   }
   if (alert) {
     if (formData.get('intent') !== 'commit') return { ...await previewSalesForm(alert, message, profile), preview: null }
-    const { billingConflicts, ...result } = await saveSalesForm(alert, message, formData)
-    return { ...result, preview: null, form: state.form ? { ...state.form, billingConflicts: billingConflicts ?? state.form.billingConflicts } : null }
+    const { message: reason, question } = await saveSalesForm(alert, message, formData)
+    // A question stays while the person answers the next one, as long as both concern the same customer.
+    const asked = state.form?.question?.customerId === String(formData.get('customer_id') ?? '') ? state.form.question : undefined
+    return { message: reason, preview: null, form: state.form ? { ...state.form, question: question ? { ...asked, ...question } : asked } : null }
   }
   if (!email) return { message: 'The Outlook file could not be read.', preview: null }
   if (email.kind === 'order' && (!email.bookingNumber || !email.lines.length)) {
