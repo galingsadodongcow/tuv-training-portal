@@ -48,7 +48,7 @@ export default async function ParticipantsPage({
 
   return (
     <AppShell profile={profile} active="participants">
-      <div className="page-heading page-heading-compact"><div><h1>Participants</h1><p>{canManageDelivery(profile.role) ? 'Find a registration, then open its session to change it.' : 'Read-only. You see the participants your role is allowed to see.'}</p></div><div className="heading-actions"><Link className="button button-secondary" href="/certificates">Certificate register</Link><Link prefetch={false} className="button button-secondary" href="/api/exports/participants">Export CSV</Link></div></div>
+      <div className="page-heading"><div><h1>Participants</h1><p>{canManageDelivery(profile.role) ? 'Find a registration, then open its session to change it.' : 'Read-only. You see the participants your role is allowed to see.'}</p></div><div className="heading-actions"><Link className="button button-secondary" href="/certificates">Certificate register</Link><Link prefetch={false} className="button button-secondary" href="/api/exports/participants">Export CSV</Link></div></div>
       <nav className="summary-line" aria-label="Participant counts">
         {summary.map((item) => <Link key={item.key} href={listHref(PATH, query, { status: item.key, page: '1' })} className={`summary-item${status === item.key ? ' summary-item-active' : ''}`} aria-current={status === item.key ? 'true' : undefined}><strong>{item.value}</strong> {item.label}</Link>)}
       </nav>

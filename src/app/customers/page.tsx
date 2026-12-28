@@ -5,6 +5,7 @@ import { ActionForm } from '@/components/ui/ActionForm'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { ExportLink } from '@/components/ui/ExportLink'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { OpenButton } from '@/features/records/OpenButton'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
 import { Notice } from '@/components/ui/Notice'
 import { SubmitButton } from '@/components/ui/SubmitButton'
@@ -51,7 +52,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
 
   return (
     <AppShell profile={profile} active="customers">
-      <div className="page-heading"><div><p className="eyebrow">Customers</p><h1>Customer directory</h1><p>Search by company, SAP number, email domain or contact person.</p></div>
+      <div className="page-heading"><div><h1>Customer directory</h1><p>Search by company, SAP number, email domain or contact person.</p></div>
         {mayWrite && !creating ? <div className="heading-actions"><Link className="button" href={listHref(PATH, list, { new: '1', page: undefined })}>New customer</Link></div> : null}
       </div>
       <Notice message={query.message} error={query.error} />
@@ -80,13 +81,14 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           <ExportLink kind="customers" query={query} total={page.total} />
         </AutoFilters>
         {page.total === 0 ? <EmptyState>{counts.all === 0 ? 'No customers yet.' : 'No customer matches this view.'}{mayWrite && search && !creating ? <> <Link className="table-link" href={listHref(PATH, list, { new: '1', page: undefined })}>Create “{search}”</Link></> : null}</EmptyState> : (
-          <div className="table-wrap"><table className="stack-table" aria-label="Customers"><thead><tr>
+          <div className="table-wrap"><table className="stack-table record-table" aria-label="Customers"><thead><tr>
+            <th scope="col"><span className="sr-only">Show</span></th>
             <SortHeader {...sortProps} column="customer">Customer</SortHeader>
-            <SortHeader {...sortProps} column="sap">SAP number</SortHeader>
-            <SortHeader {...sortProps} column="industry">Industry</SortHeader>
-            <SortHeader {...sortProps} column="contacts">Contacts</SortHeader>
+            <SortHeader {...sortProps} column="sap" className="col-extra">SAP number</SortHeader>
+            <SortHeader {...sortProps} column="industry" className="col-extra">Industry</SortHeader>
+            <SortHeader {...sortProps} column="contacts" className="col-extra">Contacts</SortHeader>
             <SortHeader {...sortProps} column="leads">Open leads</SortHeader>
-            <SortHeader {...sortProps} column="orders">Orders</SortHeader>
+            <SortHeader {...sortProps} column="orders" className="col-extra">Orders</SortHeader>
             <SortHeader {...sortProps} column="status">Status</SortHeader>
             <th scope="col">Next step</th>
           </tr></thead><tbody>{page.rows.map((customer) => {
@@ -95,16 +97,17 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             // One step per company: the gap that blocks work first, then the open work.
             const step = !customer.sap_customer_number && orders > 0 && mayWrite ? <Link className="table-link" href={`${href}?edit=sap#sap-title`}>Add SAP number</Link>
               : activeContacts === 0 && mayWrite && rowStage !== 'archived' ? <Link className="table-link" href={`${href}?tab=contacts&add=contact#tab-title`}>Add a contact</Link>
-              : leads === 1 && onlyLead ? <Link className="table-link" href={`/leads/${onlyLead}`}>Open lead</Link>
+              : leads === 1 && onlyLead ? <Link className="table-link" href={`/leads/${onlyLead}`} data-open={`lead:${onlyLead}`}>Open lead</Link>
               : leads > 0 ? <Link className="table-link" href={`${href}?tab=leads#tab-title`}>{`${leads} open leads`}</Link>
               : null
-            return <tr key={customer.id}>
+            return <tr key={customer.id} data-open={`customer:${customer.id}`}>
+              <td className="cell-open"><OpenButton open={`customer:${customer.id}`} label={customer.name} /></td>
               <td data-label="Customer"><Link className="cell-title table-link" href={href}>{customer.name}</Link><span className="cell-subtitle">{customer.email_domain ?? 'No domain recorded'}{customer.first_contact ? ` · ${customer.first_contact}` : ''}</span></td>
-              <td data-label="SAP number">{customer.sap_customer_number ? <span className="code">{customer.sap_customer_number}</span> : <span className="muted">Not recorded</span>}</td>
-              <td data-label="Industry">{customer.industry ?? <span className="muted">—</span>}</td>
-              <td data-label="Contacts">{activeContacts}</td>
+              <td data-label="SAP number" className="col-extra">{customer.sap_customer_number ? <span className="code">{customer.sap_customer_number}</span> : <span className="muted">Not recorded</span>}</td>
+              <td data-label="Industry" className="col-extra">{customer.industry ?? <span className="muted">—</span>}</td>
+              <td data-label="Contacts" className="col-extra">{activeContacts}</td>
               <td data-label="Open leads">{leads}</td>
-              <td data-label="Orders">{orders}</td>
+              <td data-label="Orders" className="col-extra">{orders}</td>
               <td data-label="Status"><span className={`workflow-status status-${rowStage === 'archived' ? 'archived' : rowStage === 'customer' ? 'active' : 'new'}`}>{STAGE_LABELS[rowStage]}</span></td>
               <td data-label="Next step">{step ?? <span className="muted">—</span>}</td>
             </tr>

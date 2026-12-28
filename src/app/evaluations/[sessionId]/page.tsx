@@ -53,7 +53,7 @@ export default async function SessionEvaluationPage({
   return (
     <AppShell profile={profile} active="evaluations">
       <div className="breadcrumb"><BackToList href="/evaluations">Evaluations</BackToList><span>/</span><span>{displaySessionNumber(session.session_number)}</span></div>
-      <div className="page-heading"><div><p className="eyebrow">Session evaluation</p><h1>{course?.title}</h1><p>{displaySessionNumber(session.session_number)} · {formatSessionDate(session.starts_at)} · {trainer?.name}</p></div><span className={`workflow-status status-${state}`}>{EVALUATION_LABELS[state]}</span></div>
+      <div className="page-heading"><div><h1>{course?.title}</h1><p>{displaySessionNumber(session.session_number)} · {formatSessionDate(session.starts_at)} · {trainer?.name}</p></div><span className={`workflow-status status-${state}`}>{EVALUATION_LABELS[state]}</span></div>
       <Notice message={notice.message} error={notice.error} />
       <section className="metric-grid" aria-label="Survey results">
         {RATING_QUESTIONS.map(({ field, label }) => <MetricCard key={field} label={label} value={formatRating(averageRating(answers, field))} detail="Average rating" />)}

@@ -34,7 +34,7 @@ test('a record number opens its record from any page', async ({ browser }) => {
 test('each role finds its own kinds of records, and nothing found is said in words', async ({ browser }) => {
   const [rep, operations] = await Promise.all([signedIn(browser, 'melis.test@tuv-portal.local'), signedIn(browser, 'alan.test@tuv-portal.local')])
   await rep.goto('/customers')
-  const company = (await rep.locator('main a[href^="/customers/"]').first().innerText()).trim()
+  const company = (await rep.locator('main a.table-link[href^="/customers/"]').first().innerText()).trim()
   for (const page of [rep, operations]) {
     await page.goto(`/search?find=${encodeURIComponent(company)}`)
     await expect(page.getByRole('table', { name: 'Search results, Customers' }).getByRole('link', { name: company }).first()).toBeVisible()

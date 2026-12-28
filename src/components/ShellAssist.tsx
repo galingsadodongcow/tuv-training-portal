@@ -27,7 +27,8 @@ export function ShellAssist() {
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
-      if (!link || link.target === '_blank' || link.hasAttribute('download')) return
+      // A link with data-open shows a record beside the page, so nothing is left behind.
+      if (!link || link.target === '_blank' || link.hasAttribute('download') || link.dataset.open) return
       const next = new URL(link.href, window.location.href)
       const same = next.pathname === window.location.pathname && next.search === window.location.search
       if (next.origin !== window.location.origin || next.pathname.startsWith('/api/') || same) return
