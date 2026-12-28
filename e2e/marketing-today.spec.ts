@@ -41,12 +41,12 @@ test('the Marketing workspace answers the ten daily questions, and each figure e
   await expect(first.getByRole('table')).toBeVisible()
   expect(await first.locator('tbody tr').count()).toBeLessThanOrEqual(12)
   expect(await first.locator('tbody tr').count()).toBe(await first.locator('tbody td:last-child a[href]').count())
-  await first.getByRole('link', { name: /enrollment risks/ }).click()
+  await first.getByRole('link', { name: /enrollment risks?/ }).click()
   await expect(page).toHaveURL(/focus=enrollment/)
   // 2 Sessions at risk.
   await agrees('Promotion urgency', /critical enrollment/)
   // 3 Immediate webshop updates.
-  await agrees('Webshop work', /date changes to copy/)
+  await agrees('Webshop work', /date changes? to copy/)
   // 4 Incomplete product information.
   await agrees('Missing information', /without a standard price/)
   // 5 No verified Docebo listing.

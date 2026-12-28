@@ -36,3 +36,17 @@ export function mergeChoices<Customer extends Omit<CustomerChoice, 'label'>>(kno
   })
   return added.length ? [...known, ...added] : known
 }
+
+/**
+ * The customer of a line. A line put back into a field can be older than the record: a colleague
+ * added or changed the SAP number in the meantime. Name and email domain together still name the company.
+ */
+export function chosenCustomer<Choice extends CustomerChoice>(choices: Choice[], line: string): Choice | undefined {
+  const text = line.trim()
+  const exact = choices.find((item) => item.label === text)
+  if (exact || !text) return exact
+  const parts = text.split(' · ').filter((part) => !/^SAP \S+$/.test(part))
+  if (parts.length < 2) return undefined
+  const same = choices.filter((item) => item.domain && choiceLine({ ...item, sap: null }) === parts.join(' · '))
+  return same.length === 1 ? same[0] : undefined
+}

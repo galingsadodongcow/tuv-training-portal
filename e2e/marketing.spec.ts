@@ -38,20 +38,31 @@ test('sales asks marketing for support and marketing answers', async ({ browser 
   await operations.goto('/marketing?tab=queue&view=all')
   await expect(operations.getByText(title)).toHaveCount(0)
 
+  // A link to the first queue opens the action queue with its search.
   await marketing.goto(`/marketing?tab=queue&q=${encodeURIComponent(title)}`)
+  await expect(marketing).toHaveURL(/\/marketing\/requests\?q=/)
   const row = () => marketing.getByRole('row').filter({ hasText: title })
+  await expect(row()).toContainText('Agreed date')
+  await row().getByRole('link', { name: /^Assign MKT-/ }).click()
+  const plan = marketing.getByRole('form', { name: 'Plan request' })
+  await plan.locator('select[name="assignee"]').selectOption({ index: 1 })
+  await plan.getByRole('button', { name: 'Save plan' }).click()
+  await expect(marketing.getByText('Owner, priority and due date saved.')).toBeVisible()
   await row().getByRole('button', { name: /^Start/ }).click()
   await expect(marketing.getByText('Request started.')).toBeVisible()
   await expect(row().getByText('In progress')).toBeVisible()
-  await row().getByRole('link', { name: /^Finish or decline/ }).click()
-  const close = marketing.getByRole('form', { name: 'Finish or decline request' })
+  await row().getByRole('link', { name: /^Open MKT-/ }).click()
+  await marketing.getByRole('link', { name: 'Complete', exact: true }).click()
+  const close = marketing.getByRole('form', { name: 'Complete the request' })
+  await close.locator('textarea[name="evidence"]').fill('LinkedIn page, planned posts')
   await close.locator('textarea[name="note"]').fill('Scheduled on LinkedIn')
-  await close.getByRole('button', { name: 'Mark as done' }).click()
-  await expect(marketing.getByText('Request updated.')).toBeVisible()
-  // A closed request leaves the open view and stays in the full list.
+  await close.getByRole('button', { name: 'Complete the request' }).click()
+  await expect(marketing.getByText('Request completed.')).toBeVisible()
+  // A closed request leaves the open view and stays in the list of completed ones.
+  await marketing.goto(`/marketing/requests?q=${encodeURIComponent(title)}`)
   await expect(row()).toHaveCount(0)
   await marketing.goto(`/marketing?tab=queue&view=done&q=${encodeURIComponent(title)}`)
-  await expect(row().getByText('Done', { exact: true })).toBeVisible()
+  await expect(row().getByText('Completed', { exact: true })).toBeVisible()
 
   await rep.goto('/marketing?tab=queue&view=all')
   await expect(rep.getByRole('row').filter({ hasText: title })).toContainText('Scheduled on LinkedIn')
@@ -113,7 +124,7 @@ test('the overview counts lead to the filtered lists, and the enrollment view ex
   // No row of forms: the overview holds no save button at all.
   await expect(marketing.locator('main form')).toHaveCount(0)
 
-  await marketing.getByRole('navigation', { name: 'Webshop work' }).getByRole('link', { name: /sessions to list on Docebo/ }).click()
+  await marketing.getByRole('navigation', { name: 'Webshop work' }).getByRole('link', { name: /sessions? to list on Docebo/ }).click()
   await expect(marketing).toHaveURL(/tab=webshop/)
   await expect(marketing).toHaveURL(/gap=listing/)
   await expect(marketing.getByRole('heading', { level: 1, name: 'Webshop' })).toBeVisible()

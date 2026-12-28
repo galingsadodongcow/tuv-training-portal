@@ -23,6 +23,9 @@ async function signIn(browser: Browser, email: string): Promise<Page> {
 }
 const people = { melis: 'melis.test@tuv-portal.local', rome: 'romely.test@tuv-portal.local', joane: 'joane.test@tuv-portal.local', pinky: 'pinky.test@tuv-portal.local', admin: 'alanclifford.filart@tuv.com' }
 
+/** A made-up last name for one run. Digits inside a name read as a phone number or ask for a check. */
+const letters = (stamp: number) => `Q${String(stamp).replace(/\d/g, (digit) => 'abcdefghij'[Number(digit)])}`
+
 async function readAlert(page: Page, file: ReturnType<typeof outlookFile>) {
   await page.goto('/leads/import')
   await page.locator('input[type="file"]').setInputFiles(file)
@@ -54,9 +57,10 @@ test('a registration becomes a lead, a quotation at list price, an order, and na
   test.setTimeout(240_000)
   const [melis, rome, joane, pinky, admin] = await Promise.all([people.melis, people.rome, people.joane, people.pinky, people.admin].map((email) => signIn(browser, email)))
   const stamp = Date.now()
+  const tag = letters(stamp)
   const company = `Sample Foods ${stamp}`
   const code = `QA${String(stamp).slice(-8)}`
-  const names = [`Juan, Dela Cruz ${stamp}, juan@sample.example`, `Maria Santos ${stamp}, maria@sample.example`, `Pedro Reyes ${stamp}`]
+  const names = [`Juan, Dela Cruz ${tag}, juan@sample.example`, `Maria Santos ${tag}, maria@sample.example`, `Pedro Reyes ${tag}`]
   const registration = alertFile({ type: 'Registration', company, title: 'HACCP Level 3 for Food Manufacturing Training', people: names, extra: ['Training start date: 02/01/2027'], code })
 
   // The Administrator gives the rep the code of the form link.
@@ -73,9 +77,9 @@ test('a registration becomes a lead, a quotation at list price, an order, and na
   await expect(rome.getByLabel('Portal course').locator('option:checked')).toContainText('HACCP-L3')
   await expect(rome.getByLabel(/^Classroom or onsite/)).toHaveValue('classroom')
   await expect(rome.locator('select[name="session_id"]').locator('option:checked')).toHaveText('Feb 1, 2027 · SES-00002')
-  await expect(rome.getByLabel('Name of participant 1')).toHaveValue(`Juan Dela Cruz ${stamp}`)
+  await expect(rome.getByLabel('Name of participant 1')).toHaveValue(`Juan Dela Cruz ${tag}`)
   await expect(rome.getByLabel('Email of participant 3')).toHaveValue('')
-  await rome.getByLabel('Name of participant 3').fill(`Pedro P. Reyes ${stamp}`)
+  await rome.getByLabel('Name of participant 3').fill(`Pedro P. Reyes ${tag}`)
   await expect(rome.getByLabel(/^TIN/)).toHaveValue('123-456-789')
   await expect(rome.getByLabel('Certificate number')).toHaveValue('SAMPLE-001')
   await rome.getByRole('button', { name: 'Save registration' }).click()
@@ -93,7 +97,7 @@ test('a registration becomes a lead, a quotation at list price, an order, and na
     const panel = page.getByRole('region', { name: 'Sales form: registration' })
     await expect(panel).toContainText('HACCP Level 3 for Food Manufacturing Training')
     await expect(panel.getByText('No shellfish')).toHaveCount(sees ? 1 : 0)
-    await expect(panel.getByText(`Maria Santos ${stamp}`)).toHaveCount(sees ? 1 : 0)
+    await expect(panel.getByText(`Maria Santos ${tag}`)).toHaveCount(sees ? 1 : 0)
     if (!sees) await expect(panel.getByText('The sales owner, the Sales Supervisor, Operations and an Administrator see the names.')).toBeVisible()
   }
   const customerPath = await pinky.getByRole('region', { name: 'Lead details' }).getByRole('link', { name: company }).getAttribute('href') ?? ''
@@ -156,7 +160,7 @@ test('a registration becomes a lead, a quotation at list price, an order, and na
   await expect(joane).toHaveURL(/\/training\/sessions\//)
 
   // A later registration for the same course brings names for the order. The portal asks before it opens a second lead.
-  await readAlert(melis, alertFile({ type: 'Registration', company, title: 'HACCP Level 3 for Food Manufacturing Training', people: [`Lea Lim ${stamp}, lea@sample.example`], extra: ['Training start date: 02/01/2027'], code }))
+  await readAlert(melis, alertFile({ type: 'Registration', company, title: 'HACCP Level 3 for Food Manufacturing Training', people: [`Lea Lim ${tag}, lea@sample.example`], extra: ['Training start date: 02/01/2027'], code }))
   await expect(melis.getByRole('group', { name: 'What does this registration bring?' })).toBeVisible()
   await expect(melis.getByRole('radio', { checked: true })).toHaveCount(0)
   await melis.getByRole('radio', { name: 'Names for an existing order of this customer.' }).check()
@@ -164,13 +168,13 @@ test('a registration becomes a lead, a quotation at list price, an order, and na
   await melis.getByRole('button', { name: 'Save the names with the order' }).click()
   await expect(melis.getByText('1 participant name saved with this order.')).toBeVisible()
   await expect(melis).toHaveURL(new RegExp(orderPath))
-  await expect(melis.getByRole('region', { name: 'Names from the sales form' })).toContainText(`Lea Lim ${stamp}`)
+  await expect(melis.getByRole('region', { name: 'Names from the sales form' })).toContainText(`Lea Lim ${tag}`)
 
   // The order holds three seats, so the fourth person waits, and the list says so.
   await joane.goto(orderPath)
   await joane.getByRole('button', { name: 'Add 1 name to the roster' }).click()
   await expect(joane.getByText('1 name added to the waiting list, because the order has no free seat.')).toBeVisible()
-  await expect(joane.getByRole('region', { name: 'Names from the sales form' }).getByRole('row').filter({ hasText: `Lea Lim ${stamp}` })).toContainText('Waiting list')
+  await expect(joane.getByRole('region', { name: 'Names from the sales form' }).getByRole('row').filter({ hasText: `Lea Lim ${tag}` })).toContainText('Waiting list')
 
   // The audit trail says who saved and copied the details, and holds no tax number.
   await admin.goto('/audit?action=customer.billing_copied_for_finance')
@@ -240,8 +244,9 @@ test('a registration for the order of a colleague asks first, and leaves the bil
   test.setTimeout(180_000)
   const [melis, rome] = await Promise.all([people.melis, people.rome].map((email) => signIn(browser, email)))
   const stamp = Date.now()
+  const tag = letters(stamp)
   const company = `Sample Cargo ${stamp}`
-  const registration = (name: string, tin: string, day = '02/01/2027') => alertFile({ type: 'Registration', company, title: 'HACCP Level 3 for Food Manufacturing Training', tin, people: [`${name} ${stamp}`], extra: [`Training start date: ${day}`] })
+  const registration = (name: string, tin: string, day = '02/01/2027') => alertFile({ type: 'Registration', company, title: 'HACCP Level 3 for Food Manufacturing Training', tin, people: [`${name} ${tag}`], extra: [`Training start date: ${day}`] })
 
   await readAlert(rome, registration('Juan Dela Cruz', '123-456-789-00000'))
   await rome.getByRole('button', { name: 'Save registration' }).click()
@@ -255,7 +260,7 @@ test('a registration for the order of a colleague asks first, and leaves the bil
   // Melis does not see that order. The portal names it, and saves nothing before the answer.
   await readAlert(melis, registration('Maria Santos', '999-456-789-00001', '02/03/2027'))
   await expect(melis.getByRole('group', { name: 'What does this registration bring?' })).toHaveCount(0)
-  await melis.getByLabel('Name of participant 1').fill(`Maria S. Santos ${stamp}`)
+  await melis.getByLabel('Name of participant 1').fill(`Maria S. Santos ${tag}`)
   // A session sets the start date. Without the session, the date of the form is back.
   const session = melis.locator('select[name="session_id"]')
   await expect(session).toHaveValue('')
@@ -278,7 +283,7 @@ test('a registration for the order of a colleague asks first, and leaves the bil
   await melis.route('**/leads/import', (route) => route.request().method() === 'POST' ? route.abort() : route.continue())
   await melis.getByRole('button', { name: 'Save registration' }).click()
   await expect(melis.getByText('Not saved. The server did not answer. Check your connection and save again. Your entries are still here.')).toBeVisible()
-  await expect(melis.getByLabel('Name of participant 1')).toHaveValue(`Maria S. Santos ${stamp}`)
+  await expect(melis.getByLabel('Name of participant 1')).toHaveValue(`Maria S. Santos ${tag}`)
   await melis.unroute('**/leads/import')
   await melis.getByRole('button', { name: 'Save registration' }).click()
   await expect(melis.getByText(/Registration saved\..*The form has other billing details than the record: TIN, branch code\./)).toBeVisible()

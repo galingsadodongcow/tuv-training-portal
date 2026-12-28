@@ -20,7 +20,7 @@ export function jumpPages(profile: Profile): JumpItem[] {
   add(canWriteSales(profile), 'New RFQ or RFP', 'Task', '/rfq?new=1', 'bid tender add create')
   add(canManageTraining(profile.role), 'New session', 'Task', '/training#catalogue-session-title', 'training public internal add create schedule')
   add(canManageTraining(profile.role), 'Assign trainers', 'Task', '/training/assign', 'trainer sessions')
-  add(canRequestMarketing(profile.role), 'New Marketing request', 'Task', '/marketing?tab=queue&new=1', 'ask marketing add create')
+  add(canRequestMarketing(profile.role), 'New Marketing request', 'Task', '/marketing/requests?new=1', 'ask marketing add create')
 
   for (const item of menu) add(item.area !== 'marketing' && item.area !== 'administration', item.label, item.group === item.label ? 'Menu' : item.group, item.href)
   add(canViewSales(profile.role), 'Pipeline', 'Quotes and orders', '/sales', 'sales open leads')
@@ -40,7 +40,7 @@ export function jumpPages(profile: Profile): JumpItem[] {
   }
   if (has('marketing')) {
     const hidden = hiddenMarketingPages(profile)
-    for (const group of MARKETING_GROUPS) for (const page of group.pages) if (!hidden.includes(page.key)) add(true, page.key === 'overview' ? 'Marketing' : page.label, page.key === 'overview' ? 'Setup' : 'Marketing', page.href, `${page.label} marketing`)
+    for (const group of MARKETING_GROUPS) for (const page of group.pages) if (!hidden.includes(page.key)) add(true, page.key === 'overview' ? 'Marketing' : page.label, page.key === 'overview' ? 'Setup' : 'Marketing', page.key === 'queue' ? '/marketing/requests' : page.href, `${page.label} marketing`)
   }
   add(true, 'Notifications', 'Your account', '/notifications', 'bell messages')
   add(true, 'Your preferences', 'Your account', '/preferences', 'settings cover absence password')

@@ -71,6 +71,8 @@ export interface ImportBatch {
   created_at: string
   applied_at: string | null
   reverted_at: string | null
+  /** Rows of the file that are recorded. */
+  recorded_rows?: number
 }
 
 export interface ImportBatchRow { id: number; batch_id: string; row_number: number; external_id: string | null; payload: Record<string, string | boolean | null>; match_status: MatchStatus; course_id: string | null; session_id: string | null; message: string | null; applied: boolean

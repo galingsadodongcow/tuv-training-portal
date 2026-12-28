@@ -13,6 +13,7 @@ export const MARKETING_KINDS: Record<MarketingKind, string> = {
 export const MARKETING_STATUS_LABELS: Record<MarketingStatus, string> = {
   new: 'New',
   in_progress: 'In progress',
+  awaiting_info: 'Awaiting information',
   done: 'Done',
   declined: 'Declined',
   cancelled: 'Cancelled',
@@ -59,8 +60,29 @@ export function webshopRows(sessions: DeliverySession[], marketing: MarketingWor
     .sort((a, b) => a.session.starts_at.localeCompare(b.session.starts_at))
 }
 
+/** A request that waits for information is still open: the work is not done. */
 export function isOpenRequest(request: Pick<MarketingRequest, 'status'>): boolean {
-  return request.status === 'new' || request.status === 'in_progress'
+  return request.status === 'new' || request.status === 'in_progress' || request.status === 'awaiting_info'
+}
+
+/**
+ * The address of the action queue for an address of the first queue (/marketing?tab=queue).
+ * Saved links and older notifications keep working, with the search and the view they name.
+ */
+export function actionQueueHref(query: { view?: string; q?: string; kind?: string; source?: string; new?: string; act?: string; message?: string; error?: string }): string {
+  if (query.act && /^[0-9a-f-]{36}$/i.test(query.act)) return `/marketing/requests/${query.act}`
+  const views: Record<string, string> = { overdue: 'overdue', done: 'done', declined: 'closed', cancelled: 'closed', all: 'all' }
+  const params = new URLSearchParams()
+  const set = (key: string, value: string | undefined) => { if (value) params.set(key, value) }
+  set('view', views[query.view ?? ''])
+  set('q', query.q)
+  set('kind', query.kind)
+  set('origin', query.source === 'session' ? 'session_change' : query.source === 'person' ? 'person' : undefined)
+  set('new', query.new)
+  set('message', query.message)
+  set('error', query.error)
+  const text = params.toString()
+  return text ? `/marketing/requests?${text}` : '/marketing/requests'
 }
 
 export function displayRequestNumber(value: number): string {

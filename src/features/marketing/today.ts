@@ -7,11 +7,12 @@ import { daysBetween, dueText, type MarketingRow } from './workspace'
 export const FOCUS = ['requests', 'webshop', 'enrollment', 'verification'] as const
 export type Focus = (typeof FOCUS)[number]
 export const FOCUS_LABELS: Record<Focus, string> = { requests: 'requests', webshop: 'webshop changes', enrollment: 'enrollment risks', verification: 'listings to check' }
+export const FOCUS_ONE: Record<Focus, string> = { requests: 'request', webshop: 'webshop change', enrollment: 'enrollment risk', verification: 'listing to check' }
 
 /** Days ahead that count as "now" for a missing listing, and for a request that is not due yet. */
 export const TODAY_RULES = { listingWithin: 30, requestWithin: 7 }
 
-export interface TodayRequest { id: string; request_number: number; title: string; needed_by: string; priority?: string; session_id: string | null; assigned_to?: string | null }
+export interface TodayRequest { id: string; status?: string; request_number: number; title: string; needed_by: string; priority?: string; session_id: string | null; assigned_to?: string | null }
 
 export interface TodayItem {
   key: string
@@ -69,8 +70,8 @@ export function todayItems({ rows, requests, checks, today, ops }: { rows: Marke
     if (days > TODAY_RULES.requestWithin) continue
     const record = displayRequestNumber(request.request_number)
     const due = dueText({ status: 'new', needed_by: request.needed_by }, today)
-    items.push({ key: request.id, focus: 'requests', rank: days < 0 ? 3 : days === 0 ? 5 : 10, urgent: due.urgent, todo: request.session_id ? 'Update the webshop' : 'Answer the request', record, title: request.title, dateKey: request.needed_by, when: due.text,
-      why: ops && !request.assigned_to ? 'Nobody owns this request yet.' : request.session_id ? 'A session changed in the calendar.' : 'A colleague waits for the answer.', href: ops ? `/marketing/requests/${request.id}` : `/marketing?tab=queue&q=${record}`, action: 'Open request' })
+    items.push({ key: request.id, focus: 'requests', rank: days < 0 ? 3 : days === 0 ? 5 : 10, urgent: due.urgent, todo: request.status === 'awaiting_info' ? 'Follow up on the missing information' : request.session_id ? 'Update the webshop' : 'Answer the request', record, title: request.title, dateKey: request.needed_by, when: due.text,
+      why: request.status === 'awaiting_info' ? 'The request waits for an answer from the person who asked.' : ops && !request.assigned_to ? 'Nobody owns this request yet.' : request.session_id ? 'A session changed in the calendar.' : 'A colleague waits for the answer.', href: ops ? `/marketing/requests/${request.id}` : `/marketing?tab=queue&q=${record}`, action: 'Open request' })
   }
   return items.sort((a, b) => a.rank - b.rank || a.dateKey.localeCompare(b.dateKey) || a.record.localeCompare(b.record))
 }

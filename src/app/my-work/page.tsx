@@ -45,7 +45,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const [workspace, catalogue, delivery, pnls, bids, evaluationData, marketing] = await Promise.all([
     getCommercialWorkspace('customers', 'inquiries', 'quotations', 'orders', 'profiles'),
     isOperations ? getTrainingCatalogue() : Promise.resolve(null),
-    isOperations || canViewPnl(profile) ? getDeliveryWorkspace() : Promise.resolve(null),
+    isOperations || canViewPnl(profile) || canManageMarketingAs(profile) ? getDeliveryWorkspace() : Promise.resolve(null),
     canViewPnl(profile) ? getSessionPnls() : Promise.resolve([]),
     canWriteSales(profile) ? getBidRequests() : Promise.resolve([]),
     isOperations ? getEvaluations() : Promise.resolve(null),
@@ -177,8 +177,9 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   })
   for (const request of marketingRequests) add({
     id: `request-${request.id}`, queue: 'marketing', what: displayRequestNumber(request.request_number), context: request.title,
-    why: request.session_id ? 'A public session changed. Copy the change to the webshop.' : `${profileName.get(request.requested_by) ?? 'A colleague'} asked Marketing for support.`,
-    owner: 'Marketing', due: request.needed_by, action: 'Open the queue', href: `/marketing?tab=queue&q=${displayRequestNumber(request.request_number)}`,
+    waiting: request.status === 'awaiting_info',
+    why: request.status === 'awaiting_info' ? `Marketing waits for information${request.response_note ? `: ${request.response_note}` : '.'}` : request.session_id ? 'A public session changed. Copy the change to the webshop.' : `${profileName.get(request.requested_by) ?? 'A colleague'} asked Marketing for support.`,
+    owner: request.status === 'awaiting_info' ? person(request.requested_by) : 'Marketing', due: request.needed_by, action: 'Open the request', href: `/marketing/requests/${request.id}`,
   })
   // One line per kind of webshop work, with a count. The Marketing workspace holds the full list.
   for (const gap of ['listing', 'product', 'dates', 'remove'] as WebshopGap[]) {

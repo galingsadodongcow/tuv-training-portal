@@ -16,7 +16,7 @@ import { KPIS } from '@/features/reporting/kpis'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { listHref, readListState } from '@/lib/listState'
 import { readListPage } from '@/lib/supabase/listPage'
-import { canManageMarketingAs, canViewCampaigns } from '@/lib/permissions'
+import { canManageMarketingAs, canViewCampaigns, readsEveryOrder } from '@/lib/permissions'
 
 export const metadata = { title: 'Campaigns' }
 
@@ -29,7 +29,7 @@ const COLUMNS = ['campaign', 'channel', 'starts', 'status', 'budget', 'leads', '
 type Query = Partial<Record<'view' | 'q' | 'status' | 'channel' | 'owner' | 'when' | 'sort' | 'dir' | 'page' | 'new' | 'message' | 'error', string>>
 
 const day = (key: string | null) => key ? formatCalendarDay(key, { day: 'numeric', month: 'short', year: 'numeric' }) : ''
-const amount = (value: number, currency: string) => `${currency} ${value.toLocaleString('en-PH', { maximumFractionDigits: 2 })}`
+const amount = (value: number, currency: string) => `${currency} ${value.toLocaleString('en-PH', { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 })}`
 const values = (record: Record<string, number>) => Object.keys(record).length ? Object.entries(record).sort().map(([currency, value]) => amount(value, currency)).join(' + ') : null
 const dates = (campaign: Campaign) => campaign.starts_on || campaign.ends_on ? `${day(campaign.starts_on) || 'No start'} to ${day(campaign.ends_on) || 'no end'}` : null
 
@@ -66,6 +66,10 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   }
 
   const today = currentManilaDate()
+  // A figure over quotations or orders is shown only to a person who reads all of them. Anybody else would read a wrong zero.
+  const full = readsEveryOrder(profile)
+  const notShown = <span className="muted">Not shown to your role</span>
+  const orderNote = full ? null : <p className="muted">Your role reads only part of the quotations and orders, so their figures are not shown here. A Manager or an Administrator sees them.</p>
   const people = await getMarketingPeople()
   const names = new Map(people.map((person) => [person.id, person.full_name]))
   const status = CAMPAIGN_STATUSES.includes(query.status as CampaignStatus) ? query.status as CampaignStatus : query.status === 'open' ? 'open' : ''
@@ -123,18 +127,19 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
           <td data-label="Status"><span className={`workflow-status status-${CAMPAIGN_STATUS_CLASS[campaign.status]}`}>{CAMPAIGN_STATUS_LABELS[campaign.status]}</span></td>
           <td data-label="Budget and spend">{campaign.planned_budget === null ? <span className="muted">No budget</span> : amount(campaign.planned_budget, campaign.currency)}<span className="cell-subtitle">{campaign.actual_spend === null ? 'No spend on record' : `Spent ${amount(campaign.actual_spend, campaign.currency)}`}</span></td>
           <td data-label="Leads">{result(campaign).leads}</td>
-          <td data-label="Orders">{result(campaign).orders}{values(result(campaign).bookingValue) ? <span className="cell-subtitle">{values(result(campaign).bookingValue)}</span> : null}</td>
+          <td data-label="Orders">{full ? <>{result(campaign).orders}{values(result(campaign).bookingValue) ? <span className="cell-subtitle">{values(result(campaign).bookingValue)}</span> : null}</> : notShown}</td>
         </tr>)}</tbody></table></div>}
         <Pager path={PATH} query={place} page={page} noun="campaigns" />
       </section> : null}
 
       {view === 'performance' ? <section className="workspace-section" aria-labelledby="performance-title">
         <div className="section-heading"><div><h2 id="performance-title">Campaign performance</h2>
-          <p>Each committed order counts once, under the first campaign recorded on its lead. Booking value is the committed order value. It is not revenue and not profit. Figures cover the leads and orders your role shows.</p></div></div>
+          <p>Each committed order counts once, under the first campaign recorded on its lead. Booking value is the committed order value. It is not revenue and not profit.</p></div></div>
+        {orderNote}
         <nav className="summary-line" aria-label="Attribution">
-          <span className="summary-item"><strong>{report.totalOrders}</strong> committed {report.totalOrders === 1 ? 'order' : 'orders'}</span>
+          {full ? <><span className="summary-item"><strong>{report.totalOrders}</strong> committed {report.totalOrders === 1 ? 'order' : 'orders'}</span>
           <span className="summary-item"><strong>{report.totalOrders - report.unattributed.orders}</strong> linked to a campaign</span>
-          <span className="summary-item"><strong>{report.unattributed.orders}</strong> unattributed</span>
+          <span className="summary-item"><strong>{report.unattributed.orders}</strong> unattributed</span></> : null}
           <span className="summary-item"><strong>{report.unattributed.leads}</strong> {report.unattributed.leads === 1 ? 'lead' : 'leads'} without a campaign</span>
         </nav>
         {filters}
@@ -144,18 +149,18 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
         </tr></thead><tbody>{page.rows.map((campaign) => { const row = result(campaign); const ratios = campaignRatios(campaign, row); return <tr key={campaign.id}>
           <td data-label="Campaign">{nameCell(campaign)}</td>
           <td data-label="Leads">{row.leads}{row.influencedLeads ? <span className="cell-subtitle">also reached {row.influencedLeads} of another campaign</span> : null}</td>
-          <td data-label="Qualified">{row.qualifiedLeads}</td><td data-label="Quotations">{row.quotations}</td>
-          <td data-label="Orders">{row.orders}{row.influencedOrders ? <span className="cell-subtitle">influenced {row.influencedOrders} more, not counted</span> : null}</td>
-          <td data-label="Booking value">{values(row.bookingValue) ?? <span className="muted">None</span>}</td>
-          <td data-label="Lead-to-customer conversion"><RatioCell ratio={ratios.conversion} format={(value) => `${Math.round(value * 100)}%`} /></td>
-          <td data-label="Orders per lead"><RatioCell ratio={ratios.ordersPerLead} format={(value) => value.toFixed(2)} /></td>
+          <td data-label="Qualified">{row.qualifiedLeads}</td><td data-label="Quotations">{full ? <>{row.quotations}</> : notShown}</td>
+          <td data-label="Orders">{full ? <>{row.orders}{row.influencedOrders ? <span className="cell-subtitle">influenced {row.influencedOrders} more, not counted</span> : null}</> : notShown}</td>
+          <td data-label="Booking value">{full ? <>{values(row.bookingValue) ?? <span className="muted">None</span>}</> : notShown}</td>
+          <td data-label="Lead-to-customer conversion">{full ? <><RatioCell ratio={ratios.conversion} format={(value) => `${Math.round(value * 100)}%`} /></> : notShown}</td>
+          <td data-label="Orders per lead">{full ? <><RatioCell ratio={ratios.ordersPerLead} format={(value) => value.toFixed(2)} /></> : notShown}</td>
           <td data-label="Cost per lead"><RatioCell ratio={ratios.costPerLead} format={(value) => amount(value, campaign.currency)} /></td>
-          <td data-label="Cost per order"><RatioCell ratio={ratios.costPerOrder} format={(value) => amount(value, campaign.currency)} /></td>
-          <td data-label="Booking value per spend"><RatioCell ratio={ratios.bookingReturn} format={(value) => `${value.toFixed(2)} to 1`} /></td>
+          <td data-label="Cost per order">{full ? <><RatioCell ratio={ratios.costPerOrder} format={(value) => amount(value, campaign.currency)} /></> : notShown}</td>
+          <td data-label="Booking value per spend">{full ? <><RatioCell ratio={ratios.bookingReturn} format={(value) => `${value.toFixed(2)} to 1`} /></> : notShown}</td>
         </tr> })}
           {!filtered ? <tr><td data-label="Campaign"><span className="cell-title">Unattributed</span><span className="cell-subtitle">Leads with no campaign on record. No campaign is guessed for earlier leads.</span></td>
-            <td data-label="Leads">{report.unattributed.leads}</td><td data-label="Qualified">{report.unattributed.qualifiedLeads}</td><td data-label="Quotations">{report.unattributed.quotations}</td><td data-label="Orders">{report.unattributed.orders}</td>
-            <td data-label="Booking value">{values(report.unattributed.bookingValue) ?? <span className="muted">None</span>}</td><td colSpan={4}><span className="muted">No spend belongs to these leads.</span></td></tr> : null}
+            <td data-label="Leads">{report.unattributed.leads}</td><td data-label="Qualified">{report.unattributed.qualifiedLeads}</td><td data-label="Quotations">{full ? <>{report.unattributed.quotations}</> : notShown}</td><td data-label="Orders">{full ? <>{report.unattributed.orders}</> : notShown}</td>
+            <td data-label="Booking value">{full ? <>{values(report.unattributed.bookingValue) ?? <span className="muted">None</span>}</> : notShown}</td><td colSpan={4}><span className="muted">No spend belongs to these leads.</span></td></tr> : null}
         </tbody></table></div>}
         <Pager path={PATH} query={place} page={page} noun="campaigns" />
         <details className="report-definitions"><summary>How conversion and orders per lead are computed</summary><div>

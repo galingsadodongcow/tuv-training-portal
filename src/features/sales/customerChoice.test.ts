@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { containsFilter } from '../../lib/supabase/containsFilter'
-import { customerChoices, matchCustomerChoices, mergeChoices } from './customerChoice'
+import { chosenCustomer, customerChoices, matchCustomerChoices, mergeChoices } from './customerChoice'
 
 const customers = [
   { id: '1', name: 'Harbor Foods', sap: '1234567', domain: 'harbor.example' },
@@ -44,5 +44,20 @@ describe('customer choices for a new inquiry', () => {
   it('reads wildcards and quotes in a search as plain characters', () => {
     expect(containsFilter('100% "A,B"')).toBe(String.raw`"%100\\% \"A,B\"%"`)
     expect(containsFilter('a_b')).toBe(String.raw`"%a\\_b%"`)
+  })
+
+  it('keeps the company of a line when a colleague records or changes its SAP number', () => {
+    const now = customerChoices([
+      { id: 'a', name: 'Harbor Foods', sap: '7700103', domain: 'harbor.test' },
+      { id: 'b', name: 'Harbor Foods', sap: null, domain: null },
+      { id: 'c', name: 'Twin', sap: '1', domain: 'twin.test' },
+      { id: 'd', name: 'Twin', sap: '2', domain: 'twin.test' },
+    ])
+    expect(chosenCustomer(now, 'Harbor Foods · harbor.test')?.id).toBe('a')
+    expect(chosenCustomer(now, 'Harbor Foods · SAP 55 · harbor.test')?.id).toBe('a')
+    expect(chosenCustomer(now, ' Harbor Foods ')?.id).toBe('b')
+    expect(chosenCustomer(now, 'Twin · twin.test')).toBeUndefined()
+    expect(chosenCustomer(now, 'Harbor')).toBeUndefined()
+    expect(chosenCustomer(now, '')).toBeUndefined()
   })
 })

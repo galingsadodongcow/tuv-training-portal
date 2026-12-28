@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { customerChoices, matchCustomerChoices, mergeChoices } from './customerChoice'
+import { chosenCustomer, customerChoices, matchCustomerChoices, mergeChoices } from './customerChoice'
 import type { CustomerLookup, LookupCustomer } from './customerLookup'
 
 const SHOWN = 50
@@ -18,7 +18,7 @@ export function useCustomerLookup(lookup: CustomerLookup, initialId?: string) {
   const [answered, setAnswered] = useState<{ text: string; failed: boolean } | null>(null)
   const partial = lookup.total > lookup.customers.length
   const typed = text.trim()
-  const chosen = choices.find((item) => item.label === typed)
+  const chosen = chosenCustomer(choices, typed)
   const needsSearch = partial && Boolean(typed) && !chosen
 
   useEffect(() => {
@@ -39,7 +39,7 @@ export function useCustomerLookup(lookup: CustomerLookup, initialId?: string) {
     return () => { clearTimeout(timer); stop.abort() }
   }, [needsSearch, typed])
 
-  const matches = useMemo(() => matchCustomerChoices(choices, text), [choices, text])
+  const matches = useMemo(() => chosen ? [chosen] : matchCustomerChoices(choices, text), [chosen, choices, text])
   const searching = needsSearch && answered?.text !== typed
   const hint = !lookup.total ? 'No customers yet. Create the company first.'
     : !typed ? `Type to search ${lookup.total} ${lookup.total === 1 ? 'company' : 'companies'}`
