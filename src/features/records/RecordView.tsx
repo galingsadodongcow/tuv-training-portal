@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useFormStatus } from 'react-dom'
 import Link from 'next/link'
 import { ActionForm } from '@/components/ui/ActionForm'
@@ -108,7 +108,8 @@ export default function RecordView({ open, address, onClose, onShow, onPlaced, o
   useEffect(() => { carried = null }, [])
   const onSaved = () => {
     carried = shown && { ...shown, old: true }
-    setSaves((count) => count + 1)
+    // Part of the same change as the answer. On its own it would draw the sent form once more, which React reports as an error.
+    startTransition(() => setSaves((count) => count + 1))
   }
 
   // Read again for another record, after a save here, and after a save in the list.
