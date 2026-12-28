@@ -9,12 +9,24 @@ const courses = [
   { id: 'ohs', code: 'OHS-IA', title: 'ISO 45001:2018 Internal Auditor Training Course' },
   { id: 'qms', code: 'QMS-IA', title: 'ISO 9001:2015 Internal Auditor Training Course' },
   { id: 'food', code: 'FS-01', title: 'Food Safety Awareness' },
+  { id: 'ims-doc', code: 'IMS-DOC', title: 'Integrated Management Systems Documentation (ISO 9001, ISO 14001, ISO 45001)' },
+  { id: 'ims-aw', code: 'IMS-AW', title: 'Integrated Management Systems Awareness (ISO 9001, ISO 14001, ISO 45001)' },
 ]
 
 describe('course of a form request', () => {
   it('takes the same title without filler words, or the code in the title', () => {
     expect(matchFormCourse(courses, 'ISO 45001:2018 Internal Auditor Training')).toEqual({ courseId: 'ohs', closest: [] })
     expect(matchFormCourse(courses, 'Awareness session (FS-01)').courseId).toBe('food')
+    // The code of another course that only starts the same.
+    expect(matchFormCourse(courses, 'QMS-IA-REF').courseId).toBeNull()
+  })
+  it('takes the same words in another order, because customers type the title', () => {
+    expect(matchFormCourse(courses, 'Integrated Management Systems (ISO 9001, ISO 14001, ISO 45001) Documentation Training')).toEqual({ courseId: 'ims-doc', closest: [] })
+    expect(matchFormCourse(courses, 'Documentation of an Integrated Management System, ISO 9001, 14001 and 45001').courseId).toBe('ims-doc')
+    // One word less or another year is another title, so a person chooses. The nearest course comes first.
+    const near = matchFormCourse(courses, 'Integrated Management Systems Documentation (ISO 9001, ISO 14001)')
+    expect([near.courseId, near.closest[0], near.closest[1]]).toEqual([null, 'ims-doc', 'ims-aw'])
+    expect(matchFormCourse(courses, 'Internal Auditor ISO 9001:2026').courseId).toBeNull()
   })
   it('suggests, and does not decide, when titles only come close', () => {
     expect(matchFormCourse(courses, 'ISO 45001 Internal Auditor')).toEqual({ courseId: null, closest: ['ohs', 'qms'] })

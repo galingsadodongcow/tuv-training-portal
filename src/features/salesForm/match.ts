@@ -2,17 +2,20 @@ import type { SalesFormAlert } from './types'
 
 const FILLER = new Set(['training', 'course', 'and', 'the', 'for', 'of', 'in', 'on', 'to', 'a', 'an', 'based', 'with'])
 const words = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter((word) => word && !FILLER.has(word))
+  .map((word) => word.length > 3 ? word.replace(/s$/, '') : word)
 
 /**
- * The catalogue course behind a title of the form. Only the same title, or the course code inside it, counts as a match.
- * The form keeps its own course list, so the courses that share most words come first when a person has to choose.
+ * The catalogue course behind a title of the form. Only the same words, or the whole course code inside it, count as a match.
+ * Customers type the title, so the order of the words does not matter, and the courses that share most words come first
+ * when a person has to choose.
  */
 export function matchFormCourse(courses: { id: string; code: string; title: string }[], title: string): { courseId: string | null; closest: string[] } {
   const asked = words(title)
-  const key = asked.join(' ')
+  const sorted = (list: string[]) => [...new Set(list)].sort().join(' ')
+  const key = sorted(asked)
   if (!key) return { courseId: null, closest: [] }
-  const same = courses.filter((course) => words(course.title).join(' ') === key)
-  const coded = same.length ? same : courses.filter((course) => ` ${title.toLowerCase()} `.match(new RegExp(`[^a-z0-9]${course.code.toLowerCase().replace(/[^a-z0-9]/g, '\\$&')}[^a-z0-9]`)))
+  const same = courses.filter((course) => sorted(words(course.title)) === key)
+  const coded = same.length ? same : courses.filter((course) => title.match(new RegExp(`(?<![a-z0-9-])${course.code.replace(/[^a-z0-9]/gi, '\\$&')}(?!-?[a-z0-9])`, 'i')))
   if (coded.length === 1) return { courseId: coded[0].id, closest: [] }
   const closest = courses.map((course) => {
     const known = words(course.title)

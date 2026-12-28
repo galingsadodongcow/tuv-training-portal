@@ -30,16 +30,23 @@ async function readAlert(page: Page, file: ReturnType<typeof outlookFile>) {
 }
 
 interface Request { type: 'Registration' | 'Proposal request'; company: string; title: string; people?: string[]; extra?: string[]; tin?: string; code?: string }
-/** The default alert prints every field of the form. Two of them hold a text block. */
+/**
+ * The alert as Eloqua sends it: a label, its value on the next line, and no line for an empty value.
+ * Line breaks inside a value become spaces, so the two blocks and the list of names stand on one line each.
+ */
 function alertFile({ type, company, title, people = [], extra = [], tin = '123-456-789-00000', code = 'UNASSIGNED' }: Request) {
   const domain = `${company.replace(/\W/g, '').toLowerCase()}.example`
   return outlookFile(`${type} | ${company} | ${title}`, [
-    'Form submitted', '', `requestType:\t${type}`, `company:\t${company}`, 'firstName:\tAna', 'lastName:\tCruz', `emailAddress:\tana@${domain}`, 'jobRole1:\t07',
-    `trainingTitle:\t${title}`, ...(people.length ? [`participantList:\t${people[0]}`, ...people.slice(1)] : []), `salesRep:\t${code}`, `sourceUrl:\trep=${code}&utm_source=newsletter&utm_campaign=q1`,
-    `requestSummary:\tRequest type: ${type}`, `Training title: ${title}`, 'Mode of training: Face-to-Face/Onsite', ...extra,
-    ...(people.length ? ['Participants: ', ...people] : []), 'Food restrictions: No shellfish', 'Sales representative: Sample Rep',
-    `financeSummary:\tCompany name: ${company}`, `Registered business name: ${company} Corporation`, `TIN: ${tin}`, 'Address: 12 Sample Street', 'City: Makati', 'Postal code: 1200', 'Country: Philippines',
-    'Tax classification: Zero Rated', 'Registering agency: PEZA', 'Certificate number: SAMPLE-001', 'Contact person: Ana Cruz', 'Designation: Training Manager', `Email: ana@${domain}`, 'Phone: +63 917 000 0000', 'Sales representative: Sample Rep', '',
+    'Eloqua Notification System', 'Your personal notification of activity on your website.', 'First Name', 'Ana', 'Last Name', 'Cruz', 'Email Address', `ana@${domain}`, 'Company', company,
+    'Form Name', 'TRPH-sales-training-request', 'URL Of Form', `https://form.example/training-registration?rep=${code}`, 'Data Provided in Form',
+    'nextSteps', '1. Review this request and contact the customer. 2. Confirm the booking: fees, schedule, and participants.',
+    'requestSummary', [`Request type: ${type}`, `Training title: ${title}`, 'Mode of training: Face-to-Face/Onsite', ...extra,
+      ...(people.length ? ['Participants: ', ...people] : []), 'Food restrictions: No shellfish', 'Sales representative: Sample Rep'].join(' '),
+    'financeSummary', [`Company name: ${company}`, `Registered business name: ${company} Corporation`, `TIN: ${tin}`, 'Address: 12 Sample Street', 'City: Makati', 'Postal code: 1200', 'Country: Philippines',
+      'Tax classification: Zero Rated', 'Registering agency: PEZA', 'Certificate number: SAMPLE-001', 'Contact person: Ana Cruz', 'Designation: Training Manager', `Email: ana@${domain}`, 'Phone: +63 917 000 0000', 'Sales representative: Sample Rep'].join(' '),
+    'Request type', type, 'Company Name', company, 'Registered Business Name (if different)', `${company} Corporation`, 'Country', 'PH', 'First Name', 'Ana', 'Last Name', 'Cruz', 'E-Mail', `ana@${domain}`, 'Designation', '07',
+    'Training Title', title, 'Preferred Schedule', 'Number of Participants', ...(people.length ? ['Participants', people.join(' ')] : ['Participants']), 'Food restrictions', 'No shellfish', 'Other requests (seat arrangement, accessibility)',
+    'salesRep', code, 'sourceUrl', `rep=${code}&utm_source=newsletter&utm_campaign=q1`, 'Opt-In', 'on', 'Data Protection', 'on', 'All rights reserved.', '',
   ])
 }
 
