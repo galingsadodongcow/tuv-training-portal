@@ -213,7 +213,7 @@ export default async function SessionDetailPage({
 
       {releasedOrders.length ? (
         <section className="workspace-section" aria-labelledby="released-orders-title" data-testid="released-orders">
-          <div className="section-heading"><div><h2 id="released-orders-title">Orders that lost their seats</h2><p>Tell the customer and agree on new dates. {session.offering_type === 'private' ? 'The order line is back under Schedule an accepted order line.' : 'Sales reserves seats on another session.'} The orders stay open. No refund was made.</p></div></div>
+          <div className="section-heading"><div><h2 id="released-orders-title">Orders that lost their seats</h2><p>Tell the customer and agree on new dates. {session.offering_type === 'private' ? 'The order line is back under Schedule an accepted order line.' : 'Open the order to book the line on another session.'} The orders stay open. No refund was made.</p></div></div>
           <ul className="plain-list">{releasedOrders.map((item) => <li key={item.id}><Link className="table-link" href={`/sales/orders/${item.order.id}`}>{displayNumber('ORD', item.order.order_number)}</Link> · {item.customer} · {item.seats} seat{item.seats === 1 ? '' : 's'}</li>)}</ul>
         </section>
       ) : null}

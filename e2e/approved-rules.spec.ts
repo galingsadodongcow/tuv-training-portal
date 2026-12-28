@@ -169,6 +169,14 @@ test('own staff join an internal session under one company, without a customer c
     await add.getByRole('button', { name: 'Add to roster' }).click()
     await expect(page.getByRole('row').filter({ hasText: name })).toBeVisible()
   }
+
+  // The company of the own staff needs no SAP number, so its page does not ask for one.
+  const rep = await signIn(browser, REP)
+  await rep.goto(`/customers?q=${encodeURIComponent('TÜV Rheinland')}`)
+  await rep.getByRole('link', { name: 'TÜV Rheinland', exact: true }).first().click()
+  await expect(rep.getByRole('heading', { name: 'Company details' })).toBeVisible()
+  await expect(rep.getByText('Add SAP number')).toHaveCount(0)
+  await expect(rep.getByRole('heading', { name: 'SAP customer number' })).toHaveCount(0)
 })
 
 test('a request with a due date in the past shows a warning and is recorded', async ({ browser }) => {
@@ -190,29 +198,33 @@ test('a request with a due date in the past shows a warning and is recorded', as
   await expect(rep.getByText('Request recorded. Prepare the response next.')).toBeVisible()
 })
 
-test('a cancelled session names the orders that lost their seats, and My Work asks for new dates', async ({ browser }) => {
-  test.setTimeout(150_000)
+test('an order that lost its seats in a cancelled session gets seats on another one', async ({ browser }) => {
+  test.setTimeout(200_000)
   const [rep, operations] = await Promise.all([signIn(browser, REP), signIn(browser, OPS)])
   const day = new Date(Date.UTC(2071, 0, 2 + (Math.floor(Date.now() / 60_000) % 3000))).toISOString().slice(0, 10)
-  await operations.goto('/training')
-  const form = operations.locator('form', { hasText: 'Create draft session' })
-  const pick = async (name: string, label: string) => {
-    const select = form.locator(`select[name="${name}"]`)
-    await select.selectOption(await select.locator('option').filter({ hasText: label }).first().getAttribute('value'))
+  const publishSession = async (date: string) => {
+    await operations.goto('/training')
+    const form = operations.locator('form', { hasText: 'Create draft session' })
+    const pick = async (name: string, label: string) => {
+      const select = form.locator(`select[name="${name}"]`)
+      await select.selectOption(await select.locator('option').filter({ hasText: label }).first().getAttribute('value'))
+    }
+    await pick('course_id', 'ISO-9001-IA ')
+    await form.locator('select[name="learning_type"]').selectOption('virtual')
+    await pick('venue_id', 'Microsoft Teams Classroom')
+    await form.locator('input[name="capacity"]').fill('8')
+    await form.locator('input[name="minimum_participants"]').fill('1')
+    await form.locator('input[name="starts_at"]').fill(`${date}T08:30`)
+    await form.locator('input[name="ends_at"]').fill(`${date}T16:30`)
+    await form.getByRole('button', { name: 'Create draft session' }).click()
+    await expect(operations).toHaveURL(/\/training\/sessions\/[0-9a-f-]{36}/)
+    const path = new URL(operations.url()).pathname
+    await operations.goto(`${path}?tab=plan`)
+    await operations.getByRole('button', { name: 'Publish for Sales' }).click()
+    await expect(operations.getByRole('button', { name: 'Withdraw from Sales' })).toBeVisible()
+    return path
   }
-  await pick('course_id', 'ISO-9001-IA ')
-  await form.locator('select[name="learning_type"]').selectOption('virtual')
-  await pick('venue_id', 'Microsoft Teams Classroom')
-  await form.locator('input[name="capacity"]').fill('8')
-  await form.locator('input[name="minimum_participants"]').fill('1')
-  await form.locator('input[name="starts_at"]').fill(`${day}T08:30`)
-  await form.locator('input[name="ends_at"]').fill(`${day}T16:30`)
-  await form.getByRole('button', { name: 'Create draft session' }).click()
-  await expect(operations).toHaveURL(/\/training\/sessions\/[0-9a-f-]{36}/)
-  const session = new URL(operations.url()).pathname
-  await operations.goto(`${session}?tab=plan`)
-  await operations.getByRole('button', { name: 'Publish for Sales' }).click()
-  await expect(operations.getByRole('button', { name: 'Withdraw from Sales' })).toBeVisible()
+  const session = await publishSession(day)
 
   await newLead(rep, `Lost seats check ${Date.now()}`)
   await rep.getByRole('button', { name: 'Qualify' }).click()
@@ -273,4 +285,21 @@ test('a cancelled session names the orders that lost their seats, and My Work as
   const work = operations.locator('#main-content')
   await expect(work).toContainText('The session was cancelled. Agree on new dates with the customer and book the line again.')
   await expect(work).not.toContainText('Training is being delivered.')
+
+  // Operations publishes a second session and books the line there from the order.
+  const later = new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10)
+  const second = await publishSession(later)
+  await operations.goto(order)
+  const rebook = operations.getByRole('region', { name: 'Book another session' })
+  await expect(rebook).toContainText('3 seats')
+  await rebook.locator('select[name="session_id"]').selectOption(second.split('/').pop()!)
+  await rebook.getByRole('button', { name: 'Book these seats' }).click()
+  await saved(operations, 'Seats booked on the new session. Register the people there again.')
+  await expect(operations.getByRole('region', { name: 'Order lines' })).toContainText('3 confirmed · 0 waiting')
+  await expect(rebook).toHaveCount(0)
+  await operations.goto(`${session}?tab=participants`)
+  await expect(operations.getByRole('region', { name: 'Orders that lost their seats' })).toHaveCount(0)
+  await rep.goto(order)
+  await expect(rep.getByRole('region', { name: 'Order lines' })).toContainText('3 confirmed · 0 waiting')
+  await expect(rep.getByRole('region', { name: 'Book another session' })).toHaveCount(0)
 })
