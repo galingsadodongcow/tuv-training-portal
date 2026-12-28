@@ -21,6 +21,7 @@ describe('a lead in the panel', () => {
     expect(keys(show(rep, { status: 'lost' }))).toEqual([])
     // A webshop order is priced already and goes to the quotation at once.
     expect(keys(show(rep, {}, { importKind: 'order' }))).toEqual(['quote', 'follow-up', 'lost'])
+    expect(keys(show(rep, { channel: 'sales_form' }, { isRegistration: true }))).toEqual(['quote', 'follow-up', 'lost'])
   })
 
   it('offers a lead without an owner to be taken, and to be assigned by the supervisor', () => {

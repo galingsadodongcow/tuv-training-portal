@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import type { Profile } from '@/types/auth'
 import { currentManilaDate } from '@/features/delivery/calendar'
 import type { MailboxImport } from '@/features/mailbox/types'
+import { getRegistrationLeads } from '@/features/salesForm/queries'
 import { getQuotationMoment, getQuotationRejection, hasEffectivePricing } from '@/features/sales/queries'
 import type { Contact, Customer, Inquiry, OrderLine, Quotation, QuotationLine, SalesOrder } from '@/features/sales/types'
 import { describeCustomer, describeLead, describeOrder, describeQuotation, type RecordDetail } from './describe'
@@ -42,14 +43,15 @@ async function readLead(db: Client, profile: Profile, id: string): Promise<Recor
   ])
   const lead = first<Inquiry>(leads)
   if (!lead) return null
-  const [customer, contact, course, owner, sales] = await Promise.all([
+  const [customer, contact, course, owner, sales, registrations] = await Promise.all([
     readCustomer(db, lead.customer_id), readContact(db, lead.contact_id),
     lead.course_id ? db.from('courses').select('code, title').eq('id', lead.course_id) : none,
     readPeople(db, [lead.owner_id]),
     canAssignLeads(profile) ? db.from('profiles').select('id, full_name').eq('is_active', true).eq('role', 'sales').order('full_name') : none,
+    getRegistrationLeads(lead.channel === 'sales_form' ? [id] : []),
   ])
   return describeLead(profile, {
-    lead, importKind: first<{ kind: string }>(imports)?.kind ?? null, customer: first<Customer>(customer), contact: first<Contact>(contact), course: first(course), owner: first(owner),
+    lead, importKind: first<{ kind: string }>(imports)?.kind ?? null, isRegistration: registrations.has(id), customer: first<Customer>(customer), contact: first<Contact>(contact), course: first(course), owner: first(owner),
     quotation: first(quotations), order: first(orders), sales: rows(sales), today: currentManilaDate(),
   })
 }

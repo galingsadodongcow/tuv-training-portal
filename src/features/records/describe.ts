@@ -82,6 +82,8 @@ const REASON = { name: 'reason', type: 'textarea' as const, required: true, min:
 export function describeLead(profile: Profile, facts: {
   lead: Inquiry
   importKind: string | null
+  /** A registration of the sales form names the course and the people, so it needs no Qualify step. */
+  isRegistration?: boolean
   customer: Customer | null
   contact: Contact | null
   course: { code: string; title: string } | null
@@ -94,6 +96,7 @@ export function describeLead(profile: Profile, facts: {
 }): RecordDetail {
   const { lead, quotation, order, customer } = facts
   const isOrder = facts.importKind === 'order'
+  const isRegistration = facts.isRegistration === true
   const open = !['won', 'lost'].includes(lead.status)
   const mayWork = lead.owner_id !== null && canManageLead(profile, lead.owner_id)
   const unassigned = isUnassignedLead(lead)
@@ -102,8 +105,8 @@ export function describeLead(profile: Profile, facts: {
   const actions: PanelAction[] = []
   if (unassigned && canTakeLeads(profile)) actions.push({ key: 'take', form: 'take', label: 'Take this lead', hidden, main: !canAssignLeads(profile) })
   if (canAssignLeads(profile) && canReassignInquiry(lead)) actions.push({ key: 'assign', form: 'assign', label: lead.owner_id ? 'Save owner' : 'Assign', hidden, fields: [owners], main: unassigned, under: lead.owner_id ? 'Change the Sales owner' : undefined })
-  if (mayWork && lead.status === 'new' && !isOrder) actions.push({ key: 'qualify', form: 'qualify', label: 'Qualify', hidden, main: true })
-  if (mayWork && !quotation && (lead.status === 'qualified' || (isOrder && lead.status === 'new'))) actions.push({ key: 'quote', form: 'quote', label: 'Create quote', hidden, main: true })
+  if (mayWork && lead.status === 'new' && !isOrder && !isRegistration) actions.push({ key: 'qualify', form: 'qualify', label: 'Qualify', hidden, main: true })
+  if (mayWork && !quotation && (lead.status === 'qualified' || ((isOrder || isRegistration) && lead.status === 'new'))) actions.push({ key: 'quote', form: 'quote', label: 'Create quote', hidden, main: true })
   const overdue = isOverdueInquiry(lead, facts.today)
   if (mayWork && open) actions.push({
     key: 'follow-up', form: 'follow-up', label: 'Save follow-up', hidden, under: overdue ? undefined : 'Next action and follow-up date',
@@ -125,9 +128,9 @@ export function describeLead(profile: Profile, facts: {
       { text: lead.status, status: lead.status },
       ...(unassigned ? [{ text: 'Unassigned', status: 'pending' }] : []),
       ...(overdue ? [{ text: 'Follow-up overdue', status: 'returned' }] : []),
-      { text: isOrder ? 'Webshop order' : facts.importKind === 'enquiry' ? 'Online enquiry' : lead.channel ? LEAD_CHANNELS[lead.channel] : 'Channel not recorded', status: 'none' },
+      { text: isOrder ? 'Webshop order' : facts.importKind === 'enquiry' ? 'Online enquiry' : isRegistration ? 'Sales form registration' : lead.channel ? LEAD_CHANNELS[lead.channel] : 'Channel not recorded', status: 'none' },
     ],
-    step: leadNextStep(lead, { isOrder, hasQuotation: Boolean(quotation) }),
+    step: leadNextStep(lead, { isOrder, isRegistration, hasQuotation: Boolean(quotation) }),
     warnings: needsSap ? [{ text: 'This customer has no SAP number yet. The order needs it.', link: { label: 'Open customer', href: `/customers/${customer.id}` } }] : [],
     facts: [
       { label: 'Sales owner', value: lead.owner_id ? facts.owner?.full_name ?? 'Former sales member' : 'Unassigned' },

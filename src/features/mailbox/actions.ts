@@ -7,6 +7,8 @@ import { getSimilarLeads } from '@/features/sales/listQueries'
 import { findLookalikes } from '@/features/customers/customerList'
 import { displayNumber } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
+import { previewSalesForm, saveSalesForm } from '@/features/salesForm/intake'
+import { parseSalesFormAlert } from '@/features/salesForm/parseAlert'
 import { canWriteSales } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 import { tidyName } from '@/lib/text'
@@ -38,12 +40,24 @@ async function readOrSave(state: MailboxImportState, formData: FormData): Promis
 
   let message
   let email
+  let alert
   try {
     message = readOutlookFile(await file.arrayBuffer())
-    email = parseWebshopEmail(message)
+    alert = parseSalesFormAlert(message)
+    if (!alert) email = parseWebshopEmail(message)
   } catch (error) {
-    return { message: error instanceof Error ? error.message : 'The Outlook file could not be read.', preview: null }
+    // The readers throw plain errors with a text for the person. Anything else is a fault inside a reader.
+    return { message: error instanceof Error && error.name === 'Error' ? error.message : 'The Outlook file could not be read.', preview: null }
   }
+  if (alert) {
+    if (formData.get('intent') !== 'commit') return { ...await previewSalesForm(alert, message, profile), preview: null }
+    const { message: reason, question } = await saveSalesForm(alert, message, formData)
+    // A question stays while the person answers the next one, as long as both concern the same customer. The check screen
+    // shows the one about an order only with the course that it was asked for.
+    const asked = state.form?.question?.customerId === String(formData.get('customer_id') ?? '') ? state.form.question : undefined
+    return { message: reason, preview: null, form: state.form ? { ...state.form, question: question ? { ...asked, ...question } : asked } : null }
+  }
+  if (!email) return { message: 'The Outlook file could not be read.', preview: null }
   if (email.kind === 'order' && (!email.bookingNumber || !email.lines.length)) {
     return { message: 'This booking email has no booking number or no courses.', preview: null }
   }
