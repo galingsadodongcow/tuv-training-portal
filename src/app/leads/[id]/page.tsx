@@ -8,7 +8,7 @@ import { notFound, redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
 import { getMailboxImport } from '@/features/mailbox/queries'
-import { createQuotationAction, qualifyInquiryAction, updateFollowUpAction } from '@/features/sales/actions'
+import { closeLeadAction, createQuotationAction, qualifyInquiryAction, updateFollowUpAction } from '@/features/sales/actions'
 import { SalesContact } from '@/features/sales/SalesContact'
 import { LeadOwner } from '@/features/sales/LeadOwner'
 import { getCommercialWorkspace } from '@/features/sales/queries'
@@ -59,6 +59,7 @@ export default async function LeadPage({ params, searchParams }: {
           <div><dt>Participants</dt><dd>{inquiry.participant_estimate ?? (isOrder ? 'See the webshop order' : 'Not recorded')}</dd></div>
           <div><dt>Next action</dt><dd>{inquiry.next_action ?? 'Not recorded'}</dd></div>
           <div><dt>Follow-up date</dt><dd>{inquiry.follow_up_on ? formatCalendarDay(inquiry.follow_up_on, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not recorded'}</dd></div>
+          {inquiry.closed_reason ? <div className="detail-wide"><dt>Closed because</dt><dd>{inquiry.closed_reason}</dd></div> : null}
           {record ? null : <div className="detail-wide"><dt>Requirement</dt><dd>{inquiry.requirement_summary}</dd></div>}
         </dl>
       </section>
@@ -73,6 +74,10 @@ export default async function LeadPage({ params, searchParams }: {
           <label className="field"><span>Follow-up date</span><input name="follow_up_on" type="date" defaultValue={inquiry.follow_up_on ?? ''} /></label>
           <SubmitButton className="button-secondary">Save follow-up</SubmitButton></ActionForm></details> : null}
         {canWork && !order && inquiry.status !== 'lost' ? <SalesContact inquiryId={id} customerId={inquiry.customer_id} contactId={inquiry.contact_id} contacts={workspace.contacts} returnTo={`/leads/${id}`} /> : null}
+        {canWork && !['won', 'lost'].includes(inquiry.status) ? <details><summary>Close this lead as lost</summary><ActionForm name="lead-close" action={closeLeadAction} className="action-form"><input type="hidden" name="inquiry_id" value={id} /><input type="hidden" name="return_to" value={`/leads/${id}`} />
+          <label className="field"><span>Reason</span><textarea name="reason" rows={2} minLength={5} maxLength={1000} required /></label>
+          <p className="form-help">{quotation ? 'The open quotation is recorded as declined with the same reason. ' : ''}A closed lead stays closed. Record a new inquiry if the customer returns.</p>
+          <SubmitButton className="button-secondary">Close as lost</SubmitButton></ActionForm></details> : null}
         {quotation && canWork ? <Link className="button button-secondary" href={`/sales/quotes/${quotation.id}`}>Open {displayNumber('Q', quotation.quotation_number)}</Link> : null}
         {order ? <Link className="button button-secondary" href={`/sales/orders/${order.id}`}>Open {displayNumber('ORD', order.order_number)}</Link> : null}
       </aside>

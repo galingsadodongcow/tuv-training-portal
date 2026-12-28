@@ -11,13 +11,13 @@ import { SubmitButton } from '@/components/ui/SubmitButton'
 import { RememberCustomer } from '@/features/customers/CustomerReturn'
 import { CUSTOMER_TABS, customerAttention, customerReturnPath, customerTab } from '@/features/customers/customer360'
 import { STAGE_LABELS, customerStage } from '@/features/customers/customerList'
-import { createContactAction, updateSapNumberAction } from '@/features/sales/actions'
+import { archiveCustomerAction, createContactAction, updateContactAction, updateCustomerAction, updateSapNumberAction } from '@/features/sales/actions'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { RecordUnavailable } from '@/features/sales/RecordParts'
-import { displayNumber, isOverdueInquiry, LEAD_CHANNELS } from '@/features/sales/rules'
+import { displayNumber, isOverdueInquiry, LEAD_CHANNELS, shownQuotationStatus } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { pageRows } from '@/lib/listState'
-import { canApproveDiscount, canViewCustomers, canViewSales, canWriteSales } from '@/lib/permissions'
+import { canApproveDiscount, canAssignLeads, canViewCustomers, canViewSales, canWriteSales } from '@/lib/permissions'
 
 export const metadata = { title: 'Customer' }
 
@@ -35,7 +35,7 @@ export default async function CustomerPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ tab?: string; edit?: string; add?: string; page?: string; message?: string; error?: string }>
+  searchParams: Promise<{ tab?: string; edit?: string; add?: string; check?: string; page?: string; message?: string; error?: string }>
 }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
@@ -73,16 +73,19 @@ export default async function CustomerPage({
   const upcoming = trainings.filter((item) => item.session && item.session.starts_at > now && !['cancelled', 'completed'].includes(item.session.status)).length
 
   const stage = customerStage(customer, orders.length)
-  const attention = customerAttention({ sapNumber: customer.sap_customer_number, activeContacts: contacts.filter((item) => item.is_active).length, inquiries, quotations, orders, upcomingSessions: upcoming, today })
+  const attention = customerAttention({ sapNumber: customer.sap_customer_number, ownCompany: customer.is_own_company, activeContacts: contacts.filter((item) => item.is_active).length, inquiries, quotations, orders, upcomingSessions: upcoming, today })
   const counts: Record<string, number | null> = { overview: null, contacts: contacts.length, leads: inquiries.length, quotations: quotations.length, orders: orders.length, training: trainings.length, activity: null }
   const activity = [
     ...inquiries.map((item) => ({ at: item.created_at, code: displayNumber('INQ', item.inquiry_number), href: `/leads/${item.id}`, title: `Lead recorded · ${item.status}`, detail: item.requirement_summary })),
-    ...quotations.map((item) => ({ at: item.created_at, code: displayNumber('Q', item.quotation_number), href: mayOpenQuotes ? `/sales/quotes/${item.id}` : null, title: `Quotation created · ${item.status}`, detail: `${Number(item.effective_discount_percent ?? item.discount_percent)}% below list · approval ${words(item.approval_status)}` })),
+    ...quotations.map((item) => ({ at: item.created_at, code: displayNumber('Q', item.quotation_number), href: mayOpenQuotes ? `/sales/quotes/${item.id}` : null, title: `Quotation created · ${shownQuotationStatus(item, today)}`, detail: `${Number(item.effective_discount_percent ?? item.discount_percent)}% below list · approval ${words(item.approval_status)}` })),
     ...orders.map((item) => ({ at: item.created_at, code: displayNumber('ORD', item.order_number), href: `/sales/orders/${item.id}`, title: `Order created · ${words(item.status)}`, detail: `Requested start ${item.requested_start_date ?? 'not set'}` })),
   ].sort((a, b) => b.at.localeCompare(a.at))
   const pageNumber = Number(query.page) > 0 ? Number(query.page) : 1
   const pagerQuery = { tab: tab === 'overview' ? undefined : tab, page: query.page }
   const editingSap = mayWrite && query.edit === 'sap'
+  const editingDetails = mayWrite && query.edit === 'details'
+  const mayArchive = canAssignLeads(profile)
+  const editedContact = mayWrite && tab === 'contacts' ? contacts.find((item) => item.id === query.edit) : undefined
   const addingContact = mayWrite && query.add === 'contact'
   const tabTitle = CUSTOMER_TABS.find((item) => item.key === tab)!.label
   const stageClass = stage === 'archived' ? 'archived' : stage === 'customer' ? 'active' : 'new'
@@ -93,7 +96,7 @@ export default async function CustomerPage({
       <div className="breadcrumb"><BackToList href="/customers">Customers</BackToList><span>/</span><span>{customer.name}</span></div>
       <div className="page-heading">
         <div><h1>{customer.name}</h1>
-          <p>SAP number: {customer.sap_customer_number ? <span className="code">{customer.sap_customer_number}</span> : 'not recorded'} · {customer.industry ?? 'Industry not recorded'} · <span className={`workflow-status status-${stageClass}`}>{STAGE_LABELS[stage]}</span></p></div>
+          <p>SAP number: {customer.sap_customer_number ? <span className="code">{customer.sap_customer_number}</span> : customer.is_own_company ? 'not needed, own company' : 'not recorded'} · {customer.industry ?? 'Industry not recorded'} · <span className={`workflow-status status-${stageClass}`}>{STAGE_LABELS[stage]}</span></p></div>
         {mayWrite && stage !== 'archived' ? <div className="heading-actions">{!customer.sap_customer_number && orders.length ? <Link className="button" href={`/customers/${id}?edit=sap#sap-title`}>Add SAP number</Link> : <Link className="button" href={`/sales?new=1&customer=${id}`}>New inquiry</Link>}</div> : null}
       </div>
       <Notice message={query.message} error={query.error} />
@@ -114,7 +117,12 @@ export default async function CustomerPage({
           {editingSap ? <ActionForm name="customers-id-1" action={updateSapNumberAction} className="search-form"><input type="hidden" name="customer_id" value={customer.id} /><label className="field"><span>{customer.sap_customer_number ? 'Correct the number' : 'Add the number'}</span><input name="sap_customer_number" inputMode="numeric" pattern="[0-9]{5,10}" title="5 to 10 digits" defaultValue={customer.sap_customer_number ?? ''} required /></label><SubmitButton className="button-secondary">Save SAP number</SubmitButton><Link className="button button-quiet" href={`/customers/${id}`}>Cancel</Link></ActionForm> : null}
         </section>
         <section className="workspace-section" aria-labelledby="details-title">
-          <div className="section-heading"><div><h2 id="details-title">Company details</h2></div></div>
+          <div className="section-heading"><div><h2 id="details-title">Company details</h2></div>{mayWrite && !editingDetails ? <Link className="button button-secondary button-small" href={`/customers/${id}?edit=details#details-title`}>Edit details</Link> : null}</div>
+          {editingDetails ? <ActionForm name="customers-id-3" action={updateCustomerAction} className="workflow-form"><input type="hidden" name="customer_id" value={customer.id} />
+            {(['name', 'email_domain', 'industry', 'address'] as const).map((key) => <input key={key} type="hidden" name={`seen_${key}`} value={customer[key] ?? ''} />)}
+            <div className="field-grid"><label className="field"><span>Company name</span><input name="name" minLength={2} maxLength={160} defaultValue={customer.name} required /></label><label className="field"><span>Email domain</span><input name="email_domain" defaultValue={customer.email_domain ?? ''} placeholder="company.com" /></label><label className="field"><span>Industry</span><input name="industry" maxLength={100} defaultValue={customer.industry ?? ''} /></label><label className="field"><span>Address</span><input name="address" maxLength={500} defaultValue={customer.address ?? ''} /></label></div>
+            {query.check === '1' ? <label className="check-field"><input type="checkbox" name="confirm_different" value="yes" /> <span>This is a different company</span></label> : null}
+            <div className="row-actions"><SubmitButton>Save details</SubmitButton><Link className="button button-quiet" href={`/customers/${id}`}>Cancel</Link></div></ActionForm> : null}
           <dl className="detail-grid">
             <div><dt>Industry</dt><dd>{customer.industry ?? 'Not recorded'}</dd></div>
             <div><dt>Email domain</dt><dd>{customer.email_domain ?? 'Not recorded'}</dd></div>
@@ -122,6 +130,7 @@ export default async function CustomerPage({
             <div><dt>Status</dt><dd>{STAGE_LABELS[stage]}{stage === 'prospect' ? profile.role === 'sales' && !profile.is_sales_supervisor ? ' · no order of yours' : ' · no order yet' : stage === 'customer' ? ` · ${orders.length} ${orders.length === 1 ? 'order' : 'orders'}` : ''}</dd></div>
             <div className="detail-wide"><dt>Address</dt><dd>{customer.address ?? 'Not recorded'}</dd></div>
           </dl>
+          {mayArchive && !customer.is_own_company ? <details><summary>{stage === 'archived' ? 'Restore this company' : 'Archive this company'}</summary><ActionForm name="customers-id-4" action={archiveCustomerAction} className="action-form"><input type="hidden" name="customer_id" value={customer.id} /><input type="hidden" name="step" value={stage === 'archived' ? 'restore' : 'archive'} /><p className="form-help">{stage === 'archived' ? 'The company returns to the directory and to every choice list.' : 'An archived company leaves the directory. Its history stays. Open leads and orders are closed first.'}</p><SubmitButton className="button-secondary">{stage === 'archived' ? 'Restore company' : 'Archive company'}</SubmitButton></ActionForm></details> : null}
         </section>
         <section className="workspace-section" aria-labelledby="recent-title">
           <div className="section-heading"><div><h2 id="recent-title">Latest activity</h2></div>{activity.length > 5 ? <Link className="table-link" href={tabHref('activity')}>All activity</Link> : null}</div>
@@ -137,7 +146,10 @@ export default async function CustomerPage({
 
         {tab === 'contacts' ? <>
           {addingContact ? <ActionForm name="customers-id-2" action={createContactAction} className="workflow-form"><input type="hidden" name="customer_id" value={customer.id} /><div className="field-grid field-grid-three"><label className="field"><span>Full name</span><input name="full_name" minLength={2} maxLength={120} required /></label><label className="field"><span>Job title</span><input name="job_title" maxLength={100} /></label><label className="field"><span>Email</span><input name="email" type="email" /></label><label className="field"><span>Phone</span><input name="phone" /></label></div><div className="row-actions"><SubmitButton>Save contact</SubmitButton><Link className="button button-quiet" href={tabHref('contacts')}>Cancel</Link></div></ActionForm> : null}
-          {contacts.length === 0 ? <EmptyState>No contacts yet.</EmptyState> : <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col">Status</th></tr></thead><tbody>{contacts.map((contact) => <tr key={contact.id}><td data-label="Name" className="cell-strong">{contact.full_name}</td><td data-label="Role">{contact.job_title ?? '—'}</td><td data-label="Email">{contact.email ? <a className="table-link" href={`mailto:${contact.email}`}>{contact.email}</a> : '—'}</td><td data-label="Phone">{contact.phone ?? '—'}</td><td data-label="Status"><span className={`workflow-status status-${contact.is_active ? 'active' : 'archived'}`}>{contact.is_active ? 'active' : 'inactive'}</span></td></tr>)}</tbody></table></div>}
+          {editedContact ? <ActionForm key={editedContact.id} name={`contact-${editedContact.id}`} action={updateContactAction} className="workflow-form" aria-label={`Edit ${editedContact.full_name}`}><input type="hidden" name="customer_id" value={customer.id} /><input type="hidden" name="contact_id" value={editedContact.id} />
+            {(['full_name', 'job_title', 'email', 'phone'] as const).map((key) => <input key={key} type="hidden" name={`seen_${key}`} value={editedContact[key] ?? ''} />)}
+            <div className="field-grid field-grid-three"><label className="field"><span>Full name</span><input name="full_name" minLength={2} maxLength={120} defaultValue={editedContact.full_name} required /></label><label className="field"><span>Job title</span><input name="job_title" maxLength={100} defaultValue={editedContact.job_title ?? ''} /></label><label className="field"><span>Email</span><input name="email" type="email" defaultValue={editedContact.email ?? ''} /></label><label className="field"><span>Phone</span><input name="phone" defaultValue={editedContact.phone ?? ''} /></label></div><div className="row-actions"><SubmitButton>Save contact</SubmitButton><Link className="button button-quiet" href={tabHref('contacts')}>Cancel</Link></div></ActionForm> : null}
+          {contacts.length === 0 ? <EmptyState>No contacts yet.</EmptyState> : <div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col">Status</th>{mayWrite ? <th scope="col">Actions</th> : null}</tr></thead><tbody>{contacts.map((contact) => <tr key={contact.id}><td data-label="Name" className="cell-strong">{contact.full_name}</td><td data-label="Role">{contact.job_title ?? '—'}</td><td data-label="Email">{contact.email ? <a className="table-link" href={`mailto:${contact.email}`}>{contact.email}</a> : '—'}</td><td data-label="Phone">{contact.phone ?? '—'}</td><td data-label="Status"><span className={`workflow-status status-${contact.is_active ? 'active' : 'archived'}`}>{contact.is_active ? 'active' : 'inactive'}</span></td>{mayWrite ? <td data-label="Actions"><div className="row-actions"><Link className="table-link" href={withParam(tabHref('contacts'), `edit=${contact.id}#tab-title`)} aria-label={`Edit ${contact.full_name}`}>Edit</Link>{mayArchive ? <ActionForm name={`archive-${contact.id}`} action={archiveCustomerAction}><input type="hidden" name="customer_id" value={customer.id} /><input type="hidden" name="contact_id" value={contact.id} /><input type="hidden" name="step" value={contact.is_active ? 'archive' : 'restore'} /><SubmitButton className="button-quiet button-small" aria-label={`${contact.is_active ? 'Archive' : 'Restore'} ${contact.full_name}`}>{contact.is_active ? 'Archive' : 'Restore'}</SubmitButton></ActionForm> : null}</div></td> : null}</tr>)}</tbody></table></div>}
         </> : null}
 
         {tab === 'leads' ? (() => {
@@ -147,7 +159,7 @@ export default async function CustomerPage({
 
         {tab === 'quotations' ? (() => {
           const page = pageRows(quotations, pageNumber)
-          return quotations.length === 0 ? <EmptyState>No quotations are visible to you for this customer.</EmptyState> : <><div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Quotation</th><th scope="col">Sales owner</th><th scope="col">Below list</th><th scope="col">Approval</th><th scope="col">Valid until</th><th scope="col">Status</th></tr></thead><tbody>{page.rows.map((item) => <tr key={item.id}><td data-label="Quotation">{mayOpenQuotes ? <Link className="code table-link" href={`/sales/quotes/${item.id}`}>{displayNumber('Q', item.quotation_number)}</Link> : <span className="code">{displayNumber('Q', item.quotation_number)}</span>}<span className="cell-subtitle">{day(item.created_at)}</span></td><td data-label="Sales owner">{profileName.get(item.owner_id) ?? 'Former sales member'}</td><td data-label="Below list">{Number(item.effective_discount_percent ?? item.discount_percent)}%</td><td data-label="Approval">{words(item.approval_status)}</td><td data-label="Valid until">{item.valid_until ?? '—'}</td><td data-label="Status"><span className={`workflow-status status-${item.status}`}>{item.status}</span></td></tr>)}</tbody></table></div><Pager path={`/customers/${id}`} query={pagerQuery} page={page} noun="quotations" /></>
+          return quotations.length === 0 ? <EmptyState>No quotations are visible to you for this customer.</EmptyState> : <><div className="table-wrap"><table className="stack-table"><thead><tr><th scope="col">Quotation</th><th scope="col">Sales owner</th><th scope="col">Below list</th><th scope="col">Approval</th><th scope="col">Valid until</th><th scope="col">Status</th></tr></thead><tbody>{page.rows.map((item) => <tr key={item.id}><td data-label="Quotation">{mayOpenQuotes ? <Link className="code table-link" href={`/sales/quotes/${item.id}`}>{displayNumber('Q', item.quotation_number)}</Link> : <span className="code">{displayNumber('Q', item.quotation_number)}</span>}<span className="cell-subtitle">{day(item.created_at)}</span></td><td data-label="Sales owner">{profileName.get(item.owner_id) ?? 'Former sales member'}</td><td data-label="Below list">{Number(item.effective_discount_percent ?? item.discount_percent)}%</td><td data-label="Approval">{words(item.approval_status)}</td><td data-label="Valid until">{item.valid_until ?? '—'}</td><td data-label="Status"><span className={`workflow-status status-${shownQuotationStatus(item, today)}`}>{shownQuotationStatus(item, today)}</span></td></tr>)}</tbody></table></div><Pager path={`/customers/${id}`} query={pagerQuery} page={page} noun="quotations" /></>
         })() : null}
 
         {tab === 'orders' ? (() => {

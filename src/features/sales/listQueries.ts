@@ -115,7 +115,7 @@ export async function getSimilarLeads(customerId: string, courseId: string | nul
   return similarLeads((data ?? []) as SimilarLead[], courseId)
 }
 
-export interface DirectoryRow { id: string; name: string; email_domain: string | null; industry: string | null; address: string | null; sap_customer_number: string | null; status: string; active_contacts: number; first_contact: string | null; open_leads: number; first_open_lead: string | null; orders: number; stage: 'prospect' | 'customer' | 'archived' }
+export interface DirectoryRow { id: string; name: string; is_own_company?: boolean; email_domain: string | null; industry: string | null; address: string | null; sap_customer_number: string | null; status: string; active_contacts: number; first_contact: string | null; open_leads: number; first_open_lead: string | null; orders: number; stage: 'prospect' | 'customer' | 'archived' }
 export interface DirectoryCounts { companies: number; customers: number; prospects: number; without_sap: number; archived: number; all: number }
 export type DirectoryData = ListResult<DirectoryRow, DirectoryCounts> & { state: ListState<CustomerColumn>; industries: string[] }
 

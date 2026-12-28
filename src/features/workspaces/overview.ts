@@ -3,7 +3,7 @@ import { hasIncompleteOutcome } from '../delivery/rules'
 import type { DeliveryWorkspace } from '../delivery/types'
 import { seatCounts } from '../marketing/workspace'
 import type { SessionPnl } from '../pnl/types'
-import { isOverdueInquiry, isUnassignedLead } from '../sales/rules'
+import { isOverdueInquiry, isUnassignedLead, shownQuotationStatus } from '../sales/rules'
 import type { Inquiry, Quotation, SalesOrder } from '../sales/types'
 
 export interface OverviewItem {
@@ -28,7 +28,8 @@ export function salesSection(commercial: { inquiries: Inquiry[]; quotations: Quo
       { label: 'open leads', value: open.length, href: '/leads' },
       { label: 'leads without an owner', value: open.filter(isUnassignedLead).length, href: '/leads?owner=unassigned', attention: true },
       { label: 'follow-ups overdue', value: open.filter((item) => isOverdueInquiry(item, today)).length, href: '/leads?status=overdue&sort=follow_up&dir=asc', attention: true },
-      { label: 'quotations with the customer', value: commercial.quotations.filter((item) => item.status === 'sent').length, href: '/sales?tab=quotations&status=sent' },
+      { label: 'quotations with the customer', value: commercial.quotations.filter((item) => shownQuotationStatus(item, today) === 'sent').length, href: '/sales?tab=quotations&status=sent' },
+      { label: 'quotations past their validity date', value: commercial.quotations.filter((item) => item.status === 'sent' && shownQuotationStatus(item, today) === 'expired').length, href: '/sales?tab=quotations&status=expired', attention: true },
       { label: 'discounts waiting for approval', value: commercial.quotations.filter((item) => item.approval_status === 'pending').length, href: '/sales?tab=quotations&status=pending', attention: true },
       { label: 'orders waiting for Operations', value: commercial.orders.filter((item) => item.status === 'pending_operations').length, href: '/sales?tab=orders&status=pending_operations' },
       { label: 'orders returned to Sales', value: commercial.orders.filter((item) => item.status === 'returned').length, href: '/sales?tab=orders&status=returned', attention: true },

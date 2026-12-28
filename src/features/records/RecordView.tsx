@@ -10,14 +10,14 @@ import { SubmitButton } from '@/components/ui/SubmitButton'
 import { listAddress } from '@/lib/listMemory'
 import {
   assignInquiryAction, claimInquiryAction, convertQuotationAction, createQuotationAction, qualifyInquiryAction, transitionOrderAction,
-  transitionQuotationAction, updateFollowUpAction, updateSapNumberAction,
+  transitionQuotationAction, updateFollowUpAction, updateSapNumberAction, closeLeadAction,
 } from '@/features/sales/actions'
 import type { PanelAction, PanelField, PanelForm, RecordDetail } from './describe'
 import { openFromHref, recordHref, type OpenRecord } from './open'
 
 const SAVES: Record<PanelForm, (formData: FormData) => Promise<void>> = {
   take: claimInquiryAction, assign: assignInquiryAction, qualify: qualifyInquiryAction, quote: createQuotationAction, 'follow-up': updateFollowUpAction,
-  quotation: transitionQuotationAction, convert: convertQuotationAction, order: transitionOrderAction, sap: updateSapNumberAction,
+  quotation: transitionQuotationAction, convert: convertQuotationAction, order: transitionOrderAction, sap: updateSapNumberAction, 'close-lead': closeLeadAction,
 }
 
 function Field({ field }: { field: PanelField }) {

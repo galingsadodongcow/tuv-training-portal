@@ -21,7 +21,8 @@ export async function participantImportAction(_state: ParticipantImportState, fo
   if (!session || !['scheduled', 'open'].includes(session.status)) return { status: 'error', message: 'This session is not open for participant imports.', rows: [], fileErrors: [] }
   const result = parseParticipantCsv(csv)
   // Every participant belongs to a customer. Without one the database refuses each row, so say it at the preview.
-  if (!customerId && !(orderLineId ?? session.order_line_id)) result.fileErrors.push('Choose the customer or a seat allocation for these participants.')
+  // Own staff on an internal session need no choice: the database puts them on the record of TÜV Rheinland.
+  if (!customerId && session.offering_type !== 'internal' && !(orderLineId ?? session.order_line_id)) result.fileErrors.push('Choose the customer or a seat allocation for these participants.')
   const currentRoster = workspace.participants.filter((item) => item.session_id === sessionId && !['cancelled', 'transferred'].includes(item.status))
   const existingEmails = new Set(currentRoster.map((item) => item.email?.trim().toLowerCase()).filter(Boolean))
   const existingReferences = new Set(currentRoster.map((item) => item.employee_reference?.trim().toLowerCase()).filter(Boolean))

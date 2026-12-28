@@ -111,6 +111,90 @@ export async function updateSapNumberAction(formData: FormData) {
   finish(returnPath, 'message', 'SAP customer number saved.')
 }
 
+/** The fields a person changed on the form. A field left alone is not sent, so the change of a colleague stays. */
+function changedFields(formData: FormData, fields: Record<string, (typed: string) => string | null>): Record<string, string | null> {
+  return Object.fromEntries(Object.entries(fields)
+    .map(([key, clean]) => [key, clean(value(formData, key)), clean(value(formData, `seen_${key}`))] as const)
+    .filter(([, now, before]) => now !== before)
+    .map(([key, now]) => [key, now]))
+}
+
+const orNull = (typed: string) => typed || null
+
+export async function updateCustomerAction(formData: FormData) {
+  const customerId = value(formData, 'customer_id')
+  const returnPath = customerReturnPath(customerId, 'overview')
+  const formPath = `${returnPath}?edit=details`
+  await requireCommercialWriter(returnPath)
+  const changes = changedFields(formData, { name: (typed) => tidyName(typed), email_domain: (typed) => domainKey(typed) || null, industry: orNull, address: orNull })
+  if (!Object.keys(changes).length) finish(returnPath, 'message', 'Nothing was changed.')
+  if ('name' in changes && (changes.name!.length < 2 || changes.name!.length > 160)) finish(formPath, 'error', 'Enter a customer name between 2 and 160 characters.')
+
+  const supabase = await createClient()
+  if (changes.name || changes.email_domain) {
+    const existing = await fetchAll((from, to) => supabase.from('customers').select('id, name, email_domain, sap_customer_number').neq('id', customerId).order('id').range(from, to))
+    if (existing.error) finish(formPath, 'error', 'The customer directory could not be checked. Try again.')
+    const lookalikes = findLookalikes({ name: changes.name ?? '', email_domain: changes.email_domain }, existing.data)
+    const sameDomain = lookalikes.find((item) => item.reason === 'domain')
+    if (sameDomain) finish(formPath, 'error', `${sameDomain.name} already uses this email domain.`)
+    if (lookalikes.length && value(formData, 'confirm_different') !== 'yes') finish(`${formPath}&check=1`, 'error', `${lookalikes.slice(0, 3).map((item) => item.name).join(', ')} ${lookalikes.length === 1 ? 'looks' : 'look'} like this company. Confirm that this is a different company and save again.`)
+  }
+  const { data, error } = await supabase.from('customers').update(changes).eq('id', customerId).select('id')
+  if (error || !data?.length) finish(formPath, 'error', databaseMessage(error?.code, error?.message))
+  revalidatePath('/customers')
+  revalidatePath(returnPath)
+  finish(returnPath, 'message', 'Company details saved.')
+}
+
+export async function updateContactAction(formData: FormData) {
+  const customerId = value(formData, 'customer_id')
+  const contactId = value(formData, 'contact_id')
+  const returnPath = customerReturnPath(customerId, 'contacts')
+  const formPath = `${returnPath}&edit=${contactId}`
+  await requireCommercialWriter(returnPath)
+  const changes = changedFields(formData, { full_name: (typed) => tidyName(typed), job_title: orNull, email: (typed) => typed.toLowerCase() || null, phone: orNull })
+  if (!Object.keys(changes).length) finish(returnPath, 'message', 'Nothing was changed.')
+  if (value(formData, 'full_name').length < 2 || (!value(formData, 'email') && !value(formData, 'phone'))) finish(formPath, 'error', 'A contact name and either email or phone are required.')
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('contacts').update(changes).eq('id', contactId).eq('customer_id', customerId).select('id')
+  if (error?.code === '23505') finish(formPath, 'error', 'Another contact of this company has this email address.')
+  if (error?.message.includes('"contacts_check"')) finish(formPath, 'error', 'A contact name and either email or phone are required.')
+  if (error || !data?.length) finish(formPath, 'error', databaseMessage(error?.code, error?.message))
+  revalidatePath(`/customers/${customerId}`)
+  finish(returnPath, 'message', 'Contact saved.')
+}
+
+/** Archives or restores a company, or one of its contacts. The database checks the person and what is still open. */
+export async function archiveCustomerAction(formData: FormData) {
+  const customerId = value(formData, 'customer_id')
+  const contactId = optional(formData, 'contact_id')
+  const restore = value(formData, 'step') === 'restore'
+  const returnPath = customerReturnPath(customerId, contactId ? 'contacts' : 'overview')
+  const profile = await requireCommercialWriter(returnPath)
+  if (!canAssignLeads(profile)) finish(returnPath, 'error', 'A Sales Supervisor or an Administrator archives and restores customers and contacts.')
+  const supabase = await createClient()
+  const { data, error } = contactId
+    ? await supabase.from('contacts').update({ is_active: restore }).eq('id', contactId).eq('customer_id', customerId).select('id')
+    : await supabase.from('customers').update({ status: restore ? 'active' : 'archived' }).eq('id', customerId).select('id')
+  if (error || !data?.length) finish(returnPath, 'error', databaseMessage(error?.code, error?.message))
+  revalidatePath('/customers')
+  revalidatePath(`/customers/${customerId}`)
+  finish(returnPath, 'message', `${contactId ? 'Contact' : 'Company'} ${restore ? 'restored' : 'archived'}.`)
+}
+
+export async function closeLeadAction(formData: FormData) {
+  const inquiryId = value(formData, 'inquiry_id')
+  const returnPath = leadReturnPath(formData)
+  await requireCommercialWriter(returnPath)
+  const reason = value(formData, 'reason')
+  if (reason.length < 5 || reason.length > 1000) finish(returnPath, 'error', 'Give a reason of 5 to 1,000 characters.')
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('close_inquiry_lost', { p_inquiry_id: inquiryId, p_reason: reason })
+  if (error) finish(returnPath, 'error', databaseMessage(error.code, error.message))
+  for (const path of ['/leads', '/sales', '/my-work', '/overview', `/leads/${inquiryId}`]) revalidatePath(path)
+  finish(returnPath, 'message', 'Lead closed as lost. An open quotation of this lead is recorded as declined.')
+}
+
 export async function createContactAction(formData: FormData) {
   const customerId = value(formData, 'customer_id')
   const returnPath = customerReturnPath(customerId, 'contacts')
@@ -385,7 +469,9 @@ export async function transitionQuotationAction(formData: FormData) {
   revalidatePath('/my-work')
   revalidatePath('/overview')
   revalidatePath(recordPath)
-  const message = action === 'submit' ? (step.data === 'sent' ? 'Quotation submitted. Its status is Sent.' : 'Quotation submitted. A Manager decides the price first.')
+  if (action === 'decline') revalidatePath('/leads')
+  const message = action === 'decline' ? 'Quotation recorded as declined. Its lead is closed as lost with your reason.'
+    : action === 'submit' ? (step.data === 'sent' ? 'Quotation submitted. Its status is Sent.' : 'Quotation submitted. A Manager decides the price first.')
     : action === 'approve' ? (before?.approval_basis === 'complimentary' ? 'Complimentary training approved and quotation issued.' : 'Price approved and quotation issued.')
     : action === 'reject' ? 'Price rejected. Sales sees your reason.' : 'Quotation marked accepted.'
   finish(returnPath, 'message', message)

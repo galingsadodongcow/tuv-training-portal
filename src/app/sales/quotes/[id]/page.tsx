@@ -18,9 +18,9 @@ import {
 import { getCommercialWorkspace, getQuotationMoment, getQuotationRejection } from '@/features/sales/queries'
 import { ListPriceHint } from '@/features/sales/ListPriceHint'
 import { SalesContact } from '@/features/sales/SalesContact'
-import { formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
+import { currentManilaDate, formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
 import { NextStepBar, RecordUnavailable } from '@/features/sales/RecordParts'
-import { APPROVAL_BASIS_TEXT, differsFromWebshop, DISCOUNT_LIMIT_PERCENT, displayNumber, lineDiscount, quotationNextStep, quotationPricing, quotationTotals, totalsByCurrency } from '@/features/sales/rules'
+import { APPROVAL_BASIS_TEXT, differsFromWebshop, DISCOUNT_LIMIT_PERCENT, displayNumber, lineDiscount, quotationNextStep, quotationPricing, quotationTotals, shownQuotationStatus, totalsByCurrency } from '@/features/sales/rules'
 import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
 import { getMailboxImport } from '@/features/mailbox/queries'
 import { LEARNING_TYPES, LEARNING_TYPE_LABELS } from '@/features/training/types'
@@ -68,14 +68,16 @@ export default async function QuotationPage({
   const canReview = canApproveDiscount(profile) && quotation.owner_id !== profile.id
   // A Manager opens a quotation to decide its discount and edits nothing else.
   const canEdit = canWriteSales(profile)
+  const today = currentManilaDate()
+  const status = shownQuotationStatus(quotation, today)
 
   return (
     <AppShell profile={profile} active={canEdit ? 'sales' : 'overview'}>
       <div className="breadcrumb">{canEdit ? <BackToList href="/sales?tab=quotations">Quotations</BackToList> : <BackToList href="/overview">Management reports</BackToList>}<span>/</span><span>{displayNumber('Q', quotation.quotation_number)}</span></div>
       <BackToCustomer customerId={quotation.customer_id} />
-      <div className="page-heading"><div><h1>{displayNumber('Q', quotation.quotation_number)} · {customer?.name}</h1><p>Owned by {owner?.full_name ?? 'Sales'}{contact ? ` · Contact: ${contact.full_name}` : ''}{quotation.valid_until ? ` · Valid until ${formatCalendarDay(quotation.valid_until, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</p></div><div className="status-cluster"><span className={`workflow-status status-${quotation.approval_status}`}>{quotation.approval_status.replace('_', ' ')}</span><span className={`workflow-status status-${quotation.status}`}>{quotation.status}</span></div></div>
+      <div className="page-heading"><div><h1>{displayNumber('Q', quotation.quotation_number)} · {customer?.name}</h1><p>Owned by {owner?.full_name ?? 'Sales'}{contact ? ` · Contact: ${contact.full_name}` : ''}{quotation.valid_until ? ` · Valid until ${formatCalendarDay(quotation.valid_until, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</p></div><div className="status-cluster"><span className={`workflow-status status-${quotation.approval_status}`}>{quotation.approval_status.replace('_', ' ')}</span><span className={`workflow-status status-${status}`}>{status}</span></div></div>
       <Notice message={notice.message} error={notice.error} />
-      <NextStepBar step={quotationNextStep(quotation, { lineCount: lines.length, hasOrder: Boolean(order) })} />
+      <NextStepBar step={quotationNextStep(quotation, { lineCount: lines.length, hasOrder: Boolean(order), today })} />
 
       {webshopOrder && differsFromWebshop(webshopOrder.netTotal, totals.subtotal) ? <div className="alert alert-error" role="alert">The webshop order total is {money(webshopOrder.netTotal)} excluding VAT. This quotation adds up to {money(totals.subtotal)}. Compare the lines with the webshop order below. A course missing from the catalogue is not added automatically.</div> : null}
 
@@ -107,7 +109,7 @@ export default async function QuotationPage({
 
         <aside className="action-panel" aria-label="Quotation actions">
           <h2>Quotation actions</h2>
-          {canEdit && customer && !customer.sap_customer_number && !['rejected', 'cancelled', 'expired'].includes(quotation.status) ? <p className="td-warn" role="note">This customer has no SAP number. You can quote now. Operations receives the order only with the number. <Link className="table-link" href={`/customers/${customer.id}`}>Add it on the customer</Link></p> : null}
+          {canEdit && customer && !customer.sap_customer_number && ['draft', 'sent', 'accepted'].includes(quotation.status) ? <p className="td-warn" role="note">This customer has no SAP number. You can quote now. Operations receives the order only with the number. <Link className="table-link" href={`/customers/${customer.id}`}>Add it on the customer</Link></p> : null}
           {canEdit && quotation.status === 'draft' ? <ActionForm name="sales-quotes-id-3" action={updateQuotationDiscountAction} className="action-form"><input type="hidden" name="quotation_id" value={quotation.id} /><label className="field"><span>Discount percent</span><input name="discount_percent" type="number" min="0" max="100" step="0.01" defaultValue={Number(quotation.discount_percent)} /></label><SubmitButton className="button-secondary">Save discount</SubmitButton></ActionForm> : null}
           {canEdit && quotation.status === 'draft' && quotation.approval_status !== 'pending' ? <ActionForm name="sales-quotes-id-4" action={transitionQuotationAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="submit" /><SubmitButton disabled={!lines.length}>Submit quotation</SubmitButton></ActionForm> : null}
           {canEdit && quotation.status === 'draft' && (pricing.complimentary || quotation.complimentary_reason) ? <ActionForm name="sales-quotes-id-9" action={updateComplimentaryReasonAction} className="action-form"><input type="hidden" name="quotation_id" value={quotation.id} /><label className="field"><span>Reason for complimentary training <small>needed for a zero price</small></span><textarea name="complimentary_reason" rows={2} minLength={10} maxLength={500} defaultValue={quotation.complimentary_reason ?? ''} /></label><SubmitButton className="button-secondary">Save reason</SubmitButton></ActionForm> : null}
@@ -119,6 +121,8 @@ export default async function QuotationPage({
           </div> : null}
           {quotation.approval_status === 'pending' && canReview ? <div className="action-stack"><ActionForm name="sales-quotes-id-5" action={transitionQuotationAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="approve" /><input type="hidden" name="seen_at" value={seenAt ?? ''} /><SubmitButton>Approve and issue</SubmitButton></ActionForm><ActionForm name="sales-quotes-id-6" action={transitionQuotationAction} className="action-form"><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="reject" /><input type="hidden" name="seen_at" value={seenAt ?? ''} /><label className="field"><span>Rejection reason</span><textarea name="reason" minLength={5} rows={2} required /></label><SubmitButton className="button-secondary">Reject price</SubmitButton></ActionForm></div> : null}
           {canEdit && quotation.status === 'sent' ? <ActionForm name="sales-quotes-id-7" action={transitionQuotationAction}><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="accept" /><SubmitButton>Record customer acceptance</SubmitButton></ActionForm> : null}
+          {canEdit && quotation.status === 'sent' ? <details><summary>The customer declined</summary><ActionForm name="sales-quotes-id-10" action={transitionQuotationAction} className="action-form"><input type="hidden" name="quotation_id" value={quotation.id} /><input type="hidden" name="transition" value="decline" /><label className="field"><span>Reason</span><textarea name="reason" rows={2} minLength={5} maxLength={1000} required /></label><p className="form-help">The lead closes as lost with the same reason.</p><SubmitButton className="button-secondary">Record as declined</SubmitButton></ActionForm></details> : null}
+          {quotation.closed_reason ? <p className="action-note"><strong>Declined because:</strong> {quotation.closed_reason}</p> : null}
           {canEdit && quotation.status === 'accepted' && !order ? <ActionForm name="sales-quotes-id-8" action={convertQuotationAction}><input type="hidden" name="quotation_id" value={quotation.id} /><SubmitButton>Create order</SubmitButton></ActionForm> : null}
           {canEdit && order ? <Link className="button" href={`/sales/orders/${order.id}`}>Open {displayNumber('ORD', order.order_number)}</Link> : null}
           {canEdit && !order && ['draft', 'sent', 'accepted'].includes(quotation.status) ? <SalesContact inquiryId={quotation.inquiry_id} customerId={quotation.customer_id} contactId={quotation.contact_id} contacts={workspace.contacts} returnTo={`/sales/quotes/${quotation.id}`} /> : null}

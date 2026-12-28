@@ -12,7 +12,7 @@ import { CoverNote } from '@/features/absence/CoverNote'
 import { getBidRequests } from '@/features/bids/queries'
 import { displayBidNumber, dueLabel, salesNextStep } from '@/features/bids/rules'
 import { getCommercialWorkspace } from '@/features/sales/queries'
-import { displayNumber, isOverdueInquiry, isUnassignedLead, LEAD_CHANNELS } from '@/features/sales/rules'
+import { lostItsSession, displayNumber, isOverdueInquiry, isUnassignedLead, LEAD_CHANNELS } from '@/features/sales/rules'
 import { getTrainingCatalogue } from '@/features/training/queries'
 import { getCancellationFollowups } from '@/features/delivery/followups'
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
@@ -202,12 +202,15 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     id: `discount-${quotation.id}`, queue: 'approvals', what: displayNumber('Q', quotation.quotation_number), context: customerName.get(quotation.customer_id) ?? null,
     why: quotation.approval_basis === 'complimentary' ? 'Complimentary training waits for approval.' : quotation.approval_basis === 'no_list_price' ? 'A price without an approved list price waits for approval.' : `An effective discount of ${Number(quotation.effective_discount_percent ?? quotation.discount_percent)}% waits for approval.`, owner: 'Manager', due: quotation.valid_until, action: 'Open the quotation', href: `/sales/quotes/${quotation.id}`, waiting: true,
   })
-  for (const order of activeDelivery) add({
-    id: `active-${order.id}`, queue: 'fulfillment', what: displayNumber('ORD', order.order_number), context: `${customerName.get(order.customer_id) ?? 'Customer'} · requested start ${order.requested_start_date ?? 'not set'}`,
-    why: order.status === 'fulfillment' ? 'Training is being delivered. Complete the order after the last session.' : 'Accepted by Operations. Schedule the lines and start fulfillment.', owner: order.operations_owner_id ? person(order.operations_owner_id) : 'Operations', due: null, action: 'Open the order', href: `/sales/orders/${order.id}`,
-    // An accepted order needs a schedule from Operations. In delivery it only waits for the training days.
-    waiting: order.status === 'fulfillment',
-  })
+  for (const order of activeDelivery) {
+    const lost = Boolean(delivery) && lostItsSession(delivery!.orderLines.filter((line) => line.order_id === order.id), delivery!.sessions, delivery!.reservations)
+    add({
+      id: `active-${order.id}`, queue: 'fulfillment', what: displayNumber('ORD', order.order_number), context: `${customerName.get(order.customer_id) ?? 'Customer'} · requested start ${order.requested_start_date ?? 'not set'}`,
+      why: lost ? 'The session was cancelled. Agree on new dates with the customer and book the line again.' : order.status === 'fulfillment' ? 'Training is being delivered. Complete the order after the last session.' : 'Accepted by Operations. Schedule the lines and start fulfillment.', owner: order.operations_owner_id ? person(order.operations_owner_id) : 'Operations', due: null, action: 'Open the order', href: `/sales/orders/${order.id}`,
+      // An accepted order needs a schedule from Operations. In delivery it only waits for the training days.
+      waiting: order.status === 'fulfillment' && !lost,
+    })
+  }
 
   const view = query.view === 'waiting' ? 'waiting' : 'todo'
   const todo = items.filter((item) => !item.waiting)

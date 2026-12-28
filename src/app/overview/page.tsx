@@ -123,7 +123,7 @@ export default async function OverviewPage({
       const activeCourses = catalogue.courses.filter((item) => item.is_active)
       const linked = new Set(delivery.courses.filter((item) => item.webshop_url).map((item) => item.id))
       sections.push({ key: 'setup', title: 'Setup and master data', note: 'Gaps that stop selling, scheduling or invoicing. Missing business facts are completed by the team, not by the portal.', items: [
-        { label: 'customers with an order and no SAP number', value: commercial.customers.filter((item) => item.status === 'active' && !item.sap_customer_number && withOrders.has(item.id)).length, href: '/customers?sap=missing', attention: true },
+        { label: 'customers with an order and no SAP number', value: commercial.customers.filter((item) => item.status === 'active' && !item.sap_customer_number && !item.is_own_company && withOrders.has(item.id)).length, href: '/customers?sap=missing', attention: true },
         { label: 'active courses without a standard price', value: readiness.filter((item) => item.id.startsWith('course-')).length, href: '/administration?tab=catalogue&view=prices', attention: true },
         { label: 'active courses without a webshop page', value: activeCourses.filter((item) => !linked.has(item.id)).length, href: '/administration?tab=catalogue' },
         { label: 'active trainers without a qualification', value: readiness.filter((item) => item.id.startsWith('trainer-')).length, href: '/administration?tab=trainers&view=qualifications', attention: true },

@@ -17,6 +17,8 @@ export interface Customer {
   address: string | null
   sap_customer_number: string | null
   status: 'active' | 'archived'
+  /** The one record of TÜV Rheinland itself, for internal training of own staff. */
+  is_own_company?: boolean
 }
 
 export interface Contact {
@@ -43,6 +45,8 @@ export interface Inquiry {
   next_action: string | null
   follow_up_on: string | null
   created_at: string
+  /** Why the lead was closed as lost. */
+  closed_reason?: string | null
 }
 
 export interface Quotation {
@@ -64,6 +68,8 @@ export interface Quotation {
   effective_discount_percent?: number | null
   approval_basis?: ApprovalBasis | null
   complimentary_reason?: string | null
+  /** Why the customer declined. */
+  closed_reason?: string | null
 }
 
 export type ApprovalBasis = 'within_limit' | 'discount_above_limit' | 'no_list_price' | 'complimentary'

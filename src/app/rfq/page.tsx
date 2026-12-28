@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
 import { createBidAction } from '@/features/bids/actions'
 import { getBidRequests } from '@/features/bids/queries'
+import { DueDateField } from '@/features/bids/DueDateField'
 import { BID_STATUS_LABELS, displayBidNumber, dueLabel, isAwaitingSubmission, isOpenBid, winRate } from '@/features/bids/rules'
 import type { BidRequest } from '@/features/bids/types'
 import { getCommercialWorkspace } from '@/features/sales/queries'
@@ -84,7 +85,7 @@ export default async function BidsPage({ searchParams }: { searchParams: Promise
           <div className="field-grid field-grid-three">
             <label className="field"><span>Inquiry</span><select name="inquiry_id" required defaultValue=""><option value="" disabled>Choose inquiry</option>{available.map((item) => <option key={item.id} value={item.id}>{displayNumber('INQ', item.inquiry_number)} · {customerName.get(item.customer_id)} · {item.requirement_summary.slice(0, 60)}</option>)}</select></label>
             <label className="field"><span>Type</span><select name="kind" required defaultValue="rfq"><option value="rfq">RFQ, request for quotation</option><option value="rfp">RFP, request for proposal</option></select></label>
-            <label className="field"><span>Due date</span><input name="due_on" type="date" required /></label>
+            <DueDateField today={today} />
             <label className="field field-wide"><span>Scope</span><textarea name="scope" rows={3} minLength={5} maxLength={2000} required /></label>
             <label className="field"><span>Customer reference <small>optional</small></span><input name="customer_reference" minLength={2} maxLength={100} /></label>
           </div>

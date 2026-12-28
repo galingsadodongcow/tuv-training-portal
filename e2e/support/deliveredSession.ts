@@ -44,7 +44,7 @@ export async function deliveredSession(admin: Page, day: string, names: string[]
 
   for (const name of names) {
     await admin.goto(`${path}?tab=participants`)
-    const add = admin.locator('form', { hasText: 'Full name' })
+    const add = admin.locator('form', { hasText: 'Add to roster' })
     await add.locator('select[name="customer_id"]').selectOption({ index: 1 })
     await add.locator('input[name="full_name"]').fill(name)
     await add.getByRole('button', { name: 'Add to roster' }).click()
