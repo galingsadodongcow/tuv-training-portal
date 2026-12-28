@@ -75,7 +75,7 @@ export default async function BidsPage({ searchParams }: { searchParams: Promise
 
   return (
     <AppShell profile={profile} active="rfq">
-      <div className="page-heading"><div><p className="eyebrow">RFQ and RFP</p><h1>Customer requests and responses</h1><p>Sales prepares the response. A manager approves it before it goes to the customer.</p></div>{maySell && !showNew ? <div className="heading-actions"><Link className="button" href="/rfq?new=1">Record a request</Link></div> : null}</div>
+      <div className="page-heading"><div><h1>Customer requests and responses</h1><p>Sales prepares the response. A manager approves it before it goes to the customer.</p></div>{maySell && !showNew ? <div className="heading-actions"><Link className="button" href="/rfq?new=1">Record a request</Link></div> : null}</div>
       <Notice message={message} error={error} />
 
       {showNew ? <section className="workspace-section" aria-labelledby="new-bid">

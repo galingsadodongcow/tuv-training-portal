@@ -4,6 +4,9 @@ import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { FocusBox } from '@/components/ui/FocusBox'
+import { openFromHref } from '@/features/records/open'
+import { OpenButton } from '@/features/records/OpenButton'
 import { Pager } from '@/components/ui/ListParts'
 import { CoverNote } from '@/features/absence/CoverNote'
 import { getBidRequests } from '@/features/bids/queries'
@@ -117,19 +120,19 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   })
   for (const order of returnedOrders) add({
     id: `returned-${order.id}`, queue: 'sales', what: displayNumber('ORD', order.order_number), context: customerName.get(order.customer_id) ?? null,
-    why: `Returned: ${order.operations_note ?? 'Correct and resend the handoff.'}`, owner: person(order.sales_owner_id), due: null, action: 'Correct the order', href: `/sales/orders/${order.id}`,
+    why: `Returned: ${order.operations_note ?? 'Correct and resend the handoff.'}`, owner: person(order.sales_owner_id), due: null, action: 'Correct the order', href: `/sales/orders/${order.id}`, onPage: true,
   })
   // Each quotation and order of Sales stands under To do while Sales holds the next step, and under Waiting while a colleague holds it.
   const sells = profile.role === 'sales' || profile.role === 'administrator'
   const orderedQuotations = new Set(workspace.orders.map((item) => item.quotation_id))
   for (const quotation of sells ? workspace.quotations : []) {
     const label = { queue: 'quotations' as const, what: displayNumber('Q', quotation.quotation_number), context: customerName.get(quotation.customer_id) ?? null, owner: person(quotation.owner_id), due: null, href: `/sales/quotes/${quotation.id}` }
-    if (quotation.status === 'draft' && quotation.approval_status === 'rejected') add({ id: `rejected-${quotation.id}`, ...label, why: 'A Manager rejected the price. Read the reason, correct the quotation and submit it again.', action: 'Correct the quotation' })
+    if (quotation.status === 'draft' && quotation.approval_status === 'rejected') add({ id: `rejected-${quotation.id}`, ...label, why: 'A Manager rejected the price. Read the reason, correct the quotation and submit it again.', action: 'Correct the quotation', onPage: true })
     if (quotation.status === 'accepted' && !orderedQuotations.has(quotation.id)) add({ id: `accepted-${quotation.id}`, ...label, why: 'The customer accepted. Create the order.', action: 'Create the order' })
   }
   for (const order of sells ? workspace.orders : []) {
     const label = { what: displayNumber('ORD', order.order_number), context: customerName.get(order.customer_id) ?? null, href: `/sales/orders/${order.id}`, action: 'Open the order' }
-    if (order.status === 'draft') add({ id: `prepare-${order.id}`, queue: 'quotations', ...label, why: `${order.contact_id ? '' : 'The customer contact is missing. '}Fill in the handoff facts and send the order to Operations.`, owner: person(order.sales_owner_id), due: order.requested_start_date, action: 'Prepare the order' })
+    if (order.status === 'draft') add({ id: `prepare-${order.id}`, queue: 'quotations', ...label, why: `${order.contact_id ? '' : 'The customer contact is missing. '}Fill in the handoff facts and send the order to Operations.`, owner: person(order.sales_owner_id), due: order.requested_start_date, action: 'Prepare the order', onPage: true })
     // An administrator already reads these under the handoffs of Operations.
     if (order.status === 'pending_operations' && !isOperations) add({ id: `sent-${order.id}`, queue: 'fulfillment', ...label, why: 'Sent to Operations. Not accepted yet.', owner: order.operations_target_id ? person(order.operations_target_id) : 'Operations', due: null, waiting: true })
   }
@@ -223,42 +226,55 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     const state = workWhen(item, today)
     return <><span className={state === 'overdue' ? 'attention attention-blocked' : state === 'today' ? 'attention attention-risk' : undefined}>{state === 'overdue' ? `${-days} ${days === -1 ? 'day' : 'days'} overdue` : state === 'today' ? 'Due today' : days === 1 ? 'Tomorrow' : `In ${days} days`}</span><span className="cell-subtitle">{formatCalendarDay(item.due, { month: 'short', day: 'numeric', year: 'numeric' })}</span></>
   }
-  const chip = (label: string, value: number, href: string, active: boolean, urgent = false) => value > 0
-    ? <Link key={label} className={`summary-item${active ? ' summary-item-active' : ''}${urgent ? ' summary-item-urgent' : ''}`} aria-current={active ? 'true' : undefined} href={href} scroll={false}><strong>{value}</strong> {label}</Link>
-    : <span key={label} className="summary-item summary-item-empty"><strong>0</strong> {label}</span>
   const queuesHere = (Object.keys(WORK_QUEUES) as WorkQueue[]).filter((key) => counts.queue[key])
+
+  // The one item to start with: the top of the list as it is filtered now.
+  const first = view === 'todo' ? shown[0] : undefined
+  const panel = (item: WorkItem) => item.onPage ? undefined : openFromHref(item.href) ?? undefined
 
   return (
     <AppShell profile={profile} active="my-work">
       <Notice message={query.message} error={query.error} />
-      <div className="page-heading"><div><p className="eyebrow">My Work</p><h1>{view === 'waiting' ? 'Waiting on others' : 'To do'}</h1><p>{view === 'waiting' ? 'Work that is with someone else. Nothing to do here until it comes back.' : 'What needs you, why, and where to do it. An item leaves the list when the work is done on its record.'}</p></div></div>
-      <CoverNote profile={profile} names={profileName} scopes={['sales', 'operations', 'marketing']} />
-      <nav className="tabs" aria-label="My Work views">
-        <Link href={PATH} className={`tab${view === 'todo' ? ' tab-active' : ''}`} aria-current={view === 'todo' ? 'page' : undefined}>To do <span className="tab-count">{todo.length}</span></Link>
-        <Link href={`${PATH}?view=waiting`} className={`tab${view === 'waiting' ? ' tab-active' : ''}`} aria-current={view === 'waiting' ? 'page' : undefined}>Waiting on others <span className="tab-count">{waitingItems.length}</span></Link>
-      </nav>
-      <section className="workspace-section" aria-labelledby="work-title">
-        <div className="section-heading"><div><h2 id="work-title">{view === 'waiting' ? 'With someone else' : 'Needs action'}</h2><p>Overdue first, then by due date. Dates follow the Philippine business day.</p></div></div>
-        <nav className="summary-line" aria-label="By due date">
-          {(Object.keys(WORK_WHEN) as WorkWhen[]).map((key) => chip(WORK_WHEN[key], counts.when[key], listHref(PATH, place, { when: when === key ? undefined : key, page: undefined }), when === key, key === 'overdue'))}
+      <div className="page-heading">
+        <div><h1>{view === 'waiting' ? 'Waiting on others' : 'To do'}</h1><p>{view === 'waiting' ? 'A colleague or the customer holds the next step.' : 'An item leaves the list when its work is done.'}</p></div>
+        <nav className="tabs" aria-label="My Work views">
+          <Link href={PATH} className={`tab${view === 'todo' ? ' tab-active' : ''}`} aria-current={view === 'todo' ? 'page' : undefined}>To do <span className="tab-count">{todo.length}</span></Link>
+          <Link href={`${PATH}?view=waiting`} className={`tab${view === 'waiting' ? ' tab-active' : ''}`} aria-current={view === 'waiting' ? 'page' : undefined}>Waiting on others <span className="tab-count">{waitingItems.length}</span></Link>
         </nav>
+      </div>
+      <CoverNote profile={profile} names={profileName} scopes={['sales', 'operations', 'marketing']} />
+
+      <FocusBox
+        label="By due date"
+        figures={(Object.keys(WORK_WHEN) as WorkWhen[]).map((key) => ({ key, label: WORK_WHEN[key], value: counts.when[key], href: listHref(PATH, place, { when: when === key ? undefined : key, page: undefined }), current: when === key, urgent: key === 'overdue' }))}
+        first={first ? { title: 'Do first', what: first.what, context: first.context, why: first.why, action: first.action, href: first.href, open: panel(first) } : undefined}
+      >
         {queuesHere.length > 1 ? <nav className="summary-line" aria-label="By kind of work">
-          {queuesHere.map((key) => chip(WORK_QUEUES[key], counts.queue[key] ?? 0, listHref(PATH, place, { queue: queue === key ? undefined : key, page: undefined }), queue === key))}
+          {queuesHere.map((key) => <Link key={key} className={`summary-item${queue === key ? ' summary-item-active' : ''}`} aria-current={queue === key ? 'true' : undefined} href={listHref(PATH, place, { queue: queue === key ? undefined : key, page: undefined })} scroll={false}><strong>{counts.queue[key]}</strong> {WORK_QUEUES[key]}</Link>)}
         </nav> : null}
+      </FocusBox>
+
+      <section className="workspace-section" aria-labelledby="work-title">
+        <h2 id="work-title" className="sr-only">Work list</h2>
         <AutoFilters path={PATH} keep={{ view: place.view, queue, when }} label="Find work">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Number, customer, course, reason" /></label>
           {filtered ? <Link className="button button-secondary" href={listHref(PATH, { view: place.view })}>Reset</Link> : null}
+          <span className="search-note">Overdue first, then by due date in the Philippines.</span>
         </AutoFilters>
         {page.total === 0 ? <EmptyState>{scope.length === 0 ? (view === 'waiting' ? 'Nothing is waiting on someone else.' : 'Nothing needs you now.') : 'No item matches this view.'}</EmptyState> : (
           <>
-            <div className="table-wrap"><table className="stack-table work-table"><thead><tr><th scope="col">Due</th><th scope="col">Record</th><th scope="col">Why</th><th scope="col">Next step with</th><th scope="col">Where</th></tr></thead><tbody>
-              {page.rows.map((item) => <tr key={item.id}>
-                <td data-label="Due">{dueCell(item)}</td>
-                <td data-label="Record"><span className="cell-title">{item.what}</span>{item.context ? <span className="cell-subtitle">{item.context}</span> : null}<span className="cell-subtitle">{WORK_QUEUES[item.queue]}</span></td>
-                <td data-label="Why">{item.why}</td>
-                <td data-label="Next step with">{item.owner}</td>
-                <td data-label="Where"><Link className="table-link" href={item.href} aria-label={`${item.action}: ${item.what}`}>{item.action}</Link></td>
-              </tr>)}
+            <div className="table-wrap"><table className="stack-table work-table record-table"><thead><tr><th scope="col"><span className="sr-only">Show</span></th><th scope="col">Due</th><th scope="col">Record</th><th scope="col">Why</th><th scope="col" className="col-extra">Next step with</th><th scope="col">Where</th></tr></thead><tbody>
+              {page.rows.map((item) => {
+                const record = openFromHref(item.href)
+                return <tr key={item.id} data-open={record ?? undefined}>
+                  <td className="cell-open">{record ? <OpenButton open={record} label={item.what} /> : null}</td>
+                  <td data-label="Due" className="cell-nowrap">{dueCell(item)}</td>
+                  <td data-label="Record"><span className="cell-title">{item.what}</span>{item.context ? <span className="cell-subtitle">{item.context}</span> : null}</td>
+                  <td data-label="Why">{item.why}</td>
+                  <td data-label="Next step with" className="col-extra">{item.owner}</td>
+                  <td data-label="Where" className="cell-nowrap"><Link className="table-link" href={item.href} data-open={panel(item)} aria-label={`${item.action}: ${item.what}`}>{item.action}</Link></td>
+                </tr>
+              })}
             </tbody></table></div>
             <Pager path={PATH} query={place} page={page} noun="items" />
           </>

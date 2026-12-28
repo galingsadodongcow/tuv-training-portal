@@ -212,7 +212,11 @@ export function ActionForm({
     if (!element) return
     const key = draftKey(window.location.pathname, name, recordOf(element))
     const user = document.querySelector<HTMLElement>('[data-user]')?.dataset.user
-    setDraft(formIsDirty(element) ? null : readDraft(key))
+    const left = formIsDirty(element) ? null : readDraft(key)
+    setDraft(left)
+    // A form behind a closed line opens, or nobody sees that entries wait in it.
+    const closed = left ? element.closest('details') : null
+    if (closed) closed.open = true
     const keep = () => {
       // A save on its way, or one that went through, is no entry left behind.
       if (lock.current || !formIsDirty(element)) return

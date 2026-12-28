@@ -4,6 +4,8 @@ import { ExportLink } from '@/components/ui/ExportLink'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
 import { listHref } from '@/lib/listState'
+import { formatCalendarDay } from '@/features/delivery/calendar'
+import { OpenButton } from '@/features/records/OpenButton'
 import { displayNumber } from './rules'
 import type { OrderListData, QuotationListData } from './listQueries'
 
@@ -41,18 +43,20 @@ export function QuotationList({ path, query, keep, data }: { path: string; query
         <ExportLink kind="quotations" query={query} total={page.total} />
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{counts.all === 0 ? 'Create a quote from a qualified inquiry.' : 'No quotations match this view.'}</EmptyState> : (
-        <div className="table-wrap"><table className="stack-table" aria-label="Quotations"><thead><tr>
+        <div className="table-wrap"><table className="stack-table record-table" aria-label="Quotations"><thead><tr>
+          <th scope="col"><span className="sr-only">Show</span></th>
           <SortHeader {...sortProps} column="quotation">Quotation</SortHeader>
           <SortHeader {...sortProps} column="customer">Customer</SortHeader>
           <SortHeader {...sortProps} column="owner">Owner</SortHeader>
-          <SortHeader {...sortProps} column="discount">Below list</SortHeader>
+          <SortHeader {...sortProps} column="discount" className="col-extra">Below list</SortHeader>
           <SortHeader {...sortProps} column="approval">Approval</SortHeader>
           <SortHeader {...sortProps} column="status">Status</SortHeader>
-        </tr></thead><tbody>{page.rows.map((quotation) => <tr key={quotation.id}>
+        </tr></thead><tbody>{page.rows.map((quotation) => <tr key={quotation.id} data-open={`quote:${quotation.id}`}>
+          <td className="cell-open"><OpenButton open={`quote:${quotation.id}`} label={displayNumber('Q', quotation.quotation_number)} /></td>
           <td data-label="Quotation"><Link className="code table-link" href={`/sales/quotes/${quotation.id}`}>{displayNumber('Q', quotation.quotation_number)}</Link></td>
           <td data-label="Customer">{quotation.customer_name}</td>
           <td data-label="Owner">{quotation.owner_name ?? '—'}</td>
-          <td data-label="Below list">{Number(quotation.effective_discount_percent ?? quotation.discount_percent)}%</td>
+          <td data-label="Below list" className="col-extra">{Number(quotation.effective_discount_percent ?? quotation.discount_percent)}%</td>
           <td data-label="Approval"><span className={`workflow-status status-${quotation.approval_status}`}>{words(quotation.approval_status)}</span></td>
           <td data-label="Status"><span className={`workflow-status status-${quotation.status}`}>{quotation.status}</span></td>
         </tr>)}</tbody></table></div>
@@ -84,17 +88,19 @@ export function OrderList({ path, query, keep, data }: { path: string; query: Qu
         <ExportLink kind="orders" query={query} total={page.total} />
       </AutoFilters>
       {page.total === 0 ? <EmptyState>{counts.all === 0 ? 'Accept a quotation, then convert it to an order.' : 'No orders match this view.'}</EmptyState> : (
-        <div className="table-wrap"><table className="stack-table" aria-label="Orders"><thead><tr>
+        <div className="table-wrap"><table className="stack-table record-table" aria-label="Orders"><thead><tr>
+          <th scope="col"><span className="sr-only">Show</span></th>
           <SortHeader {...sortProps} column="order">Order</SortHeader>
           <SortHeader {...sortProps} column="customer">Customer</SortHeader>
           <SortHeader {...sortProps} column="owner">Sales owner</SortHeader>
           <SortHeader {...sortProps} column="requested">Requested start</SortHeader>
           <SortHeader {...sortProps} column="status">Status</SortHeader>
-        </tr></thead><tbody>{page.rows.map((order) => <tr key={order.id}>
+        </tr></thead><tbody>{page.rows.map((order) => <tr key={order.id} data-open={`order:${order.id}`}>
+          <td className="cell-open"><OpenButton open={`order:${order.id}`} label={displayNumber('ORD', order.order_number)} /></td>
           <td data-label="Order"><Link className="code table-link" href={`/sales/orders/${order.id}`}>{displayNumber('ORD', order.order_number)}</Link></td>
           <td data-label="Customer">{order.customer_name}</td>
           <td data-label="Sales owner">{order.owner_name ?? '—'}</td>
-          <td data-label="Requested start">{order.requested_start_date ?? 'Not set'}</td>
+          <td data-label="Requested start" className="cell-nowrap">{order.requested_start_date ? formatCalendarDay(order.requested_start_date, { day: 'numeric', month: 'short', year: 'numeric' }) : <span className="muted">Not set</span>}</td>
           <td data-label="Status"><span className={`workflow-status status-${order.status}`}>{words(order.status)}</span></td>
         </tr>)}</tbody></table></div>
       )}

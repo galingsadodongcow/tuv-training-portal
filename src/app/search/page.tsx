@@ -21,7 +21,6 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   return (
     <AppShell profile={profile} find={words}>
       <div className="page-heading"><div>
-        <p className="eyebrow">Whole portal</p>
         <h1>{words ? `Search: ${words}` : 'Search'}</h1>
         <p>Search by company, contact name, SAP number, course, participant name, certificate number or record number, such as ORD-00012. You see the records your role reads.</p>
       </div></div>

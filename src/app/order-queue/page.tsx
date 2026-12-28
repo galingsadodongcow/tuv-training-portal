@@ -2,9 +2,11 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { FocusBox } from '@/components/ui/FocusBox'
 import { Notice } from '@/components/ui/Notice'
 import { currentManilaDate, formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
 import { filterQueue, operationsQueue, QUEUE_FILTERS, queueCounts, type QueueFilter } from '@/features/sales/operationsQueue'
+import { OpenButton } from '@/features/records/OpenButton'
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { displayNumber } from '@/features/sales/rules'
 import { getCurrentProfile } from '@/lib/auth/profile'
@@ -19,7 +21,7 @@ const day = (dateKey: string | null) => dateKey ? formatCalendarDay(dateKey, { d
 
 /**
  * The shared Operations queue. Every Operations person sees every order that Sales sent,
- * who holds it, how long it has waited, and what came back. Decisions are made on the order page.
+ * who holds it, how long it has waited, and what came back. Decisions are made in the panel beside the list, or on the order page.
  */
 export default async function OrderQueuePage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
@@ -35,41 +37,49 @@ export default async function OrderQueuePage({ searchParams }: { searchParams: P
   const profileName = new Map(workspace.profiles.map((item) => [item.id, item.full_name]))
   const canAct = profile.role === 'operations' || profile.role === 'administrator'
 
+  const decides = (row: (typeof rows)[number]) => canAct && (row.group === 'unassigned' || row.group === 'addressed')
+  const waited = (days: number | null) => days === null ? 'Not sent' : days === 0 ? 'Sent today' : `${days} day${days === 1 ? '' : 's'}`
+  // The oldest handoff this person decides without taking it from a colleague.
+  const first = rows.find((row) => decides(row) && (row.group === 'unassigned' || row.mine))
+  const note = view === 'returned' ? 'Sales holds these orders. They come back here when Sales sends them again.' : view === 'accepted' ? 'The named person holds the order. A colleague takes over on the order page, with a reason.' : 'The oldest handoff is first. A handoff addressed to a colleague needs a reason to take over.'
+
   return (
     <AppShell profile={profile} active="order-queue">
       <div className="page-heading"><div>
-        <p className="eyebrow">Operations</p>
         <h1>Order queue</h1>
-        <p>{counts.all} waiting for acceptance: {counts.unassigned} in the shared queue, {counts.all - counts.unassigned} addressed to a person. {counts.overdue} with a start date that has passed. {counts.returned} returned to Sales. {counts.accepted} accepted.</p>
+        <p>Orders that Sales sent to Operations.{counts.overdue ? ` ${counts.overdue} with a start date that has passed.` : ''}</p>
       </div></div>
       <Notice message={query.message} error={query.error} />
-      <nav className="tabs" aria-label="Queue views">
-        {(Object.keys(QUEUE_FILTERS) as QueueFilter[]).map((key) => (
-          <Link key={key} href={key === 'all' ? PATH : `${PATH}?view=${key}`} className={key === view ? 'tab tab-active' : 'tab'} aria-current={key === view ? 'page' : undefined}>{QUEUE_FILTERS[key]} ({counts[key]})</Link>
-        ))}
-      </nav>
+      <FocusBox
+        label="Queue views"
+        figures={(Object.keys(QUEUE_FILTERS) as QueueFilter[]).map((key) => ({ key, label: QUEUE_FILTERS[key], value: counts[key], href: key === 'all' ? PATH : `${PATH}?view=${key}`, current: key === view }))}
+        first={first ? {
+          title: 'Decide first', what: displayNumber('ORD', first.order.order_number), context: customerName.get(first.order.customer_id),
+          why: `Waiting: ${waited(first.waitingDays).toLowerCase()}. Requested start: ${day(first.order.requested_start_date)}.`,
+          action: 'Review handoff', href: `/sales/orders/${first.order.id}`, open: `order:${first.order.id}`,
+        } : undefined}
+      />
       <section className="workspace-section" aria-labelledby="queue-title">
-        <div className="section-heading"><div>
-          <h2 id="queue-title">{QUEUE_FILTERS[view]}</h2>
-          <p>{view === 'returned' ? 'Sales holds these orders. They come back here when Sales sends them again.' : view === 'accepted' ? 'The named person holds the order. A colleague takes over on the order page, with a reason.' : 'Any Operations person accepts or returns a handoff. A handoff addressed to a colleague is taken over with a reason. The oldest handoff is first.'}</p>
-        </div></div>
+        <h2 id="queue-title" className="sr-only">{QUEUE_FILTERS[view]}</h2>
         {shown.length === 0 ? <EmptyState>{view === 'all' ? 'No order waits for acceptance.' : 'No order in this view.'}</EmptyState> : (
-          <div className="table-wrap"><table className="stack-table" aria-label={`Order queue, ${QUEUE_FILTERS[view]}`}><thead><tr>
-            <th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Sales owner</th><th scope="col">Requested start</th><th scope="col">{view === 'returned' ? 'Returned with' : 'Waiting'}</th><th scope="col">Held by</th><th scope="col">Action</th>
+          <div className="table-wrap"><table className="stack-table record-table" aria-label={`Order queue, ${QUEUE_FILTERS[view]}`}><thead><tr>
+            <th scope="col"><span className="sr-only">Show</span></th><th scope="col">Order</th><th scope="col">Customer</th><th scope="col" className="col-extra">Sales owner</th><th scope="col">Requested start</th><th scope="col">{view === 'returned' ? 'Returned with' : 'Waiting'}</th><th scope="col">Held by</th><th scope="col" className="col-extra">Action</th>
           </tr></thead><tbody>
             {shown.map((row) => (
-              <tr key={row.order.id}>
+              <tr key={row.order.id} data-open={`order:${row.order.id}`}>
+                <td className="cell-open"><OpenButton open={`order:${row.order.id}`} label={displayNumber('ORD', row.order.order_number)} /></td>
                 <td data-label="Order"><Link className="table-link code" href={`/sales/orders/${row.order.id}`}>{displayNumber('ORD', row.order.order_number)}</Link></td>
                 <td data-label="Customer">{customerName.get(row.order.customer_id) ?? 'Customer'}</td>
-                <td data-label="Sales owner">{profileName.get(row.order.sales_owner_id) ?? 'Sales'}</td>
+                <td data-label="Sales owner" className="col-extra">{profileName.get(row.order.sales_owner_id) ?? 'Sales'}</td>
                 <td data-label="Requested start">{day(row.order.requested_start_date)}{row.startPassed ? <span className="cell-subtitle"><span className="workflow-status status-rejected">Start date passed</span></span> : null}</td>
-                <td data-label={view === 'returned' ? 'Returned with' : 'Waiting'}>{row.group === 'returned' ? row.order.operations_note ?? 'No reason recorded' : row.group === 'accepted' ? <span className="capitalize">{row.order.status === 'fulfillment' ? 'In fulfillment' : 'Accepted'}</span> : row.waitingDays === null ? 'Not sent' : row.waitingDays === 0 ? 'Sent today' : `${row.waitingDays} day${row.waitingDays === 1 ? '' : 's'}`}</td>
+                <td data-label={view === 'returned' ? 'Returned with' : 'Waiting'}>{row.group === 'returned' ? row.order.operations_note ?? 'No reason recorded' : row.group === 'accepted' ? <span className="capitalize">{row.order.status === 'fulfillment' ? 'In fulfillment' : 'Accepted'}</span> : waited(row.waitingDays)}</td>
                 <td data-label="Held by">{row.group === 'returned' ? 'Sales' : row.holderId ? <>{profileName.get(row.holderId) ?? 'A colleague who is no longer active'}{row.mine ? <span className="cell-subtitle">You</span> : null}</> : <span className="workflow-status status-pending">Shared queue</span>}</td>
-                <td data-label="Action" className="cell-action"><Link className="button button-secondary button-small" href={`/sales/orders/${row.order.id}`} aria-label={`${canAct && (row.group === 'unassigned' || row.group === 'addressed') ? 'Review handoff' : 'Open order'} ${displayNumber('ORD', row.order.order_number)}`}>{canAct && (row.group === 'unassigned' || row.group === 'addressed') ? 'Review handoff' : 'Open order'}</Link></td>
+                <td data-label="Action" className="cell-action col-extra"><Link className="button button-secondary button-small" href={`/sales/orders/${row.order.id}`} data-open={`order:${row.order.id}`} aria-label={`${decides(row) ? 'Review handoff' : 'Open order'} ${displayNumber('ORD', row.order.order_number)}`}>{decides(row) ? 'Review handoff' : 'Open order'}</Link></td>
               </tr>
             ))}
           </tbody></table></div>
         )}
+        <p className="list-note">{note}</p>
       </section>
     </AppShell>
   )

@@ -62,7 +62,7 @@ export function serverPage<Row>(rows: Row[], total: number, page: number, size =
 export function listHref(path: string, query: Query, changes: Query = {}): string {
   const params = new URLSearchParams()
   for (const [key, raw] of Object.entries({ ...query, ...changes })) {
-    if (!raw || key === 'message' || key === 'error' || (key === 'page' && raw === '1')) continue
+    if (!raw || key === 'message' || key === 'error' || key === 'open' || (key === 'page' && raw === '1')) continue
     params.set(key, raw)
   }
   const text = params.toString()

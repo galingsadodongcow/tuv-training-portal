@@ -5,11 +5,11 @@ import { listHref, type ListState, type Page } from '@/lib/listState'
 type Query = Record<string, string | undefined>
 
 /** A column heading that sorts the list. A second use of the same heading turns the order around. */
-export function SortHeader<Key extends string>({ path, query, state, column, children }: { path: string; query: Query; state: ListState<Key>; column: Key; children: ReactNode }) {
+export function SortHeader<Key extends string>({ path, query, state, column, className, children }: { path: string; query: Query; state: ListState<Key>; column: Key; className?: string; children: ReactNode }) {
   const active = state.sort === column
   const next = active && state.dir === 'asc' ? 'desc' : 'asc'
   return (
-    <th scope="col" aria-sort={active ? (state.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+    <th scope="col" className={className} aria-sort={active ? (state.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
       <Link className="sort-link" href={listHref(path, query, { sort: column, dir: next, page: '1' })} scroll={false}>
         {children}<span className="sort-mark" aria-hidden="true">{active ? (state.dir === 'asc' ? '▲' : '▼') : '↕'}</span>
       </Link>

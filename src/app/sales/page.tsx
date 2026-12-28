@@ -49,7 +49,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   return (
     <AppShell profile={profile} active="sales">
       <div className="page-heading">
-        <div><p className="eyebrow">Sales</p><h1>Pipeline, quotations, and orders</h1><p>Capture the requirement once, then carry the same customer, course, quantity, price, and owner into handoff.</p></div>
+        <div><h1>Pipeline, quotations, and orders</h1><p>{tab.note}</p></div>
         {mayWrite ? <div className="heading-actions">{showNew ? null : <Link className="button" href="/sales?new=1">New inquiry</Link>}<Link className="button button-secondary" href="/leads/import">Import Outlook email</Link></div> : null}
       </div>
 
@@ -89,7 +89,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       </nav>
 
       <section className="workspace-section" aria-labelledby="sales-tab-title">
-        <div className="section-heading"><div><h2 id="sales-tab-title">{tab.label}</h2><p>{tab.note}</p></div></div>
+        <h2 id="sales-tab-title" className="sr-only">{tab.label}</h2>
         {leads ? <LeadList path="/sales" query={query} data={leads} profile={profile} /> : null}
         {quotations ? <QuotationList path="/sales" query={query} keep={keep} data={quotations} /> : null}
         {orders ? <OrderList path="/sales" query={query} keep={keep} data={orders} /> : null}
