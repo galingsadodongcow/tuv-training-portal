@@ -32,7 +32,7 @@ export function CopyForFinance({ customerId, text, needed }: { customerId: strin
   if (!needed && !state) return null
   return <>
     <div className="row-actions form-spaced">
-      {needed || state === 'working' ? <button type="button" className="button" onClick={copy} disabled={state === 'working'}>{state === 'working' ? 'Copying…' : 'Copy for Finance'}</button> : null}
+      {needed || state === 'working' ? <button type="button" className="button button-secondary" onClick={copy} disabled={state === 'working'}>{state === 'working' ? 'Copying…' : 'Copy for Finance'}</button> : null}
       <span role="status">{state === 'copied' ? 'Copied. Paste it in your email to Finance.' : state === 'unrecorded' ? 'Copied. The portal could not record the date.' : ''}</span>
     </div>
     {state === 'blocked' ? <>

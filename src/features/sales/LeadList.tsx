@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { ExportLink } from '@/components/ui/ExportLink'
+import { OpenButton } from '@/features/records/OpenButton'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
 import { SubmitButton } from '@/components/ui/SubmitButton'
@@ -45,7 +46,8 @@ export function LeadList({ path, query, keep = {}, data, profile }: {
   const all = { ...keep, ...query }
   const returnTo = listHref(path, all)
   const sortProps = { path, query: all, state }
-  const kind = (row: LeadRow) => row.import_kind === 'order' ? 'Webshop order' : row.import_kind === 'enquiry' ? 'Online enquiry' : row.is_registration ? 'Registration' : 'Lead'
+  // Where the lead came from, in one short line.
+  const source = (row: LeadRow) => row.import_kind === 'order' ? 'Webshop order' : row.import_kind === 'enquiry' ? 'Online enquiry' : row.is_registration ? 'Sales form registration' : row.channel ? LEAD_CHANNELS[row.channel] : 'Lead'
   const filtered = Boolean(search || query.owner || query.status)
 
   return (
@@ -69,13 +71,14 @@ export function LeadList({ path, query, keep = {}, data, profile }: {
       {page.total === 0 ? <EmptyState>{counts.all === 0 ? 'No leads yet.' : 'No leads match this view.'}</EmptyState> : (
         <ActionForm name="lead-list" action={leadRowAction}>
           <input type="hidden" name="return_to" value={returnTo} />
-          <div className="table-wrap"><table className="stack-table" aria-label="Leads"><thead><tr>
+          <div className="table-wrap"><table className="stack-table record-table" aria-label="Leads"><thead><tr>
+            <th scope="col"><span className="sr-only">Show</span></th>
             <SortHeader {...sortProps} column="lead">Lead</SortHeader>
             <SortHeader {...sortProps} column="customer">Customer and requirement</SortHeader>
             <SortHeader {...sortProps} column="owner">Sales owner</SortHeader>
-            <SortHeader {...sortProps} column="follow_up">Follow-up</SortHeader>
+            <SortHeader {...sortProps} column="follow_up" className="col-extra">Follow-up</SortHeader>
             <SortHeader {...sortProps} column="status">Status</SortHeader>
-            <th scope="col">Next step</th>
+            <th scope="col" className="col-extra">Next step</th>
           </tr></thead><tbody>{page.rows.map((inquiry) => {
             const number = displayNumber('INQ', inquiry.inquiry_number)
             const quotation = inquiry.quotation_id && inquiry.quotation_number !== null ? { id: inquiry.quotation_id, quotation_number: inquiry.quotation_number } : null
@@ -89,23 +92,24 @@ export function LeadList({ path, query, keep = {}, data, profile }: {
             // One step per lead: an owner first, then qualify, then the quotation.
             let step: React.ReactNode = null
             if (unassigned && mayAssign && canReassignInquiry(inquiry)) {
-              step = <span className="row-actions"><select name={`owner_${inquiry.id}`} aria-label={`Sales owner for ${number}`} defaultValue=""><option value="">Choose owner</option>{salesProfiles.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select><SubmitButton name="do" value={`assign:${inquiry.id}`} className="button-small" aria-label={`Assign ${number}`}>Assign</SubmitButton>{mayTake ? <SubmitButton name="do" value={`take:${inquiry.id}`} className="button-quiet button-small" aria-label={`Take this lead, ${number}`}>Take</SubmitButton> : null}</span>
+              step = <span className="row-actions"><select name={`owner_${inquiry.id}`} aria-label={`Sales owner for ${number}`} defaultValue=""><option value="">Choose owner</option>{salesProfiles.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select><SubmitButton name="do" value={`assign:${inquiry.id}`} className="button-secondary button-small" aria-label={`Assign ${number}`}>Assign</SubmitButton>{mayTake ? <SubmitButton name="do" value={`take:${inquiry.id}`} className="button-quiet button-small" aria-label={`Take this lead, ${number}`}>Take</SubmitButton> : null}</span>
             } else if (unassigned && mayTake) {
-              step = <SubmitButton name="do" value={`take:${inquiry.id}`} className="button-small" aria-label={`Take this lead, ${number}`}>Take this lead</SubmitButton>
+              step = <SubmitButton name="do" value={`take:${inquiry.id}`} className="button-secondary button-small" aria-label={`Take this lead, ${number}`}>Take this lead</SubmitButton>
             } else if (canWork && inquiry.status === 'new' && needsQualify) {
-              step = <SubmitButton name="do" value={`qualify:${inquiry.id}`} className="button-small" aria-label={`Qualify ${number}`}>Qualify</SubmitButton>
+              step = <SubmitButton name="do" value={`qualify:${inquiry.id}`} className="button-secondary button-small" aria-label={`Qualify ${number}`}>Qualify</SubmitButton>
             } else if (canWork && !quotation && (inquiry.status === 'qualified' || (inquiry.status === 'new' && !needsQualify))) {
-              step = <SubmitButton name="do" value={`quote:${inquiry.id}`} className="button-small" aria-label={`Create quote for ${number}`}>Create quote</SubmitButton>
+              step = <SubmitButton name="do" value={`quote:${inquiry.id}`} className="button-secondary button-small" aria-label={`Create quote for ${number}`}>Create quote</SubmitButton>
             } else if (quotation) {
               step = <Link className="table-link" href={`/sales/quotes/${quotation.id}`}>Open {displayNumber('Q', quotation.quotation_number)}</Link>
             }
-            return <tr key={inquiry.id}>
-              <td data-label="Lead"><Link className="code table-link" href={`/leads/${inquiry.id}`}>{number}</Link><span className="cell-subtitle">{kind(inquiry)}{inquiry.channel ? ` · ${LEAD_CHANNELS[inquiry.channel]}` : ''}</span></td>
+            return <tr key={inquiry.id} data-open={`lead:${inquiry.id}`}>
+              <td className="cell-open"><OpenButton open={`lead:${inquiry.id}`} label={number} /></td>
+              <td data-label="Lead" className="cell-nowrap"><Link className="code table-link" href={`/leads/${inquiry.id}`}>{number}</Link><span className="cell-subtitle">{source(inquiry)}</span></td>
               <td data-label="Customer"><Link className="cell-title table-link" href={`/customers/${inquiry.customer_id}`}>{inquiry.customer_name}</Link><span className="cell-subtitle cell-clip" title={inquiry.requirement_summary}>{interest} · {summaryText}</span></td>
-              <td data-label="Sales owner">{inquiry.owner_id ? inquiry.owner_name ?? 'Former sales member' : 'Unassigned'}</td>
-              <td data-label="Follow-up">{inquiry.follow_up_on ? formatCalendarDay(inquiry.follow_up_on, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}{inquiry.next_action ? <span className="cell-subtitle">{inquiry.next_action}</span> : null}</td>
+              <td data-label="Sales owner" className="cell-nowrap">{inquiry.owner_id ? inquiry.owner_name ?? 'Former sales member' : <span className="workflow-status status-pending">Unassigned</span>}</td>
+              <td data-label="Follow-up" className="col-extra">{inquiry.follow_up_on ? formatCalendarDay(inquiry.follow_up_on, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}{inquiry.next_action ? <span className="cell-subtitle">{inquiry.next_action}</span> : null}</td>
               <td data-label="Status"><span className={`workflow-status status-${inquiry.status}`}>{inquiry.status}</span></td>
-              <td data-label="Next step">{step ?? <span className="muted">—</span>}</td>
+              <td data-label="Next step" className="col-extra">{step ?? <span className="muted">—</span>}</td>
             </tr>
           })}</tbody></table></div>
         </ActionForm>

@@ -57,6 +57,12 @@ export async function getLeadList(query: LeadQuery, profile: Profile): Promise<L
   return { ...result, page: { ...page, rows }, state, owner, salesProfiles: people.data ?? [] }
 }
 
+/** Open leads that nobody owns, counted by the same function as the list. */
+export async function getUnassignedLeadCount(): Promise<number> {
+  const args = { p_search: '', p_sort: 'lead', p_dir: 'desc', p_owner: 'unassigned', p_status: '' }
+  return (await readListPage<LeadRow, LeadCounts>('lead_list', args, 1, 1)).counts.unassigned
+}
+
 export const QUOTATION_COLUMNS = ['quotation', 'customer', 'owner', 'discount', 'approval', 'status'] as const
 export const ORDER_COLUMNS = ['order', 'customer', 'owner', 'requested', 'status'] as const
 export interface QuotationRow { id: string; quotation_number: number; customer_id: string; owner_id: string; status: string; discount_percent: number; effective_discount_percent?: number | null; approval_status: string; customer_name: string | null; owner_name: string | null }

@@ -128,7 +128,7 @@ export default async function AdministrationPage({ searchParams }: { searchParam
   return (
     <AppShell profile={profile} active="administration">
       <div className="page-heading">
-        <div><p className="eyebrow">Setup</p><h1>{tabs.find((item) => item.key === tab)!.label}</h1><p>Master data for Sales and Operations: courses, prices, trainers, venues and access.</p></div>
+        <div><h1>{tabs.find((item) => item.key === tab)!.label}</h1><p>Master data for Sales and Operations: courses, prices, trainers, venues and access.</p></div>
         <div className="heading-actions">{ADD[view].filter((item) => item.kind !== query.add).map((item) => <Link key={item.kind} className="button" href={addHref(item.kind)}>{item.label}</Link>)}{tab === 'users' ? <Link className="button button-secondary" href="/administration/role-preview">Role preview</Link> : null}{tab === 'trainers' ? <Link className="button button-secondary" href="/administration/qualifications">Qualification matrix</Link> : null}<Link className="button button-secondary" href="/administration/imports">Data imports</Link></div>
       </div>
       <Notice message={query.message} error={query.error} />

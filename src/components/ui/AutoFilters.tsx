@@ -2,7 +2,11 @@
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { listAddress } from '@/lib/listMemory'
 import { controlIsDirty } from './ActionForm'
+
+/** The filters of an address, without a record beside the list and without the result of a save. */
+const filtersIn = (address: string) => listAddress('', address)
 
 /**
  * A search and filter form that applies itself: a select at once, typed text after a
@@ -15,6 +19,8 @@ export function AutoFilters({ path, keep = {}, label, children }: { path: string
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const mounted = useRef(false)
   const applyRef = useRef<() => void>(() => {})
+  /** The filters that were asked for and are not in the address yet, and those the address had then. */
+  const asked = useRef<{ from: string; to: string } | null>(null)
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
 
@@ -33,6 +39,10 @@ export function AutoFilters({ path, keep = {}, label, children }: { path: string
       if (early) applyRef.current()
       return
     }
+    // A record opened beside the list in the meantime, and the browser dropped the filters on their way. Ask again.
+    const own = asked.current
+    asked.current = null
+    if (own && filtersIn(address) === own.from && own.from !== own.to) { applyRef.current(); return }
     // Typed text waits to go out. The answer to an earlier choice does not know it yet, so it stays.
     if (timer.current) return
     for (const control of Array.from(element.elements)) {
@@ -52,7 +62,11 @@ export function AutoFilters({ path, keep = {}, label, children }: { path: string
     for (const [key, raw] of new FormData(element)) {
       if (typeof raw === 'string' && raw.trim()) params.set(key, raw.trim())
     }
-    const text = params.toString()
+    asked.current = { from: filtersIn(address), to: filtersIn(params.toString()) }
+    // The record beside the list stays open.
+    const open = new URLSearchParams(window.location.search).get('open')
+    if (open) params.set('open', open)
+    const text = params.toString().replaceAll('%3A', ':')
     router.replace(text ? `${path}?${text}` : path, { scroll: false })
   }
 

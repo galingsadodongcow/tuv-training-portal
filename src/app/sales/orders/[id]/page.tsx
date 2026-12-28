@@ -68,7 +68,7 @@ export default async function OrderPage({
     <AppShell profile={profile} active={activeArea}>
       <div className="breadcrumb">{profile.role === 'operations' ? <BackToList href="/my-work">My Work</BackToList> : canViewSales(profile.role) ? <BackToList href="/sales?tab=orders">Orders</BackToList> : <span>Orders</span>}<span>/</span><span>{displayNumber('ORD', order.order_number)}</span></div>
       <BackToCustomer customerId={order.customer_id} />
-      <div className="page-heading"><div><p className="eyebrow">Order</p><h1>{displayNumber('ORD', order.order_number)} · {customer?.name}</h1><p>Sales owner: {salesOwner?.full_name ?? '—'} · Operations owner: {operationsOwner?.full_name ?? 'Not accepted'}</p></div><span className={`workflow-status status-${order.status}`}>{order.status.replaceAll('_', ' ')}</span></div>
+      <div className="page-heading"><div><h1>{displayNumber('ORD', order.order_number)} · {customer?.name}</h1><p>Sales owner: {salesOwner?.full_name ?? '—'} · Operations owner: {operationsOwner?.full_name ?? 'Not accepted'}</p></div><span className={`workflow-status status-${order.status}`}>{order.status.replaceAll('_', ' ')}</span></div>
       <Notice message={notice.message} error={notice.error} />
       <NextStepBar step={orderNextStep(order)} />
       {order.status === 'returned' && order.operations_note ? <div className="alert alert-error" role="alert"><strong>Returned for correction:</strong> {order.operations_note}</div> : null}

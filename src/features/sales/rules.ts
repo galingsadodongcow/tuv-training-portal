@@ -73,6 +73,11 @@ export function quotationTotals(lines: QuotationLine[], discountPercent: number)
   return { subtotal, discount, total: subtotal - discount }
 }
 
+/** True when a quotation does not add up to the webshop order behind it, both without VAT. */
+export function differsFromWebshop(webshopTotal: number | null, subtotal: number): webshopTotal is number {
+  return webshopTotal !== null && Math.abs(webshopTotal - subtotal) >= 0.01
+}
+
 /** The limit a Sales user may grant alone. Above it the Manager decides. The database enforces the same value. */
 export const DISCOUNT_LIMIT_PERCENT = 10
 

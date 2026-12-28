@@ -91,7 +91,12 @@ test('a registration becomes a lead, a quotation at list price, an order, and na
     await expect(page.getByText('123-456-789')).toHaveCount(0)
   }
 
-  // A registration needs no Qualify step. The quotation holds the list price and the session.
+  // A registration needs no Qualify step, neither beside the list nor on its page. The quotation holds the list price and the session.
+  await melis.goto(`/leads?open=lead:${leadPath.split('/').at(-1)}`)
+  const beside = melis.locator('.record-panel')
+  await expect(beside).toContainText('Sales form registration')
+  await expect(beside.getByRole('button', { name: 'Create quote' })).toBeVisible()
+  await expect(beside.getByRole('button', { name: 'Qualify' })).toHaveCount(0)
   await melis.goto(leadPath)
   await expect(melis.getByRole('button', { name: 'Qualify' })).toHaveCount(0)
   await melis.getByRole('button', { name: 'Create quote' }).click()

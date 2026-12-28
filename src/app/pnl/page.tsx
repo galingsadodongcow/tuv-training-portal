@@ -45,7 +45,7 @@ export default async function PnlPage({ searchParams }: { searchParams: Promise<
   const page = pageRows(sortRows(matching, ({ session, label }) => state.sort === 'session' ? session.session_number
     : state.sort === 'course' ? courseName.get(session.course_id) : state.sort === 'status' ? label : session.starts_at, state.dir), state.page)
 
-  const table = (items: typeof rows, sortable = false) => <div className="table-wrap"><table><thead><tr>
+  const table = (items: typeof rows, sortable = false) => <div className="table-wrap"><table className="stack-table"><thead><tr>
     {sortable ? <SortHeader {...sortProps} column="session">Session</SortHeader> : <th scope="col">Session</th>}
     {sortable ? <SortHeader {...sortProps} column="course">Course</SortHeader> : <th scope="col">Course</th>}
     {sortable ? <SortHeader {...sortProps} column="date">Date</SortHeader> : <th scope="col">Date</th>}
@@ -55,20 +55,20 @@ export default async function PnlPage({ searchParams }: { searchParams: Promise<
     const cost = totalCost(pnl)
     const margin = marginOf(pnl)
     return <tr key={session.id}>
-      <td><Link className="code table-link" href={`/pnl/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td>
-      <td>{courseName.get(session.course_id)}</td>
-      <td>{formatSessionDate(session.starts_at)}</td>
-      <td>{session.status === 'completed' ? 'Completed' : session.status === 'cancelled' ? 'Cancelled' : 'Not completed'}</td>
-      <td>{pnl?.revenue != null ? money(Number(pnl.revenue)) : '—'}</td>
-      <td>{cost !== null ? money(cost) : '—'}</td>
-      <td>{margin ? <>{money(margin.amount)}{margin.percent !== null ? <span className="cell-subtitle">{margin.percent.toFixed(0)}%</span> : null}</> : '—'}</td>
-      <td><span className={`workflow-status status-${pnl?.status ?? 'draft'}`}>{label}</span></td>
+      <td data-label="Session"><Link className="code table-link" href={`/pnl/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td>
+      <td data-label="Course">{courseName.get(session.course_id)}</td>
+      <td data-label="Date">{formatSessionDate(session.starts_at)}</td>
+      <td data-label="Delivery">{session.status === 'completed' ? 'Completed' : session.status === 'cancelled' ? 'Cancelled' : 'Not completed'}</td>
+      <td data-label="Revenue">{pnl?.revenue != null ? money(Number(pnl.revenue)) : '—'}</td>
+      <td data-label="Cost">{cost !== null ? money(cost) : '—'}</td>
+      <td data-label="Margin">{margin ? <>{money(margin.amount)}{margin.percent !== null ? <span className="cell-subtitle">{margin.percent.toFixed(0)}%</span> : null}</> : '—'}</td>
+      <td data-label="Status"><span className={`workflow-status status-${pnl?.status ?? 'draft'}`}>{label}</span></td>
     </tr>
   })}</tbody></table></div>
 
   return (
     <AppShell profile={profile} active="pnl">
-      <div className="page-heading"><div><p className="eyebrow">PnL</p><h1>Session PnL and sign-off</h1><p>Before delivery the figures are an estimate or a forecast. After delivery the Sales Supervisor confirms revenue, Operations confirms costs and one Manager signs the final PnL. SAP remains the financial record.</p></div><div className="summary-chip">{waiting.length} for sign-off</div></div>
+      <div className="page-heading"><div><h1>Session PnL and sign-off</h1><p>Before delivery the figures are an estimate or a forecast. After delivery the Sales Supervisor confirms revenue, Operations confirms costs and one Manager signs the final PnL. SAP remains the financial record.</p></div><div className="summary-chip">{waiting.length} for sign-off</div></div>
       <section className="metric-grid" aria-label="PnL summary">
         <MetricCard label="For sign-off" value={waiting.length} detail="Delivered, both teams confirmed" />
         <MetricCard label="Approved final" value={signed.length} detail="Signed by a Manager" />

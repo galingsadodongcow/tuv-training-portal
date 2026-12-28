@@ -5,6 +5,7 @@ import { AppShell } from '@/components/AppShell'
 import { ActionForm } from '@/components/ui/ActionForm'
 import { AutoFilters } from '@/components/ui/AutoFilters'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { FocusBox } from '@/components/ui/FocusBox'
 import { Pager, SortHeader } from '@/components/ui/ListParts'
 import { Notice } from '@/components/ui/Notice'
 import { SubmitButton } from '@/components/ui/SubmitButton'
@@ -112,6 +113,8 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
     const items = todayItems({ rows, requests, checks, today, ops })
     const focus = FOCUS.includes(query.focus as Focus) ? query.focus as Focus : undefined
     const page = pageRows(focus ? items.filter((entry) => entry.focus === focus) : items, Math.max(1, Number(query.page) || 1), TODAY_SIZE)
+    // The most urgent line of the open list.
+    const start = page.page === 1 ? page.rows[0] : undefined
     const changes = visit.since ? await getMarketingChanges(visit.since) : []
     const item = (label: string, value: number, href: string, urgent = false) => <Link key={label} href={href} className={`summary-item${value === 0 ? ' summary-item-empty' : urgent ? ' summary-item-urgent' : ''}`}><strong>{value}</strong> {label}</Link>
     const requestsTo = (view: string) => ops ? listHref('/marketing/requests', { view }) : to('queue', { view: view === 'today' || view === 'week' ? undefined : view })
@@ -119,11 +122,12 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
     const verificationCount = (test: (state: VerificationState) => boolean) => [...checks.values()].filter((check) => check.state !== 'not_applicable' && test(check.state)).length
     content = <>
       <section className="workspace-section" aria-labelledby="first-title">
-        <div className="section-heading"><div><h2 id="first-title">Do first</h2><p>One line per record, the most urgent first. A line leaves the list when the work is recorded.</p></div></div>
-        <nav className="summary-line" aria-label="Work by kind">
-          <Link href={to('overview')} className={`summary-item${focus ? '' : ' summary-item-active'}`} aria-current={focus ? undefined : 'true'} scroll={false}><strong>{items.length}</strong> in all</Link>
-          {FOCUS.map((key) => { const value = items.filter((entry) => entry.focus === key).length; return <Link key={key} href={to('overview', { focus: key })} className={`summary-item${focus === key ? ' summary-item-active' : ''}${value === 0 ? ' summary-item-empty' : ''}`} aria-current={focus === key ? 'true' : undefined} scroll={false}><strong>{value}</strong> {FOCUS_LABELS[key]}</Link> })}
-        </nav>
+        <h2 id="first-title" className="sr-only">Do first</h2>
+        <FocusBox
+          label="Work by kind"
+          figures={[{ key: 'all', label: 'in all', value: items.length, href: to('overview'), current: !focus }, ...FOCUS.map((key) => ({ key, label: FOCUS_LABELS[key], value: items.filter((entry) => entry.focus === key).length, href: to('overview', { focus: key }), current: focus === key }))]}
+          first={start ? { title: 'Start here', what: start.record, context: start.title, why: `${start.todo}. ${start.why}`, action: start.action, href: start.href } : undefined}
+        />
         {page.total ? <div className="table-wrap"><table className="stack-table marketing-table" aria-label="Do first"><thead><tr><th scope="col">What to do</th><th scope="col">Record</th><th scope="col">Why</th><th scope="col">When</th><th scope="col">Open</th></tr></thead><tbody>{page.rows.map((entry) => <tr key={entry.key}>
           <td data-label="What to do">{entry.urgent ? <span className="cell-urgent">{entry.todo}</span> : <strong>{entry.todo}</strong>}</td>
           <td data-label="Record"><span className="code">{entry.record}</span><span className="cell-title">{entry.title}</span></td>
@@ -445,8 +449,8 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
 
   return (
     <AppShell profile={profile} active="marketing">
-      <div className="page-heading"><div><p className="eyebrow">Marketing</p><h1>{TITLES[tab][0]}</h1><p>{TITLES[tab][1]}</p></div>
-        {mayRequest && !(tab === 'queue' && query.new === '1') ? <div className="heading-actions"><Link className="button" href={to('queue', { new: '1' })}>{mayManage ? 'New request' : 'Ask Marketing'}</Link></div> : null}
+      <div className="page-heading"><div><h1>{TITLES[tab][0]}</h1><p>{TITLES[tab][1]}</p></div>
+        {mayRequest && !(tab === 'queue' && query.new === '1') ? <div className="heading-actions"><Link className={tab === 'overview' ? 'button button-secondary' : 'button'} href={to('queue', { new: '1' })}>{mayManage ? 'New request' : 'Ask Marketing'}</Link></div> : null}
       </div>
       <Notice message={query.message} error={query.error} />
       <MarketingNav active={tab} counts={counts} ops={ops} hidden={hiddenMarketingPages(profile)} />

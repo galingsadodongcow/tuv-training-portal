@@ -20,7 +20,7 @@ export default async function PreferencesPage({ searchParams }: { searchParams: 
   const usual = pages.find((item) => item.href === startPath(profile))?.label
   return (
     <AppShell profile={profile}>
-      <div className="page-heading"><div><p className="eyebrow">Your account</p><h1>Your preferences</h1><p>These settings change your own view only.</p></div></div>
+      <div className="page-heading"><div><h1>Your preferences</h1><p>These settings change your own view only.</p></div></div>
       <Notice message={query.message} error={query.error} />
       <section className="workspace-section" aria-labelledby="start-title">
         <div className="section-heading"><div><h2 id="start-title">Start page</h2><p>The page that opens after you sign in and when you click the TÜV Rheinland name. The menu keeps every other page.</p></div></div>

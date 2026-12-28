@@ -33,7 +33,7 @@ export default async function AbsencePage({ searchParams }: { searchParams: Prom
 
   return (
     <AppShell profile={profile}>
-      <div className="page-heading"><div><p className="eyebrow">Your team</p><h1>Absence and cover</h1><p>Name the colleague who takes over while a person is away. The cover starts and ends by itself. It gives no right that the colleague&apos;s own role does not hold.</p></div></div>
+      <div className="page-heading"><div><h1>Absence and cover</h1><p>Name the colleague who takes over while a person is away. The cover starts and ends by itself. It gives no right that the colleague&apos;s own role does not hold.</p></div></div>
       <Notice message={query.message} error={query.error} />
       {items === null ? <div className="alert" role="status">This page waits for a database update.</div> : <>
         {scope ? (
