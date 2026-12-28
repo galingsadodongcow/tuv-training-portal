@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { startTransition, useActionState, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
+import { SalesFormCheck } from '@/features/salesForm/SalesFormCheck'
 import { LEARNING_TYPE_LABELS } from '@/features/training/types'
 import { mailboxImportAction } from './actions'
 import { EnquiryFacts, OrderFacts, formatMoney } from './facts'
@@ -57,6 +58,7 @@ export function MailboxImportForm({ courses, customers }: {
     </section>
     {message ? <div className="alert alert-error" role="alert">{message}</div> : null}
     {file && answered && state.preview ? <Check key={reading} preview={state.preview} courses={courses} customers={customers} pending={pending} onSave={(formData) => send(file, formData, 'commit', reading)} /> : null}
+    {file && answered && state.form ? <SalesFormCheck key={`form-${reading}`} preview={state.form} courses={courses} customers={customers} pending={pending} onSave={(formData) => send(file, formData, 'commit', reading)} /> : null}
   </>
 }
 

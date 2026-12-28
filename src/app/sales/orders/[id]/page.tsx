@@ -16,9 +16,13 @@ import { NextStepBar, RecordUnavailable } from '@/features/sales/RecordParts'
 import { displayNumber, orderNextStep, totalsByCurrency } from '@/features/sales/rules'
 import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
 import { getMailboxImport } from '@/features/mailbox/queries'
+import { BillingPanel } from '@/features/salesForm/BillingPanel'
+import { getBilling, getFormRequests } from '@/features/salesForm/queries'
+import { SalesFormPanel } from '@/features/salesForm/SalesFormPanel'
+import type { StoredFormRequest } from '@/features/salesForm/types'
 import { LEARNING_TYPE_LABELS } from '@/features/training/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
-import { canViewSales, canWriteSales } from '@/lib/permissions'
+import { canManageLead, canViewSales, canWriteSales } from '@/lib/permissions'
 
 export const metadata = { title: 'Order' }
 
@@ -37,9 +41,11 @@ export default async function OrderPage({
   const order = workspace.orders.find((item) => item.id === id)
   if (!order) return <AppShell profile={profile} active={profile.role === 'operations' ? 'my-work' : 'sales'}><RecordUnavailable what="order" backHref={profile.role === 'sales' || profile.role === 'administrator' ? '/sales?tab=orders' : '/my-work'} backLabel={profile.role === 'sales' || profile.role === 'administrator' ? 'Back to orders' : 'Back to My Work'} /></AppShell>
 
-  const mailboxImport = await getMailboxImport(order.inquiry_id)
+  const [mailboxImport, formRequests] = await Promise.all([getMailboxImport(order.inquiry_id), getFormRequests(order.inquiry_id)])
   const lines = workspace.orderLines.filter((item) => item.order_id === id)
   const customer = workspace.customers.find((item) => item.id === order.customer_id)
+  // Finance needs the billing details until SAP holds the customer.
+  const billing = customer && !customer.sap_customer_number && order.status !== 'cancelled' && canManageLead(profile, order.sales_owner_id) ? await getBilling(customer.id) : undefined
   const contact = workspace.contacts.find((item) => item.id === order.contact_id)
   const salesOwner = workspace.profiles.find((item) => item.id === order.sales_owner_id)
   const operationsOwner = workspace.profiles.find((item) => item.id === order.operations_owner_id)
@@ -49,6 +55,15 @@ export default async function OrderPage({
   const activeArea = profile.role === 'operations' ? 'my-work' : profile.role === 'manager' || profile.role === 'auditor' ? 'overview' : 'sales'
   const isOperations = profile.role === 'operations' || profile.role === 'administrator'
   const isSalesWriter = canWriteSales(profile)
+  // A registration names its start date, so Sales does not type it again.
+  const registeredStart = formRequests.find((item) => !item.order_line_id && item.request_type === 'registration')?.starts_on
+  // The session that holds the seats for the names of a registration. The database makes the same choice again.
+  const rosterSession = (request: StoredFormRequest) => {
+    const own = lines.filter((line) => request.order_line_id ? line.id === request.order_line_id : line.course_id === request.course_id)
+    const held = own.length === 1 ? workspace.reservations.filter((item) => item.order_line_id === own[0].id && item.status !== 'released') : []
+    const session = held.length === 1 ? workspace.sessions.find((item) => item.id === held[0].session_id) : undefined
+    return session ? { id: session.id, label: displayNumber('SES', session.session_number) } : null
+  }
   // A handoff addressed to a colleague is taken over with a reason.
   const takesOver = Boolean(order.operations_target_id) && order.operations_target_id !== profile.id
   // Who holds the order now: the person addressed while it waits, the accepted owner after that.
@@ -83,7 +98,7 @@ export default async function OrderPage({
         <aside className="action-panel" aria-label="Order actions">
           <h2>Order actions</h2>
           {isSalesWriter && ['draft', 'returned'].includes(order.status) ? <SalesContact inquiryId={order.inquiry_id} customerId={order.customer_id} contactId={order.contact_id} contacts={workspace.contacts} returnTo={`/sales/orders/${order.id}`} /> : null}
-          {isSalesWriter && ['draft', 'returned'].includes(order.status) ? <ActionForm name="sales-orders-id-1" action={prepareOrderAction} className="action-form"><input type="hidden" name="order_id" value={order.id} /><label className="field"><span>Requested start date</span><input name="requested_start_date" type="date" defaultValue={order.requested_start_date ?? ''} required /></label><label className="field"><span>Operations person <small>optional</small></span><RecordSelect name="operations_target_id" defaultValue={order.operations_target_id ?? ''}><option value="">Shared Operations queue</option>{workspace.profiles.filter((item) => ['administrator', 'operations'].includes(item.role)).map((item) => <option value={item.id} key={item.id}>{item.full_name}</option>)}</RecordSelect></label><label className="field"><span>Delivery notes</span><textarea name="delivery_notes" rows={5} minLength={10} maxLength={1000} defaultValue={order.delivery_notes ?? ''} required /></label><div className="row-actions"><SubmitButton name="step" value="save" className="button-secondary">Save preparation</SubmitButton><SubmitButton name="step" value="send" pendingLabel="Sending…">Send to Operations</SubmitButton></div><p className="form-help">Send to Operations saves these fields first.</p></ActionForm> : null}
+          {isSalesWriter && ['draft', 'returned'].includes(order.status) ? <ActionForm name="sales-orders-id-1" action={prepareOrderAction} className="action-form"><input type="hidden" name="order_id" value={order.id} /><label className="field"><span>Requested start date</span><input name="requested_start_date" type="date" defaultValue={order.requested_start_date ?? registeredStart ?? ''} required /></label><label className="field"><span>Operations person <small>optional</small></span><RecordSelect name="operations_target_id" defaultValue={order.operations_target_id ?? ''}><option value="">Shared Operations queue</option>{workspace.profiles.filter((item) => ['administrator', 'operations'].includes(item.role)).map((item) => <option value={item.id} key={item.id}>{item.full_name}</option>)}</RecordSelect></label><label className="field"><span>Delivery notes</span><textarea name="delivery_notes" rows={5} minLength={10} maxLength={1000} defaultValue={order.delivery_notes ?? ''} required /></label><div className="row-actions"><SubmitButton name="step" value="save" className="button-secondary">Save preparation</SubmitButton><SubmitButton name="step" value="send" pendingLabel="Sending…">Send to Operations</SubmitButton></div><p className="form-help">Send to Operations saves these fields first.</p></ActionForm> : null}
           {isOperations && order.status === 'pending_operations' ? <div className="action-stack"><ActionForm name="sales-orders-id-3" action={transitionOrderAction} className="action-form"><input type="hidden" name="order_id" value={order.id} /><input type="hidden" name="transition" value="accept" />{takesOver ? <label className="field"><span>Why you take this handoff <small>addressed to {operationsTarget?.full_name ?? 'a colleague'}</small></span><textarea name="reason" minLength={5} maxLength={500} rows={2} required /></label> : null}<SubmitButton>{takesOver ? 'Take over and accept' : 'Accept handoff'}</SubmitButton></ActionForm><ActionForm name="sales-orders-id-4" action={transitionOrderAction} className="action-form"><input type="hidden" name="order_id" value={order.id} /><input type="hidden" name="transition" value="return" /><label className="field"><span>Correction required</span><textarea name="reason" minLength={5} rows={3} required /></label><SubmitButton className="button-secondary">Return to Sales</SubmitButton></ActionForm></div> : null}
           {isOperations && order.status === 'with_operations' ? <ActionForm name="sales-orders-id-5" action={transitionOrderAction}><input type="hidden" name="order_id" value={order.id} /><input type="hidden" name="transition" value="start" /><SubmitButton>Start fulfillment</SubmitButton></ActionForm> : null}
           {isOperations && order.status === 'fulfillment' ? <ActionForm name="sales-orders-id-6" action={transitionOrderAction}><input type="hidden" name="order_id" value={order.id} /><input type="hidden" name="transition" value="complete" /><SubmitButton>Complete order</SubmitButton></ActionForm> : null}
@@ -94,6 +109,8 @@ export default async function OrderPage({
         </aside>
       </div>
       {mailboxImport ? <MailboxImportPanel record={mailboxImport} /> : null}
+      <SalesFormPanel requests={formRequests} roster={isOperations ? { orderId: order.id, open: !['completed', 'cancelled'].includes(order.status), sessionOf: rosterSession } : undefined} />
+      {customer && billing !== undefined ? <BillingPanel customer={customer} billing={billing} contacts={workspace.contacts} people={workspace.profiles} salesOwner={salesOwner?.full_name ?? ''} /> : null}
     </AppShell>
   )
 }

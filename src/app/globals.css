@@ -875,3 +875,12 @@ th[aria-sort] .sort-mark { color: var(--navy); }
 .count-rows { display: grid; gap: 6px; }
 .count-rows .summary-line { align-items: center; margin: 0; }
 .count-rows .count-label { flex: 0 0 104px; color: var(--muted); font-size: var(--text-xs); font-weight: 700; }
+
+/* Sales form: one choice before the save, and the editable list of names. */
+.form-choice { min-width: 0; margin: 20px 0; padding: 10px 14px 14px; border: 1px solid var(--navy); border-left-width: 4px; border-radius: var(--radius); background: white; }
+.form-choice legend { padding: 0 6px; color: var(--ink); font-size: var(--text-sm); font-weight: 700; }
+.form-choice .check-field { margin: 0; min-height: 34px; font-size: var(--text-sm); font-weight: 400; }
+.names-table.sheet-table input { max-width: none; }
+.form-check h3 { margin: 28px 0 12px; }
+.form-check .row-actions, .action-note.form-spaced { margin-top: 16px; }
+.form-check h3 + .form-help { margin: -6px 0 12px; }
