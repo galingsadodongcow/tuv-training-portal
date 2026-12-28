@@ -30,6 +30,9 @@ async function newLead(rep: Page, requirement: string): Promise<string> {
   await recordNewInquiry(rep)
   await rep.getByRole('region', { name: 'Pipeline' }).getByRole('row').filter({ hasText: requirement }).getByRole('link', { name: /^INQ-/ }).click()
   await expect(rep).toHaveURL(/\/leads\/[0-9a-f-]{36}/)
+  // The address changes before the lead is read. Leaving then cuts the request, and Next.js answers a cut
+  // request with a full navigation back to the lead, which stops the next goto.
+  await expect(rep.getByRole('heading', { level: 1, name: /^INQ-/ })).toBeVisible()
   return new URL(rep.url()).pathname
 }
 
