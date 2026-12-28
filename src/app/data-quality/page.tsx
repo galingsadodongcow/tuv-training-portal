@@ -169,7 +169,7 @@ export default async function DataQualityPage({ searchParams }: { searchParams: 
             <thead><tr><th scope="col">Finding</th><th scope="col">Area</th><th scope="col">Priority</th><th scope="col">Classification</th><th scope="col">Responsible</th><th scope="col" className="numeric">Records</th><th scope="col">Correction</th></tr></thead>
             <tbody>{findings.map((finding) => (
               <tr key={finding.key} aria-current={chosen?.key === finding.key ? 'true' : undefined}>
-                <td data-label="Finding"><Link className="cell-title" href={listHref(PATH, { ...place, finding: finding.key })}>{finding.title}</Link><span className="cell-subtitle">{finding.impact}</span></td>
+                <td data-label="Finding"><Link className="cell-title table-link" href={listHref(PATH, { ...place, finding: finding.key })}>{finding.title}</Link><span className="cell-subtitle">{finding.impact}</span></td>
                 <td data-label="Area">{AREA_LABELS[finding.area]}</td>
                 <td data-label="Priority"><Priority severity={finding.severity} /></td>
                 <td data-label="Classification">{CLASS_LABELS[finding.cls]}</td>

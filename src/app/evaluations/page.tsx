@@ -42,14 +42,14 @@ export default async function EvaluationsPage() {
         <MetricCard label="Evaluations" value={rows.filter(({ state }) => state === 'completed').length} detail="Completed" />
       </section>
       <section className="workspace-section" aria-labelledby="evaluation-sessions"><div className="section-heading"><div><h2 id="evaluation-sessions">Sessions</h2><p>A session appears here once it starts.</p></div></div>
-        {rows.length ? <div className="table-wrap"><table><thead><tr><th>Session</th><th>Course / trainer</th><th>Date</th><th>Answers</th><th>Course</th><th>Trainer</th><th>Status</th></tr></thead><tbody>{rows.map(({ session, state, answers }) => <tr key={session.id}>
-          <td><Link className="code table-link" href={`/evaluations/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td>
-          <td><span className="cell-title">{courseName.get(session.course_id)}</span><span className="cell-subtitle">{session.trainer_id ? trainerName.get(session.trainer_id) : 'Trainer to be assigned'}</span></td>
-          <td>{formatSessionDate(session.starts_at)}</td>
-          <td>{progress?.get(session.id)?.answered ?? 0} of {delivery.participants.filter((item) => item.session_id === session.id && surveyEligible(item)).length}</td>
-          <td>{formatRating(averageRating(answers, 'course_rating'))}</td>
-          <td>{formatRating(averageRating(answers, 'trainer_rating'))}</td>
-          <td><span className={`workflow-status status-${state}`}>{EVALUATION_LABELS[state]}</span></td>
+        {rows.length ? <div className="table-wrap"><table className="stack-table"><thead><tr><th>Session</th><th>Course / trainer</th><th>Date</th><th>Answers</th><th>Course</th><th>Trainer</th><th>Status</th></tr></thead><tbody>{rows.map(({ session, state, answers }) => <tr key={session.id}>
+          <td data-label="Session"><Link className="code table-link" href={`/evaluations/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td>
+          <td data-label="Course / trainer"><span className="cell-title">{courseName.get(session.course_id)}</span><span className="cell-subtitle">{session.trainer_id ? trainerName.get(session.trainer_id) : 'Trainer to be assigned'}</span></td>
+          <td data-label="Date">{formatSessionDate(session.starts_at)}</td>
+          <td data-label="Answers">{progress?.get(session.id)?.answered ?? 0} of {delivery.participants.filter((item) => item.session_id === session.id && surveyEligible(item)).length}</td>
+          <td data-label="Course">{formatRating(averageRating(answers, 'course_rating'))}</td>
+          <td data-label="Trainer">{formatRating(averageRating(answers, 'trainer_rating'))}</td>
+          <td data-label="Status"><span className={`workflow-status status-${state}`}>{EVALUATION_LABELS[state]}</span></td>
         </tr>)}</tbody></table></div> : <EmptyState>No session has started yet.</EmptyState>}
       </section>
     </AppShell>

@@ -2,7 +2,8 @@ import Link from 'next/link'
 
 export type MarketingSection = 'overview' | 'changes' | 'enrollment' | 'plan' | 'campaigns' | 'performance' | 'tracking' | 'webshop' | 'products' | 'verification' | 'reconciliation' | 'imports' | 'queue' | 'settings'
 
-const GROUPS: { label: string; pages: { key: MarketingSection; label: string; href: string }[] }[] = [
+/** Also the source of the Marketing pages in the search field. */
+export const MARKETING_GROUPS: { label: string; pages: { key: MarketingSection; label: string; href: string }[] }[] = [
   { label: 'Today and priorities', pages: [
     { key: 'overview', label: 'Today', href: '/marketing' },
     { key: 'changes', label: 'Changes', href: '/marketing?tab=changes' },
@@ -34,7 +35,7 @@ const GROUPS: { label: string; pages: { key: MarketingSection; label: string; hr
  */
 export function MarketingNav({ active, counts = {}, ops = false, hidden = [] }: { active: MarketingSection; counts?: Partial<Record<MarketingSection, number | null>>; ops?: boolean; hidden?: MarketingSection[] }) {
   const href = (page: { key: MarketingSection; href: string }) => page.key === 'queue' && ops ? '/marketing/requests' : page.href
-  const groups = GROUPS.map((group) => ({ ...group, pages: group.pages.filter((page) => !hidden.includes(page.key)) })).filter((group) => group.pages.length > 0)
+  const groups = MARKETING_GROUPS.map((group) => ({ ...group, pages: group.pages.filter((page) => !hidden.includes(page.key)) })).filter((group) => group.pages.length > 0)
   const open = groups.find((group) => group.pages.some((page) => page.key === active)) ?? groups[0]
   return (
     <nav className="group-nav" aria-label="Marketing sections">

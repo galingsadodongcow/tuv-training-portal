@@ -258,7 +258,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
         <AutoFilters path={PATH} keep={{ view: place.view, queue, when }} label="Find work">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Number, customer, course, reason" /></label>
           {filtered ? <Link className="button button-secondary" href={listHref(PATH, { view: place.view })}>Reset</Link> : null}
-          <span className="filter-note">Overdue first, then by due date in the Philippines.</span>
+          <span className="search-note">Overdue first, then by due date in the Philippines.</span>
         </AutoFilters>
         {page.total === 0 ? <EmptyState>{scope.length === 0 ? (view === 'waiting' ? 'Nothing is waiting on someone else.' : 'Nothing needs you now.') : 'No item matches this view.'}</EmptyState> : (
           <>

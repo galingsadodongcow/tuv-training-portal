@@ -5,14 +5,11 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { FocusBox } from '@/components/ui/FocusBox'
 import { Notice } from '@/components/ui/Notice'
 import { CoverNote } from '@/features/absence/CoverNote'
-import { APPROVAL_KINDS, approvalCounts, approvalInbox, type ApprovalKind } from '@/features/approvals/inbox'
-import { getBidRequests } from '@/features/bids/queries'
+import { APPROVAL_KINDS, approvalCounts, type ApprovalKind } from '@/features/approvals/inbox'
+import { getApprovalInbox } from '@/features/approvals/queries'
 import { currentManilaDate, formatCalendarDay, manilaDateKey } from '@/features/delivery/calendar'
-import { getDeliveryWorkspace } from '@/features/delivery/queries'
 import { openFromHref } from '@/features/records/open'
 import { OpenButton } from '@/features/records/OpenButton'
-import { getSessionPnls } from '@/features/pnl/queries'
-import { getCommercialWorkspace } from '@/features/sales/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canViewApprovals } from '@/lib/permissions'
 
@@ -25,16 +22,8 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
   if (!canViewApprovals(profile)) redirect('/?refused=1')
-  const [query, commercial, bids, pnls, delivery] = await Promise.all([
-    searchParams, getCommercialWorkspace('customers', 'inquiries', 'quotations', 'profiles'), getBidRequests(), getSessionPnls(), getDeliveryWorkspace(),
-  ])
+  const [query, { items, personNames }] = await Promise.all([searchParams, getApprovalInbox()])
   const today = currentManilaDate()
-  const personNames = new Map(commercial.profiles.map((item) => [item.id, item.full_name]))
-  const items = approvalInbox({
-    quotations: commercial.quotations, inquiries: commercial.inquiries, bids, pnls, delivery,
-    customerNames: new Map(commercial.customers.map((item) => [item.id, item.name])),
-    personNames,
-  }, new Date())
   const counts = approvalCounts(items)
   const kind = query.kind && query.kind in APPROVAL_KINDS ? query.kind as ApprovalKind : null
   const shown = kind ? items.filter((item) => item.kind === kind) : items

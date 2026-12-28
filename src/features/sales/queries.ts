@@ -87,6 +87,14 @@ export async function getCustomerDirectoryData(): Promise<CustomerDirectoryData>
   }
 }
 
+/** Orders that wait for an Operations person to accept them: the first figure of the order queue. */
+export async function getWaitingOrderCount(): Promise<number> {
+  const supabase = await createClient()
+  const { count, error } = await supabase.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'pending_operations')
+  if (error || count === null) throw new Error('The order count could not be loaded.')
+  return count
+}
+
 /** Every company with the fields the duplicate check reads. Asked for only while a new company is being typed. */
 export async function getCustomerNames(): Promise<Customer[]> {
   const supabase = await createClient()

@@ -5,6 +5,8 @@ import { navigationGroupsForProfile, type NavigationGroup, type WorkArea } from 
 import { NotificationLink } from '@/features/notifications/NotificationLink'
 import { RecordPanel } from '@/features/records/RecordPanel'
 import { Button } from './ui/Button'
+import { FindForm } from './FindForm'
+import { MenuCounts, NavCount } from './MenuCounts'
 import { NavIcon } from './NavIcon'
 import { ScrollRegions } from './ScrollRegions'
 import { ShellAssist } from './ShellAssist'
@@ -26,10 +28,12 @@ function NavGroups({ groups, active, idPrefix }: { groups: NavigationGroup[]; ac
                     className={`nav-link${active === item.area ? ' nav-link-active' : ''}`}
                     href={item.href}
                     aria-current={active === item.area ? 'page' : undefined}
+                    aria-describedby={`${idPrefix}-count-${item.area}`}
                     title={item.label}
                   >
                     <NavIcon area={item.area} />
                     <span className="nav-text">{item.label}</span>
+                    <NavCount area={item.area} id={`${idPrefix}-count-${item.area}`} />
                   </Link>
                 </li>
               ))}
@@ -38,19 +42,6 @@ function NavGroups({ groups, active, idPrefix }: { groups: NavigationGroup[]; ac
         )
       })}
     </>
-  )
-}
-
-// A plain form, so the search works before the scripts of the page have loaded.
-function FindForm({ id, value }: { id: string; value?: string }) {
-  return (
-    <form className="find-form" action="/search" method="get" role="search" aria-label={id === 'find-menu' ? 'Whole portal, menu' : 'Whole portal'}>
-      <label className="sr-only" htmlFor={id}>Find a record</label>
-      <input id={id} name="find" type="text" defaultValue={value} placeholder="Find a record" maxLength={80} autoComplete="off" enterKeyHint="search" required />
-      <button type="submit" className="find-button" aria-label="Find">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z" /><path d="M15.5 15.5L20 20" /></svg>
-      </button>
-    </form>
   )
 }
 
@@ -106,6 +97,7 @@ export function AppShell({
         </nav>
         <main id="main-content" className="main-content" tabIndex={-1}>{/* No Suspense here: inside one it starts after the links, and a fast click then loses the list address and the question about unsaved entries. */}<ShellAssist />{children}</main>
         <RecordPanel />
+        <MenuCounts user={profile.id} />
         <Suspense fallback={null}><ScrollRegions /></Suspense>
       </div>
     </div>

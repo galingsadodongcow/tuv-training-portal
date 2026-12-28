@@ -45,7 +45,7 @@ export default async function PnlPage({ searchParams }: { searchParams: Promise<
   const page = pageRows(sortRows(matching, ({ session, label }) => state.sort === 'session' ? session.session_number
     : state.sort === 'course' ? courseName.get(session.course_id) : state.sort === 'status' ? label : session.starts_at, state.dir), state.page)
 
-  const table = (items: typeof rows, sortable = false) => <div className="table-wrap"><table><thead><tr>
+  const table = (items: typeof rows, sortable = false) => <div className="table-wrap"><table className="stack-table"><thead><tr>
     {sortable ? <SortHeader {...sortProps} column="session">Session</SortHeader> : <th scope="col">Session</th>}
     {sortable ? <SortHeader {...sortProps} column="course">Course</SortHeader> : <th scope="col">Course</th>}
     {sortable ? <SortHeader {...sortProps} column="date">Date</SortHeader> : <th scope="col">Date</th>}
@@ -55,14 +55,14 @@ export default async function PnlPage({ searchParams }: { searchParams: Promise<
     const cost = totalCost(pnl)
     const margin = marginOf(pnl)
     return <tr key={session.id}>
-      <td><Link className="code table-link" href={`/pnl/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td>
-      <td>{courseName.get(session.course_id)}</td>
-      <td>{formatSessionDate(session.starts_at)}</td>
-      <td>{session.status === 'completed' ? 'Completed' : session.status === 'cancelled' ? 'Cancelled' : 'Not completed'}</td>
-      <td>{pnl?.revenue != null ? money(Number(pnl.revenue)) : '—'}</td>
-      <td>{cost !== null ? money(cost) : '—'}</td>
-      <td>{margin ? <>{money(margin.amount)}{margin.percent !== null ? <span className="cell-subtitle">{margin.percent.toFixed(0)}%</span> : null}</> : '—'}</td>
-      <td><span className={`workflow-status status-${pnl?.status ?? 'draft'}`}>{label}</span></td>
+      <td data-label="Session"><Link className="code table-link" href={`/pnl/${session.id}`}>{displaySessionNumber(session.session_number)}</Link></td>
+      <td data-label="Course">{courseName.get(session.course_id)}</td>
+      <td data-label="Date">{formatSessionDate(session.starts_at)}</td>
+      <td data-label="Delivery">{session.status === 'completed' ? 'Completed' : session.status === 'cancelled' ? 'Cancelled' : 'Not completed'}</td>
+      <td data-label="Revenue">{pnl?.revenue != null ? money(Number(pnl.revenue)) : '—'}</td>
+      <td data-label="Cost">{cost !== null ? money(cost) : '—'}</td>
+      <td data-label="Margin">{margin ? <>{money(margin.amount)}{margin.percent !== null ? <span className="cell-subtitle">{margin.percent.toFixed(0)}%</span> : null}</> : '—'}</td>
+      <td data-label="Status"><span className={`workflow-status status-${pnl?.status ?? 'draft'}`}>{label}</span></td>
     </tr>
   })}</tbody></table></div>
 
