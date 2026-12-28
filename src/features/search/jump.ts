@@ -40,7 +40,7 @@ export function jumpPages(profile: Profile): JumpItem[] {
   }
   if (has('marketing')) {
     const hidden = hiddenMarketingPages(profile)
-    for (const group of MARKETING_GROUPS) for (const page of group.pages) if (!hidden.includes(page.key)) add(true, page.key === 'overview' ? 'Marketing' : page.label, page.key === 'overview' ? 'Setup' : 'Marketing', page.href, `${page.label} marketing`)
+    for (const group of MARKETING_GROUPS) for (const page of group.pages) if (!hidden.includes(page.key)) add(true, page.key === 'overview' ? 'Marketing' : page.label, page.key === 'overview' ? 'Setup' : 'Marketing', page.key === 'queue' ? '/marketing/requests' : page.href, `${page.label} marketing`)
   }
   add(true, 'Notifications', 'Your account', '/notifications', 'bell messages')
   add(true, 'Your preferences', 'Your account', '/preferences', 'settings cover absence password')
