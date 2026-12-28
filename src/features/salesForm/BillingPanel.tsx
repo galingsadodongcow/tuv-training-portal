@@ -27,6 +27,7 @@ export function BillingPanel({ customer, billing, contacts, people, salesOwner, 
   const copiedBy = people.find((person) => person.id === billing?.finance_copied_by)?.full_name
   // Finance then still holds the earlier details.
   const outdated = Boolean(billing?.finance_copied_at && new Date(billing.updated_at) > new Date(billing.finance_copied_at))
+  const needed = !customer.sap_customer_number || outdated
   const editHref = `/customers/${customer.id}?edit=billing#billing-title`
   return <section className="workspace-section" aria-labelledby="billing-title">
     <div className="section-heading"><div><h2 id="billing-title">Billing details</h2><p>For Finance and the SAP customer number. Only the sales owner of this customer, the Sales Supervisor and an Administrator see this section.</p></div>
@@ -45,11 +46,11 @@ export function BillingPanel({ customer, billing, contacts, people, salesOwner, 
         <div><dt>Copied for Finance</dt><dd>{billing.finance_copied_at ? `${formatMoment(billing.finance_copied_at)}${copiedBy ? ` by ${copiedBy}` : ''}` : 'Not yet'}</dd></div>
       </dl>
       {outdated ? <p className="td-warn form-spaced" role="note">The details changed after the last copy, on {formatMoment(billing.updated_at)}. Copy them again and tell Finance what changed.</p> : null}
-      {customer.sap_customer_number && !outdated ? null : <>
+      {needed ? <>
         {missing.length ? <p className="td-warn form-spaced" role="note">Finance still needs: {missing.join(', ')}.</p> : null}
         {exempt ? <p className="form-help form-spaced">Attach the customer’s tax certificate to your email.</p> : null}
-        <CopyForFinance customerId={customer.id} text={financeText({ company: customer.name, billing, contact, salesOwner })} />
-      </>}
+      </> : null}
+      <CopyForFinance customerId={customer.id} text={financeText({ company: customer.name, billing, contact, salesOwner })} needed={needed} />
     </> : <p className="form-help">No billing details yet. They arrive with a sales form request, or you add them here.</p>}
   </section>
 }

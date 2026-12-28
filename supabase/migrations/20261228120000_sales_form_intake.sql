@@ -172,7 +172,9 @@ using (academy_v2_private.may_use_billing(customer_id));
 
 -- 4. Billing details. Fields that belong together change together, so a TIN never gets the branch code of another TIN.
 -- p_from_form: a part that the form leaves empty or repeats keeps its stored values, and a part that the form
--- contradicts needs a choice first, keep or replace. Returns the fields in which the stored values stayed.
+-- contradicts needs a choice first, keep or replace. Another TIN is another company, so then every part takes one side:
+-- the certificate or the registered name of one company never joins the TIN of the other.
+-- Returns the fields of the form that "keep" left out.
 create function academy_v2_private.write_customer_billing(p_customer_id uuid, p_billing jsonb, p_contact_id uuid, p_from_form boolean, p_choice text)
 returns text[] language plpgsql security definer set search_path = ''
 as $$
@@ -184,6 +186,7 @@ declare
   conflicts text[] := '{}';
   part jsonb;
   contradicts boolean;
+  other_company boolean;
   field text;
   new_value text;
   old_value text;
@@ -191,6 +194,7 @@ begin
   perform 1 from academy_v2.customers c where c.id = p_customer_id for update;
   if not found then raise exception 'Customer not found' using errcode = 'P0002'; end if;
   select to_jsonb(b) into stored from academy_v2.customer_billing b where b.customer_id = p_customer_id;
+  other_company := p_from_form and coalesce(nullif(btrim(p_billing ->> 'tin'), '') <> stored ->> 'tin', false);
 
   for part in select value from jsonb_array_elements('[["registered_name"], ["tin", "branch_code"],
     ["tax_classification", "tax_agency", "tax_certificate_number"], ["address", "city", "postal_code", "country"]]'::jsonb) loop
@@ -199,13 +203,14 @@ begin
         when nullif(btrim(p_billing ->> f), '') is null then f in ('tax_agency', 'tax_certificate_number') and p_billing ->> 'tax_classification' = 'vat_liable'
         else lower(regexp_replace(btrim(p_billing ->> f), '\s+', ' ', 'g')) <> lower(stored ->> f) end), false)
     into contradicts from jsonb_array_elements_text(part) as f;
+    contradicts := contradicts or other_company;
 
     for field in select jsonb_array_elements_text(part) loop
       new_value := nullif(btrim(p_billing ->> field), '');
       old_value := stored ->> field;
       if p_from_form then
         if contradicts then
-          if old_value is not null and new_value is distinct from old_value then conflicts := conflicts || field; end if;
+          if lower(new_value) is distinct from lower(old_value) and (old_value is not null or p_choice = 'keep') then conflicts := conflicts || field; end if;
           if p_choice = 'keep' then new_value := old_value; end if;
         else
           new_value := coalesce(old_value, new_value);
@@ -346,14 +351,16 @@ begin
       raise exception 'This company is archived. Ask an Administrator to restore it first' using errcode = '23514';
     end if;
     -- The person sees only own orders. An order of a colleague possibly waits for these names, so the person confirms.
+    -- Without a portal course the training stays unknown, so the message names the course of that order.
     if kind = 'registration' and not coalesce((p_request ->> 'confirmed_new')::boolean, false) then
-      select 'ORD-' || lpad(o.order_number::text, 5, '0') || ' of ' || p.full_name into other_order
+      select 'ORD-' || lpad(o.order_number::text, 5, '0') || ' of ' || p.full_name || case when course is null then ' (' || c.title || ')' else '' end into other_order
       from academy_v2.orders o
       join academy_v2.order_lines l on l.order_id = o.id and l.learning_type <> 'e_learning' and (course is null or l.course_id = course)
+      join academy_v2.courses c on c.id = l.course_id
       join academy_v2.profiles p on p.id = o.sales_owner_id
       where o.customer_id = target_customer and o.status not in ('completed', 'cancelled') and not academy_v2_private.can_manage_sales(o.sales_owner_id)
       order by o.created_at desc limit 1;
-      if other_order is not null then raise exception 'A colleague has an open order for this training: %', other_order using errcode = '23514'; end if;
+      if other_order is not null then raise exception 'A colleague has an open order %: %', case when course is null then 'of this customer' else 'for this training' end, other_order using errcode = '23514'; end if;
     end if;
   end if;
   -- Only a person who reads the stored billing details decides about them. For everyone else the stored ones stay.
@@ -372,10 +379,11 @@ begin
       nullif(lower(btrim(p_request ->> 'contact_email')), ''), nullif(btrim(p_request ->> 'contact_phone'), ''), actor)
     returning id into target_contact;
   else
-    -- The contact on record stays. The form fills what is empty, and what differs stays with the request.
+    -- The contact on record stays. The form fills what is empty, only for the same person, because colleagues share addresses.
+    -- What differs stays with the request.
     update academy_v2.contacts c set job_title = coalesce(c.job_title, nullif(btrim(p_request ->> 'contact_title'), '')),
       phone = coalesce(c.phone, nullif(btrim(p_request ->> 'contact_phone'), ''))
-    where c.id = target_contact and (c.job_title is null and nullif(btrim(p_request ->> 'contact_title'), '') is not null
+    where c.id = target_contact and lower(btrim(c.full_name)) = lower(btrim(p_request ->> 'contact_name')) and (c.job_title is null and nullif(btrim(p_request ->> 'contact_title'), '') is not null
       or c.phone is null and nullif(btrim(p_request ->> 'contact_phone'), '') is not null);
     select left(concat_ws(', ', btrim(p_request ->> 'contact_name'), nullif(btrim(p_request ->> 'contact_title'), ''), nullif(btrim(p_request ->> 'contact_phone'), '')), 300)
     into contact_text from academy_v2.contacts c
@@ -603,6 +611,8 @@ declare
   waitlisted integer := 0;
   already integer := 0;
   shared integer := 0;
+  other_email integer := 0;
+  found_email text;
 begin
   if (select auth.uid()) is null or not academy_v2_private.has_role(array['administrator', 'operations']::text[]) then
     raise exception 'Operations access required' using errcode = '42501';
@@ -619,15 +629,16 @@ begin
   loop
     -- A person that Operations entered by hand, or that an earlier form brought, stays one record. The name decides on the
     -- seats of this order. Elsewhere the address has to fit too, because two people of one company can share a name.
-    select x.id into found_id from academy_v2.participants x
+    select x.id, lower(x.email) into found_id, found_email from academy_v2.participants x
     where x.session_id = target.target_session and x.customer_id = customer and x.status not in ('cancelled', 'transferred')
       and lower(btrim(x.full_name)) = lower(btrim(person.full_name))
       and not exists (select 1 from academy_v2.sales_form_participants f where f.participant_id = x.id and f.request_id = p_request_id)
-      and (x.email is null or person.email is null or lower(x.email) = person.email
-        or (x.order_line_id = target.target_line and not exists (select 1 from academy_v2.sales_form_participants f where f.participant_id = x.id)))
+      and (x.email is null or person.email is null or lower(x.email) = person.email or x.order_line_id = target.target_line)
     order by coalesce(lower(x.email) = person.email, false) desc, x.created_at limit 1;
     if found_id is not null then
       already := already + 1;
+      -- A corrected address, or another person with this name. Operations compares, and the roster stays as it is.
+      if found_email <> person.email then other_email := other_email + 1; end if;
     else
       -- A roster holds each address once. Colleagues often give one shared address, so the next person joins without it.
       address := case when exists (
@@ -640,7 +651,7 @@ begin
     end if;
     update academy_v2.sales_form_participants set participant_id = found_id where request_id = p_request_id and position = person.position;
   end loop;
-  return jsonb_build_object('session_id', target.target_session, 'registered', registered, 'waitlisted', waitlisted, 'already', already, 'shared_email', shared);
+  return jsonb_build_object('session_id', target.target_session, 'registered', registered, 'waitlisted', waitlisted, 'already', already, 'shared_email', shared, 'other_email', other_email);
 end;
 $$;
 

@@ -25,7 +25,7 @@ export function SalesFormCheck({ preview, courses, customers, pending, answer, o
   const [customerId, setCustomerId] = useState(preview.customerId ?? '')
   const [courseId, setCourseId] = useState(preview.courseId ?? '')
   const [learningType, setLearningType] = useState<string>(alert.learningType)
-  const [startsOn, setStartsOn] = useState(alert.startsOn)
+  const [typedStart, setTypedStart] = useState(alert.startsOn)
   const lines = preview.orderLines.filter((line) => line.customerId === customerId)
   const fitting = lines.filter((line) => line.courseId === courseId)
   // Only an order of the same day is suggested. The registration of next month looks the same otherwise.
@@ -36,13 +36,16 @@ export function SalesFormCheck({ preview, courses, customers, pending, answer, o
   const known = preview.contacts.find((contact) => contact.customerId === customerId)
   // A question of the last save concerns the customer of that save, and no other one.
   const question = preview.question?.customerId === customerId ? preview.question : undefined
+  const colleague = question?.order?.courseId === courseId ? question.order.label : ''
   // An open order for the same course probably waits for these names, so then the person has to say which one it is.
   const [chosenTarget, setTarget] = useState('')
   const target = !isRegistration || !lines.length ? 'new' : chosenTarget || (fitting.length ? '' : 'new')
   const sessions = preview.sessions.filter((session) => session.courseId === courseId && session.learningType === learningType)
-  const sameDay = sessions.filter((session) => session.startsOn === startsOn)
+  const sameDay = sessions.filter((session) => session.startsOn === typedStart)
   const [chosenSession, setSession] = useState<string | null>(null)
   const sessionId = chosenSession !== null && (chosenSession === '' || sessions.some((session) => session.id === chosenSession)) ? chosenSession : sameDay.length === 1 ? sameDay[0].id : ''
+  // A chosen session sets the date. Without it, the date of the form is back.
+  const startsOn = sessions.find((session) => session.id === sessionId)?.startsOn ?? typedStart
   const [rows, setRows] = useState(() => (alert.participants.length ? alert.participants : [{ name: '', email: '' }]).map((person, key) => ({ ...person, key })))
   const closest = preview.closest.flatMap((id) => courses.find((course) => course.id === id) ?? [])
   const others = courses.filter((course) => !preview.closest.includes(course.id))
@@ -85,9 +88,9 @@ export function SalesFormCheck({ preview, courses, customers, pending, answer, o
       </fieldset> : <input type="hidden" name="target" value="new" />}
 
       <h3>Training</h3>
-      <p className="form-help">In the form: <strong>{alert.trainingTitle || 'no training named'}</strong>{alert.mode ? ` · ${alert.mode}` : ''}{alert.source ? ` · came from ${alert.source}` : ''}</p>
+      <p className="form-help">In the form: <strong>{alert.trainingTitle || 'no training named'}</strong>{alert.mode ? ` · ${alert.mode}` : ''}{alert.startsOn ? ` · starts ${formatCalendarDay(alert.startsOn, LONG_DATE)}` : ''}{alert.source ? ` · came from ${alert.source}` : ''}</p>
       {target === 'order' ? <>
-        <p className="form-help">The course and the dates come from the order.{alert.startsOn ? ` The form asks for ${formatCalendarDay(alert.startsOn, LONG_DATE)}.` : ''}</p>
+        <p className="form-help">The course and the dates come from the order.</p>
         {line?.startsOn && alert.startsOn && line.startsOn !== alert.startsOn ? <p className="td-warn" role="alert">The order starts on {formatCalendarDay(line.startsOn, LONG_DATE)}, the form asks for {formatCalendarDay(alert.startsOn, LONG_DATE)}. Save a new request when the customer wants another date.</p> : null}
       </> : <div className="field-grid field-grid-three">
         <label className="field"><span>Portal course</span><select name="course_id" value={courseId} onChange={(event) => { setCourseId(event.currentTarget.value); setSession(null) }} required>
@@ -100,8 +103,8 @@ export function SalesFormCheck({ preview, courses, customers, pending, answer, o
           <option value="">Choose</option>{Object.entries(TYPE_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
         {isRegistration ? <>
-          <label className="field"><span>Start date</span><input name="starts_on" type="date" value={startsOn} onChange={(event) => { setStartsOn(event.currentTarget.value); setSession(null) }} /></label>
-          <label className="field field-wide"><span>Session</span><select name="session_id" value={sessionId} onChange={(event) => { const next = event.currentTarget.value; setSession(next); setStartsOn(sessions.find((session) => session.id === next)?.startsOn ?? startsOn) }}><option value="">No session yet. Operations schedules it.</option>{sessions.map((session) => <option key={session.id} value={session.id}>{session.label}</option>)}</select></label>
+          <label className="field"><span>Start date</span><input name="starts_on" type="date" value={startsOn} onChange={(event) => { setTypedStart(event.currentTarget.value); setSession(null) }} /></label>
+          <label className="field field-wide"><span>Session</span><select name="session_id" value={sessionId} onChange={(event) => setSession(event.currentTarget.value)}><option value="">No session yet. Operations schedules it.</option>{sessions.map((session) => <option key={session.id} value={session.id}>{session.label}</option>)}</select></label>
         </> : <>
           <label className="field"><span>Number of participants</span><input name="participant_count" type="number" min={1} max={999} defaultValue={alert.participantCount ?? ''} /></label>
           <label className="field field-wide"><span>Preferred schedule</span><input name="preferred_schedule" defaultValue={alert.preferredSchedule} maxLength={300} /></label>
@@ -132,11 +135,11 @@ export function SalesFormCheck({ preview, courses, customers, pending, answer, o
       {question?.billing ? <fieldset className="form-choice form-spaced">
         <legend>This customer has other billing details on record</legend>
         <ul className="plain-list">{question.billing.map(({ field, stored }) => <li key={field}>{BILLING_LABELS[field]}{stored ? <>: <strong>{field === 'tax_classification' ? TAX_LABELS[stored as TaxClassification] ?? stored : stored}</strong></> : null}</li>)}</ul>
-        <label className="check-field"><input type="radio" name="billing_choice" value="keep" required /> <span>Keep these. The form fills only what is not on record yet.</span></label>
+        <label className="check-field"><input type="radio" name="billing_choice" value="keep" required /> <span>Keep these. The form adds what is missing, and nothing when it has another TIN.</span></label>
         <label className="check-field"><input type="radio" name="billing_choice" value="replace" required /> <span>Replace them with the details of this form.</span></label>
       </fieldset> : null}
-      {question?.order && target !== 'order' ? <fieldset className="form-choice form-spaced">
-        <legend>Do these names belong to {question.order}?</legend>
+      {colleague && target !== 'order' ? <fieldset className="form-choice form-spaced">
+        <legend>Do these names belong to {colleague}?</legend>
         <p className="form-help">If they do, leave this page and forward the email to that person, who adds the names to the order.</p>
         <label className="check-field"><input type="checkbox" name="confirmed_new" value="yes" required /> <span>No, this is a new request.</span></label>
       </fieldset> : null}

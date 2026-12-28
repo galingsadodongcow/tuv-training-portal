@@ -51,7 +51,8 @@ async function readOrSave(state: MailboxImportState, formData: FormData): Promis
   if (alert) {
     if (formData.get('intent') !== 'commit') return { ...await previewSalesForm(alert, message, profile), preview: null }
     const { message: reason, question } = await saveSalesForm(alert, message, formData)
-    // A question stays while the person answers the next one, as long as both concern the same customer.
+    // A question stays while the person answers the next one, as long as both concern the same customer. The check screen
+    // shows the one about an order only with the course that it was asked for.
     const asked = state.form?.question?.customerId === String(formData.get('customer_id') ?? '') ? state.form.question : undefined
     return { message: reason, preview: null, form: state.form ? { ...state.form, question: question ? { ...asked, ...question } : asked } : null }
   }

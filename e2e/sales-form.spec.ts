@@ -223,7 +223,7 @@ test('a registration for the order of a colleague asks first, and leaves the bil
   const [melis, rome] = await Promise.all([people.melis, people.rome].map((email) => signIn(browser, email)))
   const stamp = Date.now()
   const company = `Sample Cargo ${stamp}`
-  const registration = (name: string, tin: string) => alertFile({ type: 'Registration', company, title: 'HACCP Level 3 for Food Manufacturing Training', tin, people: [`${name} ${stamp}`], extra: ['Training start date: 02/01/2027'] })
+  const registration = (name: string, tin: string, day = '02/01/2027') => alertFile({ type: 'Registration', company, title: 'HACCP Level 3 for Food Manufacturing Training', tin, people: [`${name} ${stamp}`], extra: [`Training start date: ${day}`] })
 
   await readAlert(rome, registration('Juan Dela Cruz', '123-456-789-00000'))
   await rome.getByRole('button', { name: 'Save registration' }).click()
@@ -235,11 +235,25 @@ test('a registration for the order of a colleague asks first, and leaves the bil
   await expect(rome).toHaveURL(/\/sales\/orders\/[0-9a-f-]{36}/)
 
   // Melis does not see that order. The portal names it, and saves nothing before the answer.
-  await readAlert(melis, registration('Maria Santos', '999-456-789-00001'))
+  await readAlert(melis, registration('Maria Santos', '999-456-789-00001', '02/03/2027'))
   await expect(melis.getByRole('group', { name: 'What does this registration bring?' })).toHaveCount(0)
   await melis.getByLabel('Name of participant 1').fill(`Maria S. Santos ${stamp}`)
+  // A session sets the start date. Without the session, the date of the form is back.
+  const session = melis.locator('select[name="session_id"]')
+  await expect(session).toHaveValue('')
+  await session.selectOption({ label: 'Feb 1, 2027 · SES-00002' })
+  await expect(melis.locator('input[name="starts_on"]')).toHaveValue('2027-02-01')
+  await session.selectOption('')
+  await expect(melis.locator('input[name="starts_on"]')).toHaveValue('2027-02-03')
   await melis.getByRole('button', { name: 'Save registration' }).click()
   const question = melis.getByRole('group', { name: /^Do these names belong to ORD-\d{5} of Romely — Sales Supervisor\?$/ })
+  await expect(question).toBeVisible()
+  // The question belongs to this course. Another course gets its own check.
+  const course = melis.getByLabel('Portal course')
+  const chosen = await course.inputValue()
+  await course.selectOption('none')
+  await expect(question).toHaveCount(0)
+  await course.selectOption(chosen)
   await question.getByRole('checkbox', { name: 'No, this is a new request.' }).check()
 
   // A lost connection keeps the corrected check on the screen.

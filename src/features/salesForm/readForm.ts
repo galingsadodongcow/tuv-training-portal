@@ -9,8 +9,9 @@ export function readBilling(formData: FormData): { billing: BillingDetails; prob
   const classification = field('tax_classification')
   const known = Object.hasOwn(TAX_LABELS, classification) ? classification as TaxClassification : ''
   const { tin } = readTin(field('tin'))
-  // The TIN field also takes the whole number with its branch code at the end.
+  // The TIN field also takes the whole number with its branch code at the end. Then both fields have to agree.
   const branch = readTin(field('tin'), field('branch_code')).branch_code
+  const pasted = readTin(field('tin')).branch_code
   const billing: BillingDetails = {
     registered_name: field('registered_name').replace(/\s+/g, ' '), tin, branch_code: branch, tax_classification: known,
     tax_agency: known === 'vat_liable' ? '' : field('tax_agency'), tax_certificate_number: known === 'vat_liable' ? '' : field('tax_certificate_number'),
@@ -19,9 +20,10 @@ export function readBilling(formData: FormData): { billing: BillingDetails; prob
   const digits = field('tin').replace(/\D/g, '').length
   const problem = field('tin') && !tin || (digits > 9 && digits !== 14) ? 'Enter the TIN as nine digits, for example 123-456-789.'
     : field('branch_code') && !branch ? 'Enter the branch code as five digits, for example 00000.'
-      : billing.registered_name && (billing.registered_name.length < 2 || billing.registered_name.length > 200) ? 'Enter the registered business name in 2 to 200 characters.'
-        : billing.address.length > 500 || billing.city.length > 120 || billing.postal_code.length > 20 || billing.country.length > 80 || billing.tax_agency.length > 60 || billing.tax_certificate_number.length > 100 ? 'One billing field is too long.'
-          : ''
+      : pasted && branch !== pasted ? `The TIN ends with the branch code ${pasted}, and the branch code field says ${branch}. Correct one of them.`
+        : billing.registered_name && (billing.registered_name.length < 2 || billing.registered_name.length > 200) ? 'Enter the registered business name in 2 to 200 characters.'
+          : billing.address.length > 500 || billing.city.length > 120 || billing.postal_code.length > 20 || billing.country.length > 80 || billing.tax_agency.length > 60 || billing.tax_certificate_number.length > 100 ? 'One billing field is too long.'
+            : ''
   return { billing, problem }
 }
 

@@ -40,7 +40,7 @@ export async function registerFormNamesAction(formData: FormData) {
     const known = error && ['23514', '42501'].includes(error.code) && error.message.length <= 200
     redirect(`${page}?error=${encodeURIComponent(known ? `${error.message}.` : 'The names could not be added to the roster.')}`)
   }
-  const result = data as { session_id: string; registered: number; waitlisted: number; already: number; shared_email: number }
+  const result = data as { session_id: string; registered: number; waitlisted: number; already: number; shared_email: number; other_email: number }
   for (const path of [page, `/training/sessions/${result.session_id}`, '/participants', '/my-work', '/training']) revalidatePath(path)
   const names = (count: number) => `${count} ${count === 1 ? 'name' : 'names'}`
   const parts = [
@@ -49,5 +49,6 @@ export async function registerFormNamesAction(formData: FormData) {
     result.already ? `${names(result.already)} already on the roster` : '',
   ].filter(Boolean)
   const shared = result.shared_email ? ` ${result.shared_email} ${result.shared_email === 1 ? 'person shares' : 'people share'} an email with another participant. The roster holds each email once.` : ''
-  redirect(`${page}?message=${encodeURIComponent(`${parts.join(', ')}.${shared}`)}`)
+  const other = result.other_email ? ` ${result.other_email} ${result.other_email === 1 ? 'person is' : 'people are'} on the roster with another email than in the form. Compare them on the session page.` : ''
+  redirect(`${page}?message=${encodeURIComponent(`${parts.join(', ')}.${shared}${other}`)}`)
 }

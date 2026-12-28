@@ -87,8 +87,8 @@ export interface SalesFormQuestion {
   customerId: string
   /** Billing details on record that this form contradicts. The value is there for a person who may read it. */
   billing?: { field: keyof BillingDetails; stored: string | null }[]
-  /** The open order of a colleague for the same training, as "ORD-00001 of Name". */
-  order?: string
+  /** The open order of a colleague, as "ORD-00001 of Name". It belongs to the course of that save. */
+  order?: { courseId: string; label: string }
 }
 
 export interface StoredFormParticipant { position: number; full_name: string; email: string | null; participant_id: string | null }

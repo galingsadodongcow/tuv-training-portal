@@ -150,8 +150,11 @@ export async function saveSalesForm(alert: SalesFormAlert, message: OutlookEmail
       const stored = customerId ? (await supabase.from('customer_billing').select(fields.join(', ')).eq('customer_id', customerId).maybeSingle()).data as Partial<BillingDetails> | null : null
       return { message: 'Not saved yet. This customer has other billing details on record. Choose which ones to keep, then save again.', question: { customerId, billing: fields.map((field) => ({ field, stored: stored?.[field] ?? null })) } }
     }
-    const colleague = error?.code === '23514' ? /^A colleague has an open order for this training: (.+)$/.exec(error.message)?.[1] : undefined
-    if (colleague) return { message: 'Not saved yet. A colleague has an open order of this customer for the same training. Answer the question below, then save again.', question: { customerId, order: colleague } }
+    const colleague = error?.code === '23514' ? /^A colleague has an open order (for this training|of this customer): (.+)$/.exec(error.message) : null
+    if (colleague) return {
+      message: `Not saved yet. A colleague has an open order of this customer${colleague[1] === 'for this training' ? ' for the same training' : ''}. Answer the question above, then save again.`,
+      question: { customerId, order: { courseId: course, label: colleague[2] } },
+    }
     if (error?.code === '23514' && /^(This form request|This order|This company|The session|Only a registration|An e-learning|One billing field)/.test(error.message)) return { message: `${error.message}.` }
     if (error?.code === '42501') return { message: `${error.message}.` }
     if (error?.code === '23505') return { message: 'This form request is already in the portal.' }

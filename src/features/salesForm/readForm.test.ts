@@ -17,6 +17,8 @@ describe('billing fields', () => {
     expect(readBilling(form({ billing_tin: '123-456' })).problem).toContain('TIN')
     expect(readBilling(form({ billing_tin: '123-456-789-001' })).problem).toContain('TIN')
     expect(readBilling(form({ billing_tin: '123-456-789', billing_branch_code: '001' })).problem).toContain('branch code')
+    expect(readBilling(form({ billing_tin: '987-654-321-00012', billing_branch_code: '00000' })).problem).toBe('The TIN ends with the branch code 00012, and the branch code field says 00000. Correct one of them.')
+    expect(readBilling(form({ billing_tin: '987-654-321-00012', billing_branch_code: '00012' })).problem).toBe('')
     expect(readBilling(form({ billing_tax_classification: 'other' }))).toMatchObject({ problem: '', billing: { tax_classification: '', tin: '', branch_code: '' } })
   })
 })

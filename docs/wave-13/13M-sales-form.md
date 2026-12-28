@@ -9,12 +9,12 @@ Customers fill in one online form, "Request a Proposal" or "Register for a Train
 | Upload | Sales | "Import Outlook email" recognises an alert of the sales form next to webshop orders and enquiries |
 | Check | Sales | Shows customer, contact, course, date, names, food, other requests and billing details for correction. The person picks classroom or onsite, because the form does not tell them apart |
 | New or existing | Sales | A registration of a customer with an open order asks first: a new request, or names for that order. When a colleague holds the open order, the portal names the order and the colleague, and saves a new request only after a confirmation |
-| Known customer | Sales | Billing details on record stay until a person who reads them decides. The choice is "Keep", which still fills empty details, or "Replace". Anyone else saves the request, the record stays, and the lead tells the sales owner which details differ |
+| Known customer | Sales | Billing details on record stay until a person who reads them decides. The choice is "Keep", which still fills empty details, or "Replace". A form with another TIN is another company, so "Keep" then takes nothing and "Replace" takes everything. Anyone else saves the request, the record stays, and the lead tells the sales owner which details differ |
 | Owner | Portal | The code in the form link sets the owner. Without a known code the lead joins the open queue. Setup, Users holds the codes |
 | Lead | Portal | Source "Sales form". The same alert is saved once |
 | Quotation | Sales | A registration needs no Qualify step. Its quotation opens with the course, the seats, the approved list price and the matching public session. A proposal request stays a normal lead |
 | SAP number | Sales | Billing details sit on the customer. "Copy for Finance" copies the text without training details and records who copied it and when. Missing details are listed first |
-| Roster | Operations | One button on the order adds the checked names to the session. Names beyond the seats join the waiting list. A name that Operations entered by hand is not added twice. The list shows the state of each person on the roster, and a note when the session starts on another day than the form asks for |
+| Roster | Operations | One button on the order adds the checked names to the session. Names beyond the seats join the waiting list. A name that Operations entered by hand, or that an earlier form brought, is not added twice, and a note says when its email differs. The list shows the state of each person on the roster, and a note when the session starts on another day than the form asks for |
 
 A roster holds each email address once. When colleagues share one address, the first person keeps it, the others join without it, and the message says so.
 
@@ -24,8 +24,8 @@ A roster holds each email address once. When colleagues share one address, the f
 | --- | --- |
 | Request: course, date, counts, source | Every role that opens leads |
 | Participant names and emails, food, other requests | Sales owner of the lead and the cover, Sales Supervisor, Operations, Administrator |
-| TIN, branch, tax class, agency, certificate number |
-| Address of a new customer | Every role. The address also becomes the company address, which the customer page shows and the audit trail holds | Sales owner of a lead of this customer and the cover, Sales Supervisor, Administrator |
+| Billing details: registered name, TIN, branch, address, tax class, agency, certificate number | Sales owner of a lead of this customer and the cover, Sales Supervisor, Administrator |
+| Address of a new customer | Every role. This address also becomes the company address, which the customer page shows and the audit trail holds |
 
 The audit trail names the person, the time and the changed fields. It holds no tax number and no participant name of a form. The original email file is not stored.
 
