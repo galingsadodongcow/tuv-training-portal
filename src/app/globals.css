@@ -950,6 +950,7 @@ a.figure:hover { background: var(--tint); }
 .record-table tr[data-open] { cursor: pointer; }
 .record-table tr[data-current], .record-table tr[data-current]:hover { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--navy); }
 .record-table tr[data-current] .square-button { border-color: var(--navy); background: var(--navy); color: white; }
+.record-table tr[data-current] .table-link { color: var(--navy); }
 
 /* The record itself: next to the list where there is room, over it where there is none. */
 .record-panel { position: fixed; top: var(--topbar); right: 0; bottom: 0; z-index: 18; display: grid; align-content: start; gap: 18px; width: min(420px, 100vw); overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px 28px; border-left: 1px solid var(--border-control); background: white; box-shadow: var(--shadow); font-size: var(--text-sm); line-height: 1.5; }
