@@ -189,7 +189,21 @@ const ROW_COLUMNS = 'id, batch_id, row_number, external_id, payload, match_statu
 
 export async function getImportBatches(limit = 30): Promise<ImportBatch[]> {
   const supabase = await createClient()
-  return rows<ImportBatch>(await supabase.from('import_batches').select(BATCH_COLUMNS).order('created_at', { ascending: false }).limit(limit), 'Imports')
+  const found = rows<ImportBatch & { recorded: { count: number }[] }>(await supabase.from('import_batches').select(`${BATCH_COLUMNS}, recorded:import_rows(count)`).eq('recorded.applied', true).order('created_at', { ascending: false }).limit(limit), 'Imports')
+  return found.map((batch) => ({ ...batch, recorded_rows: batch.recorded?.[0]?.count ?? 0 }))
+}
+
+/** What is left to do in a read file: rows ready to record, and rows that wait for a person's decision or confirmation. */
+export async function getImportProgress(batchId: string): Promise<{ ready: number; waiting: number }> {
+  if (!/^[0-9a-f-]{36}$/i.test(batchId)) return { ready: 0, waiting: 0 }
+  const supabase = await createClient()
+  const left = () => supabase.from('import_rows').select('id', { count: 'exact', head: true }).eq('batch_id', batchId).eq('applied', false).eq('stale', false)
+  const [ready, decide, confirm] = await Promise.all([
+    left().or('match_status.eq.matched,and(match_status.in.(review,ambiguous),resolution.in.(confirm_mapping,select_record))'),
+    left().or('match_status.eq.review,and(match_status.eq.ambiguous,candidates.not.is.null)').is('resolution', null),
+    left().eq('match_status', 'deactivation'),
+  ])
+  return { ready: ready.count ?? 0, waiting: (decide.count ?? 0) + (confirm.count ?? 0) }
 }
 
 export async function getImportBatch(id: string, status: string | undefined, page: number, size: number, filter: { action?: string; flag?: string } = {}): Promise<{ batch: ImportBatch; rows: ImportBatchRow[]; total: number } | null> {

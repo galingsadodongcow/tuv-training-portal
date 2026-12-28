@@ -1,5 +1,5 @@
 export type MarketingKind = 'campaign' | 'social_post' | 'email' | 'design' | 'webshop' | 'other'
-export type MarketingStatus = 'new' | 'in_progress' | 'done' | 'declined' | 'cancelled'
+export type MarketingStatus = 'new' | 'in_progress' | 'awaiting_info' | 'done' | 'declined' | 'cancelled'
 
 export interface CourseWebshop {
   course_id: string

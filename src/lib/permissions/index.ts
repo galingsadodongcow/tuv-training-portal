@@ -270,6 +270,14 @@ export function canViewCampaigns(profile: { role: Role; is_marketing?: boolean }
   return canManageMarketingAs(profile) || profile.role === 'manager' || profile.role === 'auditor'
 }
 
+/**
+ * True when the person reads every quotation and order, so that a total over them is complete.
+ * A Sales account with the Marketing capability reads only its own, and Operations only the ones handed over.
+ */
+export function readsEveryOrder(profile: { role: Role; is_sales_supervisor?: boolean }): boolean {
+  return ['administrator', 'manager', 'auditor'].includes(profile.role) || (profile.role === 'sales' && Boolean(profile.is_sales_supervisor))
+}
+
 /** The data quality page is read only. Sales reads it only with the Marketing capability, for the Marketing findings. */
 export function canViewDataQuality(profile: { role: Role; is_marketing?: boolean; is_active?: boolean }): boolean {
   return profile.role !== 'sales' || canManageMarketingAs(profile)

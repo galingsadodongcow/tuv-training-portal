@@ -53,6 +53,8 @@ async function createSession(page: Page, date: string, trainer?: string): Promis
   await form.locator('input[name="ends_at"]').fill(`${date}T16:30`)
   await form.getByRole('button', { name: 'Create draft session' }).click()
   await expect(page.getByText('Session created as draft inventory.')).toBeVisible()
+  // The answer can show a moment before the address changes.
+  await expect(page).toHaveURL(/\/training\/sessions\/[0-9a-f-]{36}/)
   const number = (await page.locator('.breadcrumb span').last().innerText()).trim()
   return { id: new URL(page.url()).pathname.split('/').pop()!, number }
 }

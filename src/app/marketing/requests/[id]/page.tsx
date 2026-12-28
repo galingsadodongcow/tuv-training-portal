@@ -8,7 +8,7 @@ import { SubmitButton } from '@/components/ui/SubmitButton'
 import { currentManilaDate, formatCalendarDay } from '@/features/delivery/calendar'
 import { displaySessionNumber } from '@/features/delivery/rules'
 import { MarketingFrame, manilaTime } from '@/features/marketing/MarketingFrame'
-import { planRequestAction, stepRequestAction } from '@/features/marketing/opsActions'
+import { answerRequestAction, planRequestAction, stepRequestAction } from '@/features/marketing/opsActions'
 import { getCampaignOptions, getMarketingPeople, getRequest, hasMarketingOps } from '@/features/marketing/opsQueries'
 import { OPS_OPEN, OPS_STATUS_CLASS, OPS_STATUS_LABELS, ORIGIN_LABELS, type RequestActivity } from '@/features/marketing/opsTypes'
 import { displayRequestNumber, MARKETING_KINDS } from '@/features/marketing/rules'
@@ -21,7 +21,7 @@ export const metadata = { title: 'Marketing request' }
 
 const ACTIVITY: Record<string, string> = {
   created: 'Request created', assigned: 'Owner set', reassigned: 'Owner changed', unassigned: 'Owner removed', priority_changed: 'Priority changed', due_changed: 'Due date changed',
-  start: 'Work started', await: 'Waiting for information', complete: 'Completed', decline: 'Declined', verify: 'Completion verified', reopen: 'Reopened', cancel: 'Cancelled',
+  start: 'Work started', await: 'Waiting for information', complete: 'Completed', decline: 'Declined', verify: 'Completion verified', reopen: 'Reopened', cancel: 'Cancelled', answer: 'Information given', due_recalculated: 'Due date recalculated',
 }
 type Step = 'await' | 'complete' | 'decline' | 'verify' | 'reopen' | 'cancel'
 const STEP_TITLE: Record<Step, string> = { await: 'Wait for information', complete: 'Complete the request', decline: 'Decline the request', verify: 'Verify the completion', reopen: 'Reopen the request', cancel: 'Cancel the request' }
@@ -65,12 +65,18 @@ export default async function MarketingRequestPage({ params, searchParams }: { p
     ...(mayManage && open ? ['complete', 'decline'] as Step[] : []),
     ...(mayManage && request.status === 'done' && !request.verified_at ? ['verify'] as Step[] : []),
     ...(mayManage && !open ? ['reopen'] as Step[] : []),
-    ...((request.status === 'new' || request.status === 'awaiting_info' || (mayManage && request.status === 'in_progress')) && (mayManage || isRequester) ? ['cancel'] as Step[] : []),
+    ...((request.status === 'new' || request.status === 'awaiting_info' || (mayManage && request.status === 'in_progress')) && request.origin !== 'session_change' && (mayManage || isRequester) ? ['cancel'] as Step[] : []),
   ]
   const step = allowed.find((item) => item === query.step)
   const group = open ? dueGroup(request.needed_by, today) : null
   const hidden = (extra = '') => <><input type="hidden" name="return_to" value={`${path}${extra}`} /><input type="hidden" name="request_id" value={request.id} /><input type="hidden" name="version" value={request.version} /></>
-  const nextAction = request.status === 'new' ? (request.assigned_to ? 'Start the work.' : 'Give the request an owner.')
+  const answering = isRequester && request.status === 'awaiting_info'
+  // Marketing reads its own next step. Everybody else reads where the request stands and with whom.
+  const nextAction = !mayManage ? (answering ? 'Marketing needs information from you. Answer below.'
+    : request.status === 'new' || request.status === 'in_progress' ? 'With Marketing. Nothing to do for you.'
+    : request.status === 'awaiting_info' ? 'With the person who asked. Marketing waits for information.'
+    : request.status === 'done' ? 'Nothing. Marketing completed the request.' : request.status === 'declined' ? 'Nothing. Marketing declined the request, the reason is below.' : 'Nothing. The request is cancelled.')
+    : request.status === 'new' ? (request.assigned_to ? 'Start the work.' : 'Give the request an owner.')
     : request.status === 'in_progress' ? 'Do the work, then complete the request with what was done.'
     : request.status === 'awaiting_info' ? 'Waiting for information. Resume once it arrives.'
     : request.status === 'done' ? (request.verified_at ? 'Nothing. The completion is verified.' : 'A second look: verify the completion.') : 'Nothing. Reopen it if the work is needed after all.'
@@ -98,6 +104,12 @@ export default async function MarketingRequestPage({ params, searchParams }: { p
         {request.details ? <><h3>Details</h3><p className="preserve-lines">{request.details}</p></> : null}
         {request.response_note ? <><h3>Marketing note</h3><p className="preserve-lines">{request.response_note}</p></> : null}
         {request.completion_evidence ? <><h3>Completion evidence</h3><p className="preserve-lines">{request.completion_evidence}</p></> : null}
+
+        {answering ? <div className="setup-form"><h3>Answer Marketing</h3>
+          <ActionForm name="marketing-request-answer" action={answerRequestAction} className="workflow-form" aria-label="Answer Marketing">{hidden()}
+            <label className="field field-wide"><span>Your answer <small>Marketing reads this in the history and continues the work</small></span><textarea name="answer" rows={3} minLength={5} maxLength={1000} required /></label>
+            <SubmitButton>Send the answer</SubmitButton>
+          </ActionForm></div> : null}
 
         {step ? <div className="setup-form"><div className="section-heading"><h3>{STEP_TITLE[step]}</h3><Link className="button button-quiet button-small" href={path}>Cancel</Link></div>
           <ActionForm name={`marketing-request-${step}`} action={stepRequestAction} className="workflow-form" aria-label={STEP_TITLE[step]}>{hidden(`?step=${step}`)}<input type="hidden" name="step" value={step} />

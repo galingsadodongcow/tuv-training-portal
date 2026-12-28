@@ -1,5 +1,5 @@
 /**
- * Publication verification and reconciliation. The portal never reads Pimcore, Docebo or the webshop.
+ * Publication verification and reconciliation. The portal never reads PIMCore, Docebo or the webshop.
  * "Verified" always rests on evidence a person recorded or on an export file that was imported.
  */
 export type VerificationState = 'removal_required' | 'publication_discrepancy' | 'missing_reference' | 'pending_publication' | 'recorded_published' | 'verification_overdue' | 'partially_verified' | 'manually_verified' | 'externally_verified' | 'not_applicable'

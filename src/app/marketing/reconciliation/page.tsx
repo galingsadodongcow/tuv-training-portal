@@ -12,7 +12,7 @@ import { CHANGE_ACTION_LABELS, CHANGE_RESULT_LABELS, FLAG_LABELS, IMPORT_FIELDS,
 import { MarketingFrame, manilaTime } from '@/features/marketing/MarketingFrame'
 import { PendingDatabase } from '@/features/marketing/MarketingNav'
 import { importBatchAction, resolveImportRowAction, uploadImportAction } from '@/features/marketing/opsActions'
-import { getImportBatch, getImportBatches, getImportRow, getListings, getUnmatchedImportCourses, hasImportIntegrity, hasMarketingOps } from '@/features/marketing/opsQueries'
+import { getImportBatch, getImportBatches, getImportProgress, getImportRow, getListings, getUnmatchedImportCourses, hasImportIntegrity, hasMarketingOps } from '@/features/marketing/opsQueries'
 import { displayBatchNumber, type ImportBatchRow } from '@/features/marketing/opsTypes'
 import { getMarketingWorkspace } from '@/features/marketing/queries'
 import { RECONCILIATION_LABELS, RECONCILIATION_ORDER, RECONCILIATION_WORK, reconciliationClass, type ReconciliationClass } from '@/features/marketing/reconcile'
@@ -30,7 +30,7 @@ const CLASS_STATUS: Record<ReconciliationClass, string> = { removal_required: 'r
 const MATCHES: MatchStatus[] = ['matched', 'review', 'deactivation', 'unchanged', 'unmatched', 'ambiguous', 'duplicate', 'invalid']
 const MATCH_CLASS: Record<MatchStatus, string> = { matched: 'active', unchanged: 'completed', unmatched: 'pending', ambiguous: 'pending', duplicate: 'draft', invalid: 'rejected', review: 'pending', deactivation: 'rejected' }
 
-type Query = Partial<Record<'view' | 'q' | 'cls' | 'page' | 'batch' | 'match' | 'act' | 'flag' | 'row' | 'upload' | 'message' | 'error', string>>
+type Query = Partial<Record<'view' | 'q' | 'cls' | 'page' | 'batch' | 'match' | 'act' | 'flag' | 'row' | 'upload' | 'undo' | 'message' | 'error', string>>
 
 const day = (key: string) => formatCalendarDay(key, { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -39,15 +39,18 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
   if (!profile?.is_active) redirect('/')
   const [query, ops, delivery, marketing] = await Promise.all([searchParams, hasMarketingOps(), getDeliveryWorkspace(), getMarketingWorkspace()])
   const mayManage = ops && canManageMarketingAs(profile)
-  const view: View = query.batch ? 'imports' : VIEWS.includes(query.view as View) ? query.view as View : 'sessions'
+  const asked: View = query.batch ? 'imports' : VIEWS.includes(query.view as View) ? query.view as View : 'sessions'
+  // Only Marketing loads files. A typed address of the import view opens the sessions for everybody else.
+  const view: View = asked === 'imports' && ops && !mayManage ? 'sessions' : asked
   const integrity = ops && await hasImportIntegrity()
   const files = view === 'imports' && mayManage && integrity
   const ACTIONS = ['create', 'update', 'deactivate', 'none']
-  const [listings, unmatched, batches, batch, detail] = ops ? await Promise.all([
+  const [listings, unmatched, batches, batch, detail, progress] = ops ? await Promise.all([
     getListings(), getUnmatchedImportCourses(), files ? getImportBatches() : Promise.resolve([]),
     files && query.batch ? getImportBatch(query.batch, MATCHES.includes(query.match as MatchStatus) ? query.match : undefined, Math.max(1, Number(query.page) || 1), 50, { action: ACTIONS.includes(query.act ?? '') ? query.act : undefined, flag: query.flag && query.flag in FLAG_LABELS ? query.flag : undefined }) : Promise.resolve(null),
     files && query.batch && query.row ? getImportRow(query.batch, Number(query.row)) : Promise.resolve(null),
-  ]) : [{ sessions: [], courses: [] }, new Set<string>(), [], null, null]
+    files && query.batch ? getImportProgress(query.batch) : Promise.resolve({ ready: 0, waiting: 0 }),
+  ]) : [{ sessions: [], courses: [] }, new Set<string>(), [], null, null, { ready: 0, waiting: 0 }]
 
   const now = new Date().getTime()
   const course = new Map(delivery.courses.map((item) => [item.id, item]))
@@ -119,9 +122,9 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
       <Pager path={PATH} query={place} page={page} noun="courses" />
     </section>
   } else if (!ops) {
-    content = <><section className="workspace-section"><div className="section-heading"><div><h2>Import files</h2><p>Load a Pimcore product export first, then a Docebo session export.</p></div>{tabs}</div></section><PendingDatabase what="Reading export files, the row review and the import history need new tables." /></>
+    content = <><section className="workspace-section"><div className="section-heading"><div><h2>Import files</h2><p>Load a PIMCore product export first, then a Docebo session export.</p></div>{tabs}</div></section><PendingDatabase what="Reading export files, the row review and the import history need new tables." /></>
   } else if (!integrity) {
-    content = <><section className="workspace-section"><div className="section-heading"><div><h2>Import files</h2><p>Load a Pimcore product export first, then a Docebo session export.</p></div>{tabs}</div></section><PendingDatabase what="Reading and recording files is switched off until the import checks are in the database: three-state publication, partial verification and decisions on conflicting rows." /></>
+    content = <><section className="workspace-section"><div className="section-heading"><div><h2>Import files</h2><p>Load a PIMCore product export first, then a Docebo session export.</p></div>{tabs}</div></section><PendingDatabase what="Reading and recording files is switched off until the import checks are in the database: three-state publication, partial verification and decisions on conflicting rows." /></>
   } else {
     const uploading = query.upload === 'pimcore_products' || query.upload === 'docebo_sessions' ? query.upload as ImportKind : null
     const matchFilter = MATCHES.includes(query.match as MatchStatus) ? query.match as MatchStatus : ''
@@ -133,22 +136,22 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
     const current = Math.min(Math.max(1, Number(query.page) || 1), pages)
     const open = batch && batch.batch.status !== 'reverted'
     const ready = (row: ImportBatchRow) => !row.applied && !row.stale && (row.match_status === 'matched' || row.match_status === 'deactivation' || ((row.match_status === 'review' || row.match_status === 'ambiguous') && (row.resolution === 'confirm_mapping' || row.resolution === 'select_record')))
-    const proposed = (row: ImportBatchRow) => (row.changes ?? []).filter((change) => change.imported !== null && change.action !== 'compare' && change.action !== 'keep')
+    const proposed = (row: ImportBatchRow) => (row.changes ?? []).filter((change) => change.imported !== null && change.action !== 'compare' && change.action !== 'keep' && change.imported !== change.existing)
     const decisionLabel: Record<string, string> = { confirm_mapping: 'Mapping confirmed', select_record: 'Portal record chosen', keep_portal: 'Portal record kept', reject_match: 'Match rejected' }
     content = <>
       <section className="workspace-section" aria-labelledby="import-title">
-        <div className="section-heading"><div><h2 id="import-title">Import files</h2><p>Step 1: load the Pimcore product export, so that every course has its product. Step 2: load the Docebo session export. A file is read and compared first. Nothing is recorded until you choose the rows and press Record.</p></div>{tabs}</div>
+        <div className="section-heading"><div><h2 id="import-title">Import files</h2><p>Step 1: load the PIMCore product export, so that every course has its product. Step 2: load the Docebo session export. A file is read and compared first. Nothing is recorded until you choose the rows and press Record.</p></div>{tabs}</div>
         <div className="row-actions">
-          <Link className="button" href={listHref(PATH, { view: 'imports', upload: 'pimcore_products' })} scroll={false}>1. Load Pimcore products</Link>
+          <Link className="button" href={listHref(PATH, { view: 'imports', upload: 'pimcore_products' })} scroll={false}>1. Load PIMCore products</Link>
           <Link className="button button-secondary" href={listHref(PATH, { view: 'imports', upload: 'docebo_sessions' })} scroll={false}>2. Load Docebo sessions</Link>
-          <a className="button button-quiet" href={`${PATH}/file?template=pimcore_products`}>Pimcore template</a><a className="button button-quiet" href={`${PATH}/file?template=docebo_sessions`}>Docebo template</a>
+          <a className="button button-quiet" href={`${PATH}/file?template=pimcore_products`}>PIMCore template</a><a className="button button-quiet" href={`${PATH}/file?template=docebo_sessions`}>Docebo template</a>
         </div>
         {uploading ? <div className="setup-form"><div className="section-heading"><h3>Load {IMPORT_KIND_LABELS[uploading]}</h3><Link className="button button-quiet button-small" href={listHref(PATH, { view: 'imports' })}>Cancel</Link></div>
           <ActionForm name={`import-${uploading}`} action={uploadImportAction} className="workflow-form" aria-label={`Load ${IMPORT_KIND_LABELS[uploading]}`}><input type="hidden" name="return_to" value={listHref(PATH, { view: 'imports', upload: uploading })} /><input type="hidden" name="kind" value={uploading} />
             <label className="field"><span>CSV file <small>up to 5 MB and {MAX_IMPORT_ROWS.toLocaleString('en')} rows. In Excel choose Save as, CSV UTF-8.</small></span><input name="file" type="file" accept=".csv,text/csv,text/plain" required /></label>
             <p className="muted">Columns the import looks for: {IMPORT_FIELDS[uploading].map((field) => `${field.label}${field.required ? '' : ' (optional)'}`).join(', ')}.</p>
             <p className="muted">An empty cell counts as unknown. An empty publication cell never switches a live record off, and a row without a start time leaves the start time unverified.</p>
-            <details className="td-more-filters"><summary>My file uses other column names</summary><div className="field-grid field-grid-three">{IMPORT_FIELDS[uploading].map((field) => <label className="field" key={field.key}><span>{field.label} <small>column name in your file</small></span><input name={`column_${field.key}`} maxLength={80} placeholder={field.aliases[0]} /></label>)}</div></details>
+            <details className="form-more"><summary>My file uses other column names</summary><div className="field-grid field-grid-three">{IMPORT_FIELDS[uploading].map((field) => <label className="field" key={field.key}><span>{field.label} <small>column name in your file</small></span><input name={`column_${field.key}`} maxLength={80} placeholder={field.aliases[0]} /></label>)}</div></details>
             <SubmitButton pendingLabel="Reading…">Read file</SubmitButton></ActionForm></div> : null}
       </section>
 
@@ -182,9 +185,13 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
         <div className="section-heading"><div><h2 id="batch-title">{displayBatchNumber(batch.batch.batch_number)} · {IMPORT_KIND_LABELS[batch.batch.kind]}</h2>
           <p>{batch.batch.file_name} · {batch.batch.total_rows} {batch.batch.total_rows === 1 ? 'row' : 'rows'} · read {manilaTime(batch.batch.created_at)} · {batch.batch.status === 'previewed' ? 'not recorded yet' : batch.batch.status === 'applied' ? `recorded ${manilaTime(batch.batch.applied_at)}` : `rolled back ${manilaTime(batch.batch.reverted_at)}`}</p></div>
           <div className="row-actions">
-            {batch.batch.status === 'applied' ? <ActionForm name="import-revert" action={importBatchAction} aria-label="Roll back import"><input type="hidden" name="return_to" value={batchPath} /><input type="hidden" name="batch_id" value={batch.batch.id} /><SubmitButton className="button-secondary" name="step" value="revert">Roll back this import</SubmitButton></ActionForm> : null}
+            {batch.batch.status === 'applied' && query.undo !== '1' ? <Link className="button button-secondary" href={listHref(PATH, { ...batchQuery, undo: '1' })} scroll={false}>Roll back this import</Link> : null}
             {rejected ? <a className="button button-secondary" href={`${PATH}/file?rejected=${batch.batch.id}`}>Download {rejected} rows not recorded</a> : null}
           </div></div>
+        {batch.batch.status === 'applied' && query.undo === '1' ? <div className="setup-form"><h3>Roll back {displayBatchNumber(batch.batch.batch_number)}?</h3>
+          <p>Each record this import wrote goes back to what the portal held before. A record that changed after the import stays as it is. To record the file again, load the file again.</p>
+          <ActionForm name="import-revert" action={importBatchAction} aria-label="Roll back import"><input type="hidden" name="return_to" value={batchPath} /><input type="hidden" name="batch_id" value={batch.batch.id} />
+            <div className="row-actions"><SubmitButton name="step" value="revert" pendingLabel="Rolling back…">Yes, roll back</SubmitButton><Link className="button button-quiet" href={batchPath} scroll={false}>Keep the import</Link></div></ActionForm></div> : null}
         <dl className="summary-line" aria-label="Preview summary">{SUMMARY_KEYS.map((key) => <div key={key} className={`summary-item${(summary[key] ?? 0) === 0 ? ' summary-item-empty' : ''}`}><dt>{SUMMARY_LABELS[key]}</dt><dd><strong>{summary[key] ?? (key === 'total' ? batch.batch.total_rows : 0)}</strong></dd></div>)}</dl>
         <nav className="summary-line" aria-label="Rows by result">
           <Link href={listHref(PATH, { batch: batch.batch.id })} className={`summary-item${matchFilter || query.act || query.flag ? '' : ' summary-item-active'}`} scroll={false}><strong>{batch.batch.total_rows}</strong> rows</Link>
@@ -198,13 +205,14 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
           <div className="table-wrap"><table className="stack-table marketing-table" aria-label="Rows of the file"><thead><tr>{open ? <th scope="col">Tick</th> : null}<th scope="col">Row</th><th scope="col">External ID</th><th scope="col">Proposed change</th><th scope="col">Result</th><th scope="col">Message</th><th scope="col">Detail</th></tr></thead><tbody>{batch.rows.map((row) => <tr key={row.id}>
             {open ? <td data-label="Tick">{ready(row) ? <input type="checkbox" name="row" value={row.id} aria-label={`Tick row ${row.row_number}`} /> : <span className="muted">{row.applied ? 'Recorded' : '—'}</span>}</td> : null}
             <td data-label="Row">{row.row_number}</td><td data-label="External ID">{row.external_id ? <span className="code">{row.external_id}</span> : <span className="muted">None</span>}</td>
-            <td data-label="Proposed change">{proposed(row).length ? proposed(row).map((change) => <span className="cell-subtitle" key={change.field}>{VERIFICATION_FIELD_LABELS[change.field] ?? change.field}: {change.existing ?? 'nothing'} → {change.action === 'switch_off' ? 'not live' : change.imported}</span>)
+            <td data-label="Proposed change">{row.match_status === 'unchanged' ? <span className="muted">No change</span> : proposed(row).length ? proposed(row).map((change) => <span className="cell-subtitle" key={change.field}>{VERIFICATION_FIELD_LABELS[change.field] ?? change.field}: {change.existing ?? 'nothing'} → {change.action === 'switch_off' ? 'not live' : change.imported}</span>)
               : row.changes?.length ? <span className="muted">No change</span> : Object.entries(row.payload).filter(([, value]) => value !== null && value !== '').map(([key, value]) => <span className="cell-subtitle" key={key}>{key.replace(/_/g, ' ')}: {String(value)}</span>)}
               {row.flags.length ? <span className="cell-subtitle">{row.flags.map((flag) => FLAG_LABELS[flag] ?? flag).join(', ')}</span> : null}</td>
             <td data-label="Result"><span className={`workflow-status status-${MATCH_CLASS[row.match_status]}`}>{MATCH_LABELS[row.match_status]}</span>{row.applied ? <span className="cell-subtitle">Recorded{row.revert_note ? `. ${row.revert_note}` : ''}</span> : null}{row.stale ? <span className="cell-subtitle cell-urgent">Out of date</span> : null}{row.resolution ? <span className="cell-subtitle">{decisionLabel[row.resolution]}</span> : null}</td>
             <td data-label="Message">{row.message ?? <span className="muted">—</span>}</td>
             <td data-label="Detail">{row.changes?.length || row.candidates?.length ? <Link className="table-link" href={listHref(PATH, { ...batchQuery, row: String(row.id) })} scroll={false} aria-label={`${!row.applied && !row.resolution && (row.match_status === 'review' || (row.match_status === 'ambiguous' && row.candidates?.length)) ? 'Decide' : 'Compare'} row ${row.row_number}`}>{!row.applied && !row.resolution && (row.match_status === 'review' || (row.match_status === 'ambiguous' && row.candidates?.length)) ? 'Decide' : 'Compare'}</Link> : <span className="muted">—</span>}</td></tr>)}</tbody></table></div>
-          {open ? <div className="row-actions">
+          {open && progress.ready + progress.waiting === 0 ? <p className="muted">Nothing is left to record from this file.</p> : null}
+          {open && progress.ready + progress.waiting > 0 ? <div className="row-actions">
             {(summary.deactivation ?? 0) > 0 ? <label className="check"><input type="checkbox" name="confirm_deactivations" value="yes" /> <span>I confirm: switch off the live records this file shows as not published ({summary.deactivation}).</span></label> : null}
             <SubmitButton name="step" value="apply_ticked" pendingLabel="Recording…">Record ticked rows</SubmitButton>
             <SubmitButton className="button-secondary" name="step" value="apply" pendingLabel="Recording…">Record all ready rows</SubmitButton>
@@ -219,7 +227,7 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
         {batches.length === 0 ? <EmptyState>No file has been loaded yet.</EmptyState> : <div className="table-wrap"><table className="stack-table" aria-label="Loaded files"><thead><tr><th scope="col">Import</th><th scope="col">File</th><th scope="col">Read</th><th scope="col">Rows</th><th scope="col">Status</th></tr></thead><tbody>{batches.map((item) => <tr key={item.id}>
           <td data-label="Import"><Link className="code table-link" href={listHref(PATH, { batch: item.id })}>{displayBatchNumber(item.batch_number)}</Link><span className="cell-subtitle">{IMPORT_KIND_LABELS[item.kind]}</span></td>
           <td data-label="File">{item.file_name}</td><td data-label="Read">{manilaTime(item.created_at)}</td>
-          <td data-label="Rows">{item.total_rows}<span className="cell-subtitle">{item.summary.matched ?? 0} ready, {item.summary.unchanged ?? 0} already on record, {(item.summary.review ?? 0) + (item.summary.deactivation ?? 0)} for a decision, {(item.summary.unmatched ?? 0) + (item.summary.ambiguous ?? 0) + (item.summary.duplicate ?? 0) + (item.summary.invalid ?? 0)} not recorded</span></td>
+          <td data-label="Rows">{item.total_rows}<span className="cell-subtitle">{item.status === 'previewed' ? `${item.summary.matched ?? 0} ready` : `${item.recorded_rows ?? 0} ${item.status === 'applied' ? 'recorded' : 'rolled back'}`}, {item.summary.unchanged ?? 0} already on record, {(item.summary.review ?? 0) + (item.summary.deactivation ?? 0)} for a decision, {(item.summary.unmatched ?? 0) + (item.summary.ambiguous ?? 0) + (item.summary.duplicate ?? 0) + (item.summary.invalid ?? 0)} not recorded</span></td>
           <td data-label="Status">{item.status === 'previewed' ? 'Read, not recorded' : item.status === 'applied' ? 'Recorded' : 'Rolled back'}</td></tr>)}</tbody></table></div>}
       </section>
     </>

@@ -21,12 +21,12 @@ import { listingCheck, VERIFIED_STATES } from '@/features/marketing/listingCheck
 import { manilaTime } from '@/features/marketing/MarketingFrame'
 import { getCampaigns, getListings, getOpenRequests, hasMarketingOps } from '@/features/marketing/opsQueries'
 import type { VerificationState } from '@/features/marketing/reconcile'
-import { CHANGE_LABELS, changeCounts, FOCUS, FOCUS_LABELS, todayItems, type Focus, type TodayRequest } from '@/features/marketing/today'
+import { CHANGE_LABELS, changeCounts, FOCUS, FOCUS_LABELS, FOCUS_ONE, todayItems, type Focus, type TodayRequest } from '@/features/marketing/today'
 import { getMarketingChanges, recordMarketingVisit } from '@/features/marketing/todayQueries'
 import { getMarketingSettings } from '@/features/marketing/settingsQueries'
 import { CAPACITY_LABELS, PROMOTION_QUEUE, URGENCY_LABELS, URGENCY_ORDER, type CapacityStatus, type PromotionUrgency } from '@/features/marketing/priority'
 import { getMarketingWorkspace } from '@/features/marketing/queries'
-import { displayRequestNumber, isOpenRequest, MARKETING_KINDS, MARKETING_STATUS_LABELS, WEBSHOP_GAP_LABELS, type WebshopGap } from '@/features/marketing/rules'
+import { actionQueueHref, displayRequestNumber, isOpenRequest, MARKETING_KINDS, MARKETING_STATUS_LABELS, WEBSHOP_GAP_LABELS, type WebshopGap } from '@/features/marketing/rules'
 import type { MarketingKind, MarketingRequest } from '@/features/marketing/types'
 import { daysBetween, dueText, ENROLLMENT_LABELS, marketingRows, marketingTab, matchesEnrollmentView, matchesRequestView, matchesWebshopView, MISSING_FACT_LABELS, planWeeks, REQUEST_VIEWS, type EnrollmentState, type MarketingRow, type MarketingTab, type MissingFact, type RequestView } from '@/features/marketing/workspace'
 import { getCurrentProfile } from '@/lib/auth/profile'
@@ -66,6 +66,9 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 export default async function MarketingPage({ searchParams }: { searchParams: Promise<Query> }) {
   const profile = await getCurrentProfile()
   if (!profile?.is_active) redirect('/')
+  // One queue: with owners and due dates in the database, every link to the first queue opens the action queue.
+  const asked = await searchParams
+  if (marketingTab(asked.tab) === 'queue' && await hasMarketingOps()) redirect(actionQueueHref(asked))
   const [delivery, marketing, query, ops] = await Promise.all([getDeliveryWorkspace(), getMarketingWorkspace(), searchParams, hasMarketingOps()])
   const mayManage = canManageMarketingAs(profile)
   const mayRequest = canRequestMarketing(profile.role)
@@ -81,7 +84,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
   // The address of this view with its filters. Saves return here.
   const place: Query = { tab: tab === 'overview' ? undefined : tab, q: query.q, gap: query.gap, month: query.month, state: query.state, view: query.view, kind: query.kind, source: query.source, cls: query.cls, urg: query.urg, cap: query.cap, wait: query.wait, within: query.within, from: query.from, sort: query.sort, dir: query.dir, page: query.page }
   const here = listHref(PATH, place)
-  const to = (key: MarketingTab, changes: Query = {}) => listHref(PATH, { tab: key === 'overview' ? undefined : key, ...changes })
+  const to = (key: MarketingTab, changes: Query = {}) => key === 'queue' && ops ? actionQueueHref(changes) : listHref(PATH, { tab: key === 'overview' ? undefined : key, ...changes })
   const hidden = (extra: Query = {}) => <input type="hidden" name="return_to" value={listHref(PATH, { ...place, ...extra })} />
   const formShell = (title: string, form: ReactNode) => <div className="setup-form"><div className="section-heading"><h3>{title}</h3><Link className="button button-quiet button-small" href={here}>Cancel</Link></div>{form}</div>
 
@@ -116,7 +119,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
     // The most urgent line of the open list.
     const start = page.page === 1 ? page.rows[0] : undefined
     const changes = visit.since ? await getMarketingChanges(visit.since) : []
-    const item = (label: string, value: number, href: string, urgent = false) => <Link key={label} href={href} className={`summary-item${value === 0 ? ' summary-item-empty' : urgent ? ' summary-item-urgent' : ''}`}><strong>{value}</strong> {label}</Link>
+    const item = (label: string, value: number, href: string, urgent = false, one = label) => <Link key={label} href={href} className={`summary-item${value === 0 ? ' summary-item-empty' : urgent ? ' summary-item-urgent' : ''}`}><strong>{value}</strong> {value === 1 ? one : label}</Link>
     const requestsTo = (view: string) => ops ? listHref('/marketing/requests', { view }) : to('queue', { view: view === 'today' || view === 'week' ? undefined : view })
     const due = (from: number, until: number) => requests.filter((request) => { const days = daysBetween(today, request.needed_by); return days >= from && days <= until }).length
     const verificationCount = (test: (state: VerificationState) => boolean) => [...checks.values()].filter((check) => check.state !== 'not_applicable' && test(check.state)).length
@@ -125,7 +128,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
         <h2 id="first-title" className="sr-only">Do first</h2>
         <FocusBox
           label="Work by kind"
-          figures={[{ key: 'all', label: 'in all', value: items.length, href: to('overview'), current: !focus }, ...FOCUS.map((key) => ({ key, label: FOCUS_LABELS[key], value: items.filter((entry) => entry.focus === key).length, href: to('overview', { focus: key }), current: focus === key }))]}
+          figures={[{ key: 'all', label: 'in all', value: items.length, href: to('overview'), current: !focus }, ...FOCUS.map((key) => { const value = items.filter((entry) => entry.focus === key).length; return { key, label: value === 1 ? FOCUS_ONE[key] : FOCUS_LABELS[key], value, href: to('overview', { focus: key }), current: focus === key } })]}
           first={start ? { title: 'Start here', what: start.record, context: start.title, why: `${start.todo}. ${start.why}`, action: start.action, href: start.href } : undefined}
         />
         {page.total ? <div className="table-wrap"><table className="stack-table marketing-table" aria-label="Do first"><thead><tr><th scope="col">What to do</th><th scope="col">Record</th><th scope="col">Why</th><th scope="col">When</th><th scope="col">Open</th></tr></thead><tbody>{page.rows.map((entry) => <tr key={entry.key}>
@@ -164,10 +167,10 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
             {item('with a waitlist', rows.filter((row) => matchesEnrollmentView(row, { waitlist: true })).length, to('enrollment', { wait: '1' }))}
           </nav>
           <nav className="summary-line" aria-label="Webshop work"><span className="count-label">Webshop</span>
-            {item('sessions to take off', gapCount('remove'), to('webshop', { gap: 'remove' }), true)}
-            {item('date changes to copy', gapCount('dates'), to('webshop', { gap: 'dates' }), true)}
-            {item('sessions to list on Docebo', gapCount('listing'), to('webshop', { gap: 'listing' }))}
-            {item('courses without a live PIMCore product', productsNotLive, to('products', { state: 'notlive' }))}
+            {item('sessions to take off', gapCount('remove'), to('webshop', { gap: 'remove' }), true, 'session to take off')}
+            {item('date changes to copy', gapCount('dates'), to('webshop', { gap: 'dates' }), true, 'date change to copy')}
+            {item('sessions to list on Docebo', gapCount('listing'), to('webshop', { gap: 'listing' }), false, 'session to list on Docebo')}
+            {item('courses without a live PIMCore product', productsNotLive, to('products', { state: 'notlive' }), false, 'course without a live PIMCore product')}
           </nav>
           {ops ? <nav className="summary-line" aria-label="Verification"><span className="count-label">Verification</span>
             {item('with an open difference', verificationCount((state) => state === 'publication_discrepancy'), '/marketing/verification?state=publication_discrepancy', true)}
@@ -175,9 +178,9 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
             {item('without a verified Docebo listing', verificationCount((state) => !VERIFIED_STATES.includes(state)), '/marketing/verification?state=unverified')}
           </nav> : null}
           <nav className="summary-line" aria-label="Missing information"><span className="count-label">Missing facts</span>
-            {item('sessions whose course has no webshop page', sessionsMissing('url'), to('webshop', { gap: 'url' }))}
-            {item('sessions without a final seminar number', sessionsMissing('seminar'), to('webshop', { gap: 'seminar' }))}
-            {item('sessions without a standard price', sessionsMissing('price'), to('webshop', { gap: 'price' }))}
+            {item('sessions whose course has no webshop page', sessionsMissing('url'), to('webshop', { gap: 'url' }), false, 'session whose course has no webshop page')}
+            {item('sessions without a final seminar number', sessionsMissing('seminar'), to('webshop', { gap: 'seminar' }), false, 'session without a final seminar number')}
+            {item('sessions without a standard price', sessionsMissing('price'), to('webshop', { gap: 'price' }), false, 'session without a standard price')}
           </nav>
         </div>
       </section>
@@ -278,7 +281,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
     const editing = mayManage ? rows.find((row) => row.session.id === query.edit) : undefined
     const sortProps = { path: PATH, query: place, state }
     const summary = [
-      { label: 'sessions', value: webshopCount(scope), gap: undefined as string | undefined },
+      { label: webshopCount(scope) === 1 ? 'session' : 'sessions', value: webshopCount(scope), gap: undefined as string | undefined },
       { label: 'recorded live', value: webshopCount({ ...scope, gap: 'ready' }), gap: 'ready' },
       { label: 'need work', value: webshopCount({ ...scope, gap: 'any' }), gap: 'any' },
       ...GAPS.map((key) => ({ label: WEBSHOP_GAP_LABELS[key].charAt(0).toLowerCase() + WEBSHOP_GAP_LABELS[key].slice(1), value: webshopCount({ ...scope, gap: key }), gap: key as string })),
@@ -288,7 +291,8 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
       {editing ? formShell(`Docebo listing for ${displaySessionNumber(editing.session.session_number)}`, <ActionForm name="marketing-listing" action={saveListingAction} className="workflow-form" aria-label="Record Docebo listing">{hidden({ edit: editing.session.id })}
         <input type="hidden" name="session_id" value={editing.session.id} />
         <p className="muted">{editing.title} · {day(editing.dateKey)} · {modeLabel(editing.session.learning_type)} · {editing.venue}{editing.webshopUrl ? <> · <a className="table-link" href={editing.webshopUrl} target="_blank" rel="noreferrer">Webshop page</a></> : null}</p>
-        {editing.changeRequest ? <p className="muted"><strong>Changed on the calendar:</strong> {editing.changeRequest.details}</p> : null}
+        {editing.changeRequest ? editing.gaps.some((gap) => gap !== 'product') || !editing.listingLive ? <p className="muted"><strong>Changed on the calendar:</strong> {editing.changeRequest.details}</p>
+          : <p className="muted">This listing agrees with the calendar. {ops ? <Link className="table-link" href={`/marketing/requests/${editing.changeRequest.id}`}>Complete {displayRequestNumber(editing.changeRequest.request_number)}</Link> : `Complete ${displayRequestNumber(editing.changeRequest.request_number)}`} to close the work.</p> : null}
         <div className="field-grid field-grid-three"><label className="field"><span>Docebo session ID</span><input name="docebo_id" maxLength={80} defaultValue={editing.doceboId ?? ''} /></label></div>
         <div className="row-actions">
           {editing.gaps.includes('remove') ? <SubmitButton name="is_live" value="false">Mark removed</SubmitButton>
@@ -382,7 +386,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
     content = <section className="workspace-section" aria-labelledby="enrollment-title">
       <div className="section-heading"><div><h2 id="enrollment-title">Upcoming public sessions</h2><p>Promotion urgency comes from the days to the start while confirmed seats are below the session’s minimum. Capacity comes from confirmed seats against the seats of the session. The two are separate, and each row gives its reason.</p></div></div>
       <nav className="summary-line" aria-label="Enrollment counts">
-        <Link href={listHref(PATH, { tab: 'enrollment', q: query.q, within: query.within })} className={`summary-item${cls ? '' : ' summary-item-active'}`} aria-current={cls ? undefined : 'true'} scroll={false}><strong>{inWindow.length}</strong> sessions</Link>
+        <Link href={listHref(PATH, { tab: 'enrollment', q: query.q, within: query.within })} className={`summary-item${cls ? '' : ' summary-item-active'}`} aria-current={cls ? undefined : 'true'} scroll={false}><strong>{inWindow.length}</strong> {inWindow.length === 1 ? 'session' : 'sessions'}</Link>
         {STATES.map((key) => { const value = inWindow.filter((row) => row.enrollment.state === key).length; return <Link key={key} href={listHref(PATH, { tab: 'enrollment', q: query.q, within: query.within, cls: key })} className={`summary-item${cls === key ? ' summary-item-active' : ''}${value === 0 ? ' summary-item-empty' : ''}`} aria-current={cls === key ? 'true' : undefined} scroll={false}><strong>{value}</strong> {ENROLLMENT_LABELS[key].toLowerCase()}</Link> })}
       </nav>
       <nav className="summary-line" aria-label="Promotion urgency">

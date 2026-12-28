@@ -1,5 +1,5 @@
 /**
- * Reading export files from Pimcore (products) and Docebo (sessions) and matching their rows to portal records.
+ * Reading export files from PIMCore (products) and Docebo (sessions) and matching their rows to portal records.
  * Nothing here writes. A match result is stored as a preview first. Products come before sessions,
  * because a session row is matched through its product.
  *
@@ -11,7 +11,7 @@
 export type ImportKind = 'pimcore_products' | 'docebo_sessions'
 export type MatchStatus = 'matched' | 'unchanged' | 'unmatched' | 'ambiguous' | 'duplicate' | 'invalid' | 'review' | 'deactivation'
 
-export const IMPORT_KIND_LABELS: Record<ImportKind, string> = { pimcore_products: 'Pimcore products', docebo_sessions: 'Docebo sessions' }
+export const IMPORT_KIND_LABELS: Record<ImportKind, string> = { pimcore_products: 'PIMCore products', docebo_sessions: 'Docebo sessions' }
 export const MATCH_LABELS: Record<MatchStatus, string> = {
   matched: 'Matched, ready to record', unchanged: 'Already on record', unmatched: 'No portal record found', ambiguous: 'More than one portal record fits', duplicate: 'Repeated in the file', invalid: 'Row not usable',
   review: 'Differs from the portal, needs a decision', deactivation: 'Would switch a live record off',
@@ -21,7 +21,7 @@ export interface ImportField { key: string; label: string; required: boolean; al
 
 export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
   pimcore_products: [
-    { key: 'product_id', label: 'Pimcore product ID', required: true, aliases: ['product id', 'pimcore id', 'id', 'object id'], example: '31732' },
+    { key: 'product_id', label: 'PIMCore product ID', required: true, aliases: ['product id', 'pimcore id', 'id', 'object id'], example: '31732' },
     { key: 'course_code', label: 'Course code or seminar number', required: true, aliases: ['course code', 'seminar number', 'seminar no', 'sku', 'code', 'product code'], example: 'PH-C00-SAMPLE-AW' },
     { key: 'title', label: 'Title', required: false, aliases: ['title', 'name', 'product name', 'course title'], example: 'Sample Awareness Course' },
     { key: 'published', label: 'Published', required: false, aliases: ['published', 'is published', 'status', 'active', 'live'], example: 'yes' },
@@ -30,7 +30,7 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
   ],
   docebo_sessions: [
     { key: 'session_id', label: 'Docebo session ID', required: true, aliases: ['session id', 'docebo id', 'id', 'session code', 'ilt session id'], example: 'D-20001' },
-    { key: 'course_code', label: 'Course code, seminar number or Pimcore product ID', required: true, aliases: ['course code', 'seminar number', 'seminar no', 'product id', 'pimcore id', 'sku', 'code'], example: 'PH-C00-SAMPLE-AW' },
+    { key: 'course_code', label: 'Course code, seminar number or PIMCore product ID', required: true, aliases: ['course code', 'seminar number', 'seminar no', 'product id', 'pimcore id', 'sku', 'code'], example: 'PH-C00-SAMPLE-AW' },
     { key: 'start_date', label: 'Start date (YYYY-MM-DD)', required: true, aliases: ['start date', 'date', 'session date', 'starts', 'start'], example: '2027-03-15' },
     { key: 'start_time', label: 'Start time (HH:MM, Philippine time)', required: false, aliases: ['start time', 'time'], example: '09:00' },
     { key: 'end_time', label: 'End time (HH:MM, Philippine time)', required: false, aliases: ['end time', 'finish time', 'ends'], example: '17:00' },
@@ -156,7 +156,7 @@ export function deliveryMode(value: string): 'classroom' | 'virtual' | 'onsite' 
 export type VerificationField = 'course_identity' | 'external_product_id' | 'external_session_id' | 'training_date' | 'start_time' | 'end_time' | 'delivery_mode' | 'publication_status' | 'venue' | 'price' | 'webshop_url'
 
 export const VERIFICATION_FIELD_LABELS: Record<VerificationField, string> = {
-  course_identity: 'Course', external_product_id: 'Pimcore product ID', external_session_id: 'Docebo session ID', training_date: 'Training date', start_time: 'Start time', end_time: 'End time',
+  course_identity: 'Course', external_product_id: 'PIMCore product ID', external_session_id: 'Docebo session ID', training_date: 'Training date', start_time: 'Start time', end_time: 'End time',
   delivery_mode: 'Delivery mode', publication_status: 'Publication status', venue: 'Venue', price: 'Price', webshop_url: 'Webshop address',
 }
 
@@ -212,7 +212,7 @@ export interface ImportRow {
 }
 
 export interface PortalCourse { id: string; code: string; title: string; pimcore_id: string | null; product_live: boolean; prices: { learning_type: string; unit_price: number; currency: string }[] }
-export interface PortalSession { id: string; session_number: number; course_id: string; learning_type: string; date: string; starts_at: string; ends_at?: string; docebo_id: string | null; listing_live: boolean; listed_starts_at?: string | null; open: boolean }
+export interface PortalSession { id: string; session_number: number; course_id: string; learning_type: string; date: string; starts_at: string; ends_at?: string; docebo_id: string | null; listing_live: boolean; listed_starts_at?: string | null; webshop_url?: string | null; venue?: string | null; open: boolean }
 
 const key = (value: string) => value.trim().toLowerCase()
 const at = (cells: string[], columns: Record<string, number>, field: string) => columns[field] === undefined ? '' : cells[columns[field]] ?? ''
@@ -339,7 +339,7 @@ export function matchSessions(rows: string[][], columns: Record<string, number>,
     if (seenListing.has(key(listingId))) return plain('duplicate', `Session ID ${listingId} is also in row ${seenListing.get(key(listingId))}.`)
     seenListing.set(key(listingId), row_number)
     const found = courseByKey.get(key(code)) ?? []
-    if (!found.length) return plain('unmatched', `No portal course has the code or product ID ${code}. Import the Pimcore products first.`)
+    if (!found.length) return plain('unmatched', `No portal course has the code or product ID ${code}. Import the PIMCore products first.`)
     if (found.length > 1) return plain('ambiguous', `${found.length} portal courses fit ${code}. Correct the code in the file.`)
     const course = found[0]
     const onDate = sessions.filter((session) => session.course_id === course.id && session.date === date)
@@ -363,12 +363,13 @@ export function matchSessions(rows: string[][], columns: Record<string, number>,
     review.add({ field: 'training_date', existing: session.date, imported: date, action: 'compare', result: 'ok', risk: 'low' })
     const portalStart = manilaClock(session.starts_at)
     let listed: string | null = null
+    const onRecord = (iso: string) => Boolean(session.listed_starts_at) && Date.parse(session.listed_starts_at as string) === Date.parse(iso)
     if (!time) review.add({ field: 'start_time', existing: portalStart, imported: null, action: 'keep', result: 'missing', risk: 'low' }, 'missing_info', 'The file has no start time. The start time stays unverified.')
     else {
       listed = new Date(`${date}T${time.padStart(5, '0')}:00+08:00`).toISOString()
       payload.starts_at = listed
       if (Date.parse(listed) !== Date.parse(session.starts_at)) review.add({ field: 'start_time', existing: portalStart, imported: time.padStart(5, '0'), action: 'record', result: 'conflict', risk: 'high' }, 'conflict_time', `Start time differs: file ${time.padStart(5, '0')}, portal ${portalStart}.`)
-      else review.add({ field: 'start_time', existing: portalStart, imported: time.padStart(5, '0'), action: 'record', result: 'ok', risk: 'low' })
+      else review.add({ field: 'start_time', existing: portalStart, imported: time.padStart(5, '0'), action: onRecord(listed) ? 'keep' : 'record', result: 'ok', risk: 'low' })
     }
     const portalEnd = session.ends_at ? manilaClock(session.ends_at) : null
     if (!endTime) review.add({ field: 'end_time', existing: portalEnd, imported: null, action: 'compare', result: 'missing', risk: 'low' })
@@ -381,15 +382,17 @@ export function matchSessions(rows: string[][], columns: Record<string, number>,
     else review.add({ field: 'delivery_mode', existing: portalMode, imported: modeText, action: 'compare', result: 'ok', risk: 'low' })
     const switchOff = review.publication(publishedText, state, session.listing_live, Boolean(session.docebo_id))
     if (!session.open && state === 'published') { review.flags.add('conflict_status'); review.notes.push('The portal session is not on sale and the file shows it published. The listing needs removal.') }
-    review.add({ field: 'venue', existing: null, imported: null, action: 'compare', result: 'missing', risk: 'low' })
+    review.add({ field: 'venue', existing: session.venue ?? null, imported: null, action: 'compare', result: 'missing', risk: 'low' })
     review.add({ field: 'price', existing: null, imported: null, action: 'compare', result: 'missing', risk: 'low' })
-    if (!url) review.add({ field: 'webshop_url', existing: null, imported: null, action: 'keep', result: 'missing', risk: 'low' })
-    else if (!goodUrl) review.add({ field: 'webshop_url', existing: null, imported: url.slice(0, 80), action: 'keep', result: 'invalid', risk: 'low' }, 'invalid_value', 'The webshop address does not start with https://. It is left out.')
-    else review.add({ field: 'webshop_url', existing: null, imported: url, action: 'record', result: 'ok', risk: 'low' })
+    if (!url) review.add({ field: 'webshop_url', existing: session.webshop_url ?? null, imported: null, action: 'keep', result: 'missing', risk: 'low' })
+    else if (!goodUrl) review.add({ field: 'webshop_url', existing: session.webshop_url ?? null, imported: url.slice(0, 80), action: 'keep', result: 'invalid', risk: 'low' }, 'invalid_value', 'The webshop address does not start with https://. It is left out.')
+    else review.add({ field: 'webshop_url', existing: session.webshop_url ?? null, imported: url, action: session.webshop_url === url ? 'keep' : session.webshop_url ? 'replace' : 'record', result: 'ok', risk: 'low' })
     if (state === 'published' && !listed && !session.listing_live && !review.conflict) review.notes.push('Without a start time the listing is recorded and not marked live.')
 
     const sameTime = !listed || (session.listed_starts_at ? Date.parse(session.listed_starts_at) === Date.parse(listed) : false)
-    const same = session.docebo_id !== null && key(session.docebo_id) === key(listingId) && (payload.published === null || payload.published === session.listing_live) && sameTime
+    // A webshop address that is new to the portal is a change to record, so the row is not "already on record".
+    const sameUrl = !goodUrl || session.webshop_url === undefined || session.webshop_url === url
+    const same = session.docebo_id !== null && key(session.docebo_id) === key(listingId) && (payload.published === null || payload.published === session.listing_live) && sameTime && sameUrl
     const match_status: MatchStatus = review.conflict ? 'review' : switchOff ? 'deactivation' : same ? 'unchanged' : 'matched'
     const action: RowAction = match_status === 'unchanged' ? 'none' : switchOff ? 'deactivate' : session.docebo_id ? 'update' : 'create'
     return plain(match_status, review.notes.join(' ').slice(0, 500) || null, session, course, { action, flags: [...review.flags], changes: review.changes, ...review.lists(kind), expected: { external_id: session.docebo_id, is_live: session.listing_live, starts_at: session.starts_at } })

@@ -47,8 +47,15 @@ function isVisible(element: HTMLElement | null | undefined): element is HTMLElem
 /**
  * A save that runs or has ended a moment ago: the page and the address it was made on, and the address of its answer.
  * An answer can also lead to another page, and that one starts at its top. A save can end without any answer.
+ * The place in the list is kept until the page is back at it.
  */
-let save = { until: 0, path: '', from: '', answer: '' }
+let save: { until: number; path: string; from: string; answer: string; place: number | null } = { until: 0, path: '', from: '', answer: '', place: null }
+/** While the panel is not back yet the list is wider and the page shorter, so the browser stops above the place. */
+const backToPlace = () => {
+  if (save.place === null) return
+  window.scrollTo({ top: save.place, behavior: 'instant' })
+  if (Math.abs(window.scrollY - save.place) <= 1) save.place = null
+}
 /** The list in the step of the history below this one, when the panel itself added this one. */
 let beneath = ''
 /** The panel was closed on its own step, so the same list stands in both. */
@@ -86,6 +93,7 @@ export function RecordPanel() {
     anchor.current = row ? { row, top: row.getBoundingClientRect().top } : null
   }, [])
   const settle = useCallback(() => {
+    if (save.answer && Date.now() <= save.until) backToPlace()
     if (!anchor.current?.row.isConnected) return
     const moved = anchor.current.row.getBoundingClientRect().top - anchor.current.top
     if (Math.abs(moved) > 1) window.scrollBy({ top: moved, behavior: 'instant' })
@@ -100,9 +108,12 @@ export function RecordPanel() {
     if (Date.now() > save.until) return
     if (path !== save.path || (save.answer && save.answer !== search)) { save.until = 0; return }
     if (search !== save.from && /(^|&)(message|error)=/.test(search)) save.answer = search
-    const top = window.scrollY
+    const top = save.place ?? window.scrollY
     // The router moves the page at once in the production build, and one step later on the test server. This comes after both.
-    queueMicrotask(() => queueMicrotask(() => window.scrollTo({ top, behavior: 'instant' })))
+    queueMicrotask(() => queueMicrotask(() => {
+      if (save.place === null) window.scrollTo({ top, behavior: 'instant' })
+      else if (save.answer) backToPlace()
+    }))
   })
 
   // The list under the panel is switched off, so that the Tab key does not walk through what nobody sees.
@@ -171,9 +182,16 @@ export function RecordPanel() {
     tell()
   }, [hold])
 
+  // The list stays free to move while a save is on its way. The last place before the answer counts.
+  useEffect(() => {
+    const onScroll = () => { if (save.until === Infinity && !save.answer && window.location.pathname === save.path) save.place = window.scrollY }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
   const onSaving = useCallback((on: boolean) => {
     saving.current = on
-    if (on) save = { until: Infinity, path: window.location.pathname, from: seen.current, answer: '' }
+    if (on) save = { until: Infinity, path: window.location.pathname, from: seen.current, answer: '', place: window.scrollY }
     else save.until = Date.now() + 1000
   }, [])
 

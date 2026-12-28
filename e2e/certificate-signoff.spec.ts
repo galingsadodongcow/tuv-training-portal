@@ -55,6 +55,8 @@ test('missed time waits for the manager, and no certificate is issued before the
   await create.locator('input[name="ends_at"]').fill(`${day}T16:30`)
   await create.getByRole('button', { name: 'Create draft session' }).click()
   await expect(admin.getByText('Session created as draft inventory.')).toBeVisible()
+  // The answer can show a moment before the address changes.
+  await expect(admin).toHaveURL(/\/training\/sessions\/[0-9a-f-]{36}/)
   const id = new URL(admin.url()).pathname.split('/').pop()!
   const number = (await admin.locator('.page-heading').innerText()).match(/SES-\d{5}/)![0]
   const path = `/training/sessions/${id}`

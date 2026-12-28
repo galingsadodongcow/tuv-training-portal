@@ -13,7 +13,7 @@ import { PRIORITY_ORDER } from './sla'
 import { buildTrackingUrl, UTM_KEYS } from './tracking'
 import { manilaDateKey } from '@/features/delivery/calendar'
 import { fetchAll } from '@/lib/supabase/fetchAll'
-import { findImportByHash, hasImportIntegrity } from './opsQueries'
+import { findImportByHash, getImportProgress, hasImportIntegrity } from './opsQueries'
 import { displayBatchNumber } from './opsTypes'
 
 const HOME = '/marketing'
@@ -108,6 +108,20 @@ export async function stepRequestAction(formData: FormData) {
   saved(error, STEP_MESSAGES[step], back, 'step')
 }
 
+/** The person who asked answers the question of Marketing. The database checks that the request is theirs and waits. */
+export async function answerRequestAction(formData: FormData) {
+  const back = text(formData, 'return_to')
+  const profile = await getCurrentProfile()
+  if (!profile?.is_active) finish('error', 'Sign in again.', back)
+  const requestId = text(formData, 'request_id')
+  const answer = text(formData, 'answer')
+  if (!UUID.test(requestId)) finish('error', 'Request not found.', back)
+  if (answer.length < 5) finish('error', 'Write the answer first.', back)
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('answer_marketing_request', { p_request_id: requestId, p_version: Number(text(formData, 'version')), p_answer: answer })
+  saved(error, 'Answer sent. Marketing continues the work.', back)
+}
+
 export async function saveNonWorkingDayAction(formData: FormData) {
   const back = text(formData, 'return_to')
   const profile = await getCurrentProfile()
@@ -118,6 +132,7 @@ export async function saveNonWorkingDayAction(formData: FormData) {
   const { error } = text(formData, 'remove') === 'yes'
     ? await supabase.from('non_working_days').delete().eq('day', day)
     : await supabase.from('non_working_days').insert({ day, label: optional(formData, 'label'), created_by: (profile as Profile).id })
+  if (error?.code === '23505') finish('error', 'This day is already on the list.', back)
   saved(error, text(formData, 'remove') === 'yes' ? 'Day removed. Due dates already set stay as they are.' : 'Non-working day added. New due dates skip it.', back)
 }
 
@@ -298,8 +313,8 @@ export async function uploadImportAction(formData: FormData) {
     fetchAll((from, to) => supabase.from('courses').select('id, code, title').order('id').range(from, to)),
     fetchAll((from, to) => supabase.from('course_webshop').select('course_id, pimcore_id, is_live').order('course_id').range(from, to)),
     fetchAll((from, to) => supabase.from('course_prices').select('course_id, learning_type, unit_price:amount, currency').eq('is_active', true).order('id').range(from, to)),
-    kind === 'docebo_sessions' ? fetchAll((from, to) => supabase.from('sessions').select('id, session_number, course_id, learning_type, starts_at, ends_at, status, publication_status, offering_type').eq('offering_type', 'public').order('id').range(from, to)) : Promise.resolve({ data: [], error: null }),
-    kind === 'docebo_sessions' ? fetchAll((from, to) => supabase.from('session_webshop').select('session_id, docebo_id, is_live, listed_starts_at').order('session_id').range(from, to)) : Promise.resolve({ data: [], error: null }),
+    kind === 'docebo_sessions' ? fetchAll((from, to) => supabase.from('sessions').select('id, session_number, course_id, learning_type, starts_at, ends_at, status, publication_status, offering_type, venues(name)').eq('offering_type', 'public').order('id').range(from, to)) : Promise.resolve({ data: [], error: null }),
+    kind === 'docebo_sessions' ? fetchAll((from, to) => supabase.from('session_webshop').select('session_id, docebo_id, is_live, listed_starts_at, webshop_url').order('session_id').range(from, to)) : Promise.resolve({ data: [], error: null }),
   ])
   if (courses.error || products.error || prices.error || sessions.error || listings.error) finish('error', 'The portal records could not be read. Try again.', back)
   const productBy = new Map((products.data ?? []).map((item) => [(item as { course_id: string }).course_id, item as { pimcore_id: string | null; is_live: boolean }]))
@@ -307,10 +322,10 @@ export async function uploadImportAction(formData: FormData) {
     ...course, pimcore_id: productBy.get(course.id)?.pimcore_id ?? null, product_live: Boolean(productBy.get(course.id)?.is_live),
     prices: ((prices.data ?? []) as { course_id: string; learning_type: string; unit_price: number; currency: string }[]).filter((price) => price.course_id === course.id),
   }))
-  const listingBy = new Map((listings.data ?? []).map((item) => [(item as { session_id: string }).session_id, item as { docebo_id: string | null; is_live: boolean; listed_starts_at: string | null }]))
+  const listingBy = new Map((listings.data ?? []).map((item) => [(item as { session_id: string }).session_id, item as { docebo_id: string | null; is_live: boolean; listed_starts_at: string | null; webshop_url: string | null }]))
   const now = Date.now()
-  const portalSessions: PortalSession[] = ((sessions.data ?? []) as { id: string; session_number: number; course_id: string; learning_type: string; starts_at: string; ends_at: string; status: string; publication_status: string }[]).map((session) => ({
-    id: session.id, session_number: session.session_number, course_id: session.course_id, learning_type: session.learning_type, date: manilaDateKey(session.starts_at), starts_at: session.starts_at, ends_at: session.ends_at, listed_starts_at: listingBy.get(session.id)?.listed_starts_at ?? null,
+  const portalSessions: PortalSession[] = ((sessions.data ?? []) as unknown as { id: string; session_number: number; course_id: string; learning_type: string; starts_at: string; ends_at: string; status: string; publication_status: string; venues: { name: string } | null }[]).map((session) => ({
+    id: session.id, session_number: session.session_number, course_id: session.course_id, learning_type: session.learning_type, date: manilaDateKey(session.starts_at), starts_at: session.starts_at, ends_at: session.ends_at, listed_starts_at: listingBy.get(session.id)?.listed_starts_at ?? null, webshop_url: listingBy.get(session.id)?.webshop_url ?? null, venue: session.venues?.name ?? null,
     docebo_id: listingBy.get(session.id)?.docebo_id ?? null, listing_live: Boolean(listingBy.get(session.id)?.is_live),
     open: session.publication_status === 'published' && ['scheduled', 'open'].includes(session.status) && Date.parse(session.starts_at) > now,
   }))
@@ -341,10 +356,12 @@ export async function importBatchAction(formData: FormData) {
   const ticked = formData.getAll('row').map((value) => Number(value)).filter((value) => Number.isInteger(value) && value > 0)
   if (step === 'apply_ticked' && !ticked.length) finish('error', 'Tick at least one row.', back)
   const { data, error } = await supabase.rpc('apply_import_rows', { p_batch_id: batchId, p_row_ids: step === 'apply_ticked' ? ticked : null, p_confirm_deactivations: formData.get('confirm_deactivations') === 'yes' })
-  const result = (data ?? {}) as { applied?: number; stale?: number; held?: number }
+  const result = (data ?? {}) as { applied?: number; stale?: number }
   const parts = [`${plural(result.applied ?? 0, 'record', 'records')} recorded from the file.`]
   if (result.stale) parts.push(`${plural(result.stale, 'row was', 'rows were')} left out: the portal record changed after the file was read. Read the file again.`)
-  if (result.held) parts.push(`${plural(result.held, 'row waits', 'rows wait')} for a decision or a confirmation.`)
+  // The database also counts rows that never wait, such as rows already on record. Only rows a person still decides on are named.
+  const waiting = error ? 0 : (await getImportProgress(batchId)).waiting
+  if (waiting) parts.push(`${plural(waiting, 'row waits', 'rows wait')} for a decision or a confirmation.`)
   saved(error, parts.join(' '), back)
 }
 
