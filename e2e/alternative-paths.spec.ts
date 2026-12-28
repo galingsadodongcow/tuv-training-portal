@@ -211,6 +211,11 @@ test('a full session waitlists the next person, a transfer frees the seat, and a
 
   // W13-001: the participant import page opens, checks a file and adds the rows.
   const imported = `Imported Person ${stamp}`
+  // React shows streamed content on the next animation frame. WebKit sometimes paints none while scripts are held back,
+  // so this page takes its frames from a timer. The test is about the pasted text, not about painting.
+  await operations.addInitScript(() => {
+    if (location.pathname.endsWith('/import')) window.requestAnimationFrame = (callback) => window.setTimeout(() => callback(performance.now()), 16)
+  })
   // The scripts are held back first, as on a slow connection. Text pasted before they run must still count.
   let release = () => {}
   const held = new Promise<void>((resolve) => { release = resolve })

@@ -47,7 +47,7 @@ export function LeadList({ path, query, keep = {}, data, profile }: {
   const returnTo = listHref(path, all)
   const sortProps = { path, query: all, state }
   // Where the lead came from, in one short line.
-  const source = (row: LeadRow) => row.import_kind === 'order' ? 'Webshop order' : row.import_kind === 'enquiry' ? 'Online enquiry' : row.channel ? LEAD_CHANNELS[row.channel] : 'Lead'
+  const source = (row: LeadRow) => row.import_kind === 'order' ? 'Webshop order' : row.import_kind === 'enquiry' ? 'Online enquiry' : row.is_registration ? 'Sales form registration' : row.channel ? LEAD_CHANNELS[row.channel] : 'Lead'
   const filtered = Boolean(search || query.owner || query.status)
 
   return (
@@ -85,6 +85,8 @@ export function LeadList({ path, query, keep = {}, data, profile }: {
             const unassigned = isUnassignedLead(inquiry)
             const canWork = inquiry.owner_id !== null && canManageLead(profile, inquiry.owner_id)
             const isOrder = inquiry.import_kind === 'order'
+            // A webshop order and a registration name the course and the people, so they need no Qualify step.
+            const needsQualify = !isOrder && !inquiry.is_registration
             const summaryText = inquiry.requirement_summary.length > 140 ? `${inquiry.requirement_summary.slice(0, 140)}…` : inquiry.requirement_summary
             const interest = `${inquiry.course_id ? inquiry.course_label : isOrder ? 'Webshop order' : 'Course to confirm'}${inquiry.participant_estimate ? ` · ${inquiry.participant_estimate} pax` : ''}`
             // One step per lead: an owner first, then qualify, then the quotation.
@@ -93,9 +95,9 @@ export function LeadList({ path, query, keep = {}, data, profile }: {
               step = <span className="row-actions"><select name={`owner_${inquiry.id}`} aria-label={`Sales owner for ${number}`} defaultValue=""><option value="">Choose owner</option>{salesProfiles.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select><SubmitButton name="do" value={`assign:${inquiry.id}`} className="button-secondary button-small" aria-label={`Assign ${number}`}>Assign</SubmitButton>{mayTake ? <SubmitButton name="do" value={`take:${inquiry.id}`} className="button-quiet button-small" aria-label={`Take this lead, ${number}`}>Take</SubmitButton> : null}</span>
             } else if (unassigned && mayTake) {
               step = <SubmitButton name="do" value={`take:${inquiry.id}`} className="button-secondary button-small" aria-label={`Take this lead, ${number}`}>Take this lead</SubmitButton>
-            } else if (canWork && inquiry.status === 'new' && !isOrder) {
+            } else if (canWork && inquiry.status === 'new' && needsQualify) {
               step = <SubmitButton name="do" value={`qualify:${inquiry.id}`} className="button-secondary button-small" aria-label={`Qualify ${number}`}>Qualify</SubmitButton>
-            } else if (canWork && !quotation && (inquiry.status === 'qualified' || (inquiry.status === 'new' && isOrder))) {
+            } else if (canWork && !quotation && (inquiry.status === 'qualified' || (inquiry.status === 'new' && !needsQualify))) {
               step = <SubmitButton name="do" value={`quote:${inquiry.id}`} className="button-secondary button-small" aria-label={`Create quote for ${number}`}>Create quote</SubmitButton>
             } else if (quotation) {
               step = <Link className="table-link" href={`/sales/quotes/${quotation.id}`}>Open {displayNumber('Q', quotation.quotation_number)}</Link>

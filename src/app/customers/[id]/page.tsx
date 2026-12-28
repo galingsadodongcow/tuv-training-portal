@@ -15,9 +15,11 @@ import { archiveCustomerAction, createContactAction, updateContactAction, update
 import { getCommercialWorkspace } from '@/features/sales/queries'
 import { RecordUnavailable } from '@/features/sales/RecordParts'
 import { displayNumber, isOverdueInquiry, LEAD_CHANNELS, shownQuotationStatus } from '@/features/sales/rules'
+import { BillingPanel } from '@/features/salesForm/BillingPanel'
+import { getBilling } from '@/features/salesForm/queries'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { pageRows } from '@/lib/listState'
-import { canApproveDiscount, canAssignLeads, canViewCustomers, canViewSales, canWriteSales } from '@/lib/permissions'
+import { canApproveDiscount, canAssignLeads, canManageLead, canViewCustomers, canViewSales, canWriteSales } from '@/lib/permissions'
 
 export const metadata = { title: 'Customer' }
 
@@ -83,6 +85,9 @@ export default async function CustomerPage({
   const pageNumber = Number(query.page) > 0 ? Number(query.page) : 1
   const pagerQuery = { tab: tab === 'overview' ? undefined : tab, page: query.page }
   const editingSap = mayWrite && query.edit === 'sap'
+  // Tax numbers are for the people who sell to this customer. The database gives the row to nobody else.
+  const ownLead = inquiries.find((item) => item.owner_id && canManageLead(profile, item.owner_id))
+  const billing = tab === 'overview' && mayWrite && (ownLead || canManageLead(profile, null)) ? await getBilling(id) : undefined
   const editingDetails = mayWrite && query.edit === 'details'
   const mayArchive = canAssignLeads(profile)
   const editedContact = mayWrite && tab === 'contacts' ? contacts.find((item) => item.id === query.edit) : undefined
@@ -116,6 +121,7 @@ export default async function CustomerPage({
             <div className="heading-actions"><strong>{customer.sap_customer_number ?? 'Not recorded'}</strong>{mayWrite && !editingSap ? <Link className="button button-secondary button-small" href={`/customers/${id}?edit=sap#sap-title`}>{customer.sap_customer_number ? 'Edit SAP number' : 'Add SAP number'}</Link> : null}</div></div>
           {editingSap ? <ActionForm name="customers-id-1" action={updateSapNumberAction} className="search-form"><input type="hidden" name="customer_id" value={customer.id} /><label className="field"><span>{customer.sap_customer_number ? 'Correct the number' : 'Add the number'}</span><input name="sap_customer_number" inputMode="numeric" pattern="[0-9]{5,10}" title="5 to 10 digits" defaultValue={customer.sap_customer_number ?? ''} required /></label><SubmitButton className="button-secondary">Save SAP number</SubmitButton><Link className="button button-quiet" href={`/customers/${id}`}>Cancel</Link></ActionForm> : null}
         </section>
+        {billing !== undefined ? <BillingPanel customer={customer} billing={billing} contacts={contacts} people={workspace.profiles} salesOwner={(ownLead?.owner_id && profileName.get(ownLead.owner_id)) || profile.full_name} editing={query.edit === 'billing'} /> : null}
         <section className="workspace-section" aria-labelledby="details-title">
           <div className="section-heading"><div><h2 id="details-title">Company details</h2></div>{mayWrite && !editingDetails ? <Link className="button button-secondary button-small" href={`/customers/${id}?edit=details#details-title`}>Edit details</Link> : null}</div>
           {editingDetails ? <ActionForm name="customers-id-3" action={updateCustomerAction} className="workflow-form"><input type="hidden" name="customer_id" value={customer.id} />

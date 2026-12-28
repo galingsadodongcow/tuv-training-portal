@@ -7,6 +7,7 @@ describe('next step of a sales record', () => {
     expect(leadNextStep({ status: 'new', owner_id: null }, facts).text).toBe('Give this lead a Sales owner.')
     expect(leadNextStep({ status: 'new', owner_id: 'a' }, facts).text).toBe('Qualify the lead.')
     expect(leadNextStep({ status: 'new', owner_id: 'a' }, { ...facts, isOrder: true }).text).toBe('Create the quotation.')
+    expect(leadNextStep({ status: 'new', owner_id: 'a' }, { ...facts, isRegistration: true }).text).toBe('Create the quotation.')
     expect(leadNextStep({ status: 'qualified', owner_id: 'a' }, facts).text).toBe('Create the quotation.')
     expect(leadNextStep({ status: 'quoted', owner_id: 'a' }, { ...facts, hasQuotation: true }).text).toBe('Work on the quotation.')
     expect(leadNextStep({ status: 'lost', owner_id: null }, facts).holder).toBeNull()

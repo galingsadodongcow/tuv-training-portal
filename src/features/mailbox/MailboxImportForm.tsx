@@ -1,20 +1,39 @@
 'use client'
 
 import Link from 'next/link'
-import { startTransition, useActionState, useRef, useState, type FormEvent } from 'react'
+import { unstable_rethrow } from 'next/navigation'
+import { startTransition, useActionState, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { signInEnded } from '@/components/ui/ActionForm'
 import { Button } from '@/components/ui/Button'
+import { SalesFormCheck } from '@/features/salesForm/SalesFormCheck'
 import { LEARNING_TYPE_LABELS } from '@/features/training/types'
 import { mailboxImportAction } from './actions'
 import { EnquiryFacts, OrderFacts, formatMoney } from './facts'
-import type { MailboxPreview } from './types'
+import type { MailboxImportState, MailboxPreview } from './types'
 
 const MAX_BYTES = 900_000
+
+/** A lost connection or an ended sign-in keeps the check on the screen, with everything the person corrected. */
+async function readOrSave(state: MailboxImportState, formData: FormData): Promise<MailboxImportState> {
+  try {
+    return await mailboxImportAction(state, formData)
+  } catch (error) {
+    // A redirect is how a save answers.
+    unstable_rethrow(error)
+    const saving = formData.get('intent') === 'commit'
+    const signedOut = await signInEnded()
+    return {
+      message: `${saving ? 'Not saved.' : 'Not read.'} ${signedOut ? 'Your sign-in has ended.' : `The server did not answer. Check your connection and ${saving ? 'save' : 'read the email'} again.`}${saving ? ' Your entries are still here.' : ''}`,
+      preview: saving ? state.preview : null, form: saving ? state.form : null, signedOut, reading: String(formData.get('reading') ?? ''),
+    }
+  }
+}
 
 export function MailboxImportForm({ courses, customers }: {
   courses: { id: string; label: string }[]
   customers: { id: string; name: string }[]
 }) {
-  const [state, action, pending] = useActionState(mailboxImportAction, { message: '', preview: null, reading: '' })
+  const [state, action, pending] = useActionState(readOrSave, { message: '', preview: null, reading: '' })
   // The file that the preview below belongs to. Choosing another file clears it.
   const [file, setFile] = useState<File | null>(null)
   // Every read gets its own mark, and the answer carries it back. While a second file is read, the answer
@@ -47,6 +66,8 @@ export function MailboxImportForm({ courses, customers }: {
 
   const answered = Boolean(file) && state.reading === reading
   const message = fileError || (answered ? state.message : '')
+  const answer = message ? <div className="alert alert-error" role="alert">{message}{!fileError && state.signedOut ? <> <a href="/login" target="_blank" rel="opener">Sign in again in a new tab</a>, then come back here.</> : null}</div> : null
+  const checking = Boolean(file) && answered && Boolean(state.preview || state.form)
   return <>
     <section className="workspace-section" aria-labelledby="upload-title">
       <div className="section-heading"><div><h2 id="upload-title">1. Choose the Outlook file</h2><p>Drag the email from Outlook to a folder to save it as a .msg file, then choose it here.</p></div></div>
@@ -55,16 +76,18 @@ export function MailboxImportForm({ courses, customers }: {
         <div className="row-actions"><Button className="button-secondary" type="submit" disabled={pending}>{pending ? 'Reading…' : 'Read email'}</Button></div>
       </form>
     </section>
-    {message ? <div className="alert alert-error" role="alert">{message}</div> : null}
-    {file && answered && state.preview ? <Check key={reading} preview={state.preview} courses={courses} customers={customers} pending={pending} onSave={(formData) => send(file, formData, 'commit', reading)} /> : null}
+    {checking ? null : answer}
+    {file && answered && state.preview ? <Check key={reading} preview={state.preview} courses={courses} customers={customers} pending={pending} answer={answer} onSave={(formData) => send(file, formData, 'commit', reading)} /> : null}
+    {file && answered && state.form ? <SalesFormCheck key={`form-${reading}`} preview={state.form} courses={courses} customers={customers} pending={pending} answer={answer} onSave={(formData) => send(file, formData, 'commit', reading)} /> : null}
   </>
 }
 
-function Check({ preview, courses, customers, pending, onSave }: {
+function Check({ preview, courses, customers, pending, answer, onSave }: {
   preview: MailboxPreview
   courses: { id: string; label: string }[]
   customers: { id: string; name: string }[]
   pending: boolean
+  answer: ReactNode
   onSave: (formData: FormData) => void
 }) {
   const { email } = preview
@@ -123,6 +146,7 @@ function Check({ preview, courses, customers, pending, onSave }: {
         <EnquiryFacts enquiry={email} receivedAt={preview.receivedAt} />
         <label className="field form-spaced"><span>Portal course</span>{courseSelect(0)}</label>
       </>}
+      {answer}
       <div className="row-actions form-spaced"><Button type="submit" disabled={pending}>{pending ? 'Saving…' : isOrder ? 'Save webshop order' : 'Save online enquiry'}</Button></div>
     </section>
   </form>

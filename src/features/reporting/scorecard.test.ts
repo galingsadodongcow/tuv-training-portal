@@ -16,7 +16,7 @@ describe('management scorecard', () => {
       lead('webshop', 'won'), lead('webshop', 'lost'), lead('webshop', 'new'),
       lead('referral', 'won'), lead('social_media', 'qualified'),
     ])
-    expect(rows.map((row) => row.key)).toEqual(['webshop', 'shared_mailbox', 'referral', 'social_media'])
+    expect(rows.map((row) => row.key)).toEqual(['webshop', 'shared_mailbox', 'referral', 'social_media', 'sales_form'])
     expect(rows[0]).toMatchObject({ leads: 3, open: 1, won: 1, lost: 1, conversion: 0.5 })
     expect(rows[1]).toMatchObject({ leads: 0, conversion: null })
     expect(rows[2]).toMatchObject({ leads: 1, conversion: 1 })

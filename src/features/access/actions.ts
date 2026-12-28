@@ -32,13 +32,18 @@ export async function updateProfileAccessAction(formData: FormData) {
 
   // The form holds this field only when the database has the Marketing capability. An auditor never holds it.
   const marketing = formData.has('marketing_scope') ? { is_marketing: role !== 'auditor' && String(formData.get('marketing_scope')) === 'yes' } : {}
+  // The code in a sales member's form link. The form holds this field only when the database does.
+  const formCode = String(formData.get('sales_form_code') ?? '').trim().toUpperCase()
+  if (formCode && (!/^[A-Z0-9_-]{2,20}$/.test(formCode) || formCode === 'UNASSIGNED')) finish('error', 'Enter the sales form code as 2 to 20 letters or digits, as in the form link after "rep=".')
+  const salesForm = formData.has('sales_form_code') ? { sales_form_code: formCode || null } : {}
   const supabase = await createClient()
   const { error } = await supabase
     .from('profiles')
-    .update({ role, is_active: isActive, is_sales_supervisor: isSalesSupervisor, ...marketing })
+    .update({ role, is_active: isActive, is_sales_supervisor: isSalesSupervisor, ...marketing, ...salesForm })
     .eq('id', id)
   if (error?.code === '42501' && /own role/.test(error.message)) finish('error', 'You cannot change your own role or switch your own account off. Ask another Administrator.')
   if (error?.code === '23514' && /one active Administrator/.test(error.message)) finish('error', 'The portal needs one active Administrator. Appoint a second Administrator first.')
+  if (error?.code === '23505' && /sales_form_code/.test(error.message)) finish('error', `Another user already holds the sales form code ${formCode}.`)
   if (error) finish('error', 'The access change could not be saved.')
 
   revalidatePath('/administration')

@@ -9,10 +9,11 @@ import { isOverdueInquiry } from './rules'
 import type { Inquiry } from './types'
 import { duplicateLeadsSince, OPEN_LEAD_STATUSES, similarLeads, type SimilarLead } from './duplicateLeads'
 import { getCustomerLookup } from './customerLookup'
+import { getRegistrationLeads } from '@/features/salesForm/queries'
 
 type Query = Record<string, string | undefined>
 
-export interface LeadRow extends Inquiry { customer_name: string | null; contact_name: string | null; course_label: string | null; owner_name: string | null; quotation_id: string | null; quotation_number: number | null; import_kind: 'order' | 'enquiry' | null }
+export interface LeadRow extends Inquiry { customer_name: string | null; contact_name: string | null; course_label: string | null; owner_name: string | null; quotation_id: string | null; quotation_number: number | null; import_kind: 'order' | 'enquiry' | null; is_registration?: boolean }
 export interface LeadCounts { desk: number; mine: number; unassigned: number; open: number; all: number }
 export interface LeadListData extends ListResult<LeadRow, LeadCounts> { state: ListState<LeadColumn>; owner: string; salesProfiles: { id: string; full_name: string }[] }
 
@@ -50,11 +51,10 @@ export async function getLeadList(query: LeadQuery, profile: Profile): Promise<L
     supabase.from('profiles').select('id, full_name').eq('is_active', true).eq('role', 'sales').order('full_name'),
   ])
   if (people.error) throw new Error('The sales team could not be loaded.')
-  if (query.status === OVERDUE) {
-    const page = pageRows(await exportLeads(query, profile), state.page, LEAD_PAGE_SIZE)
-    return { ...result, page, state, owner, salesProfiles: people.data ?? [] }
-  }
-  return { ...result, state, owner, salesProfiles: people.data ?? [] }
+  const page = query.status === OVERDUE ? pageRows(await exportLeads(query, profile), state.page, LEAD_PAGE_SIZE) : result.page
+  const registrations = await getRegistrationLeads(page.rows.filter((row) => row.channel === 'sales_form').map((row) => row.id))
+  const rows = page.rows.map((row) => registrations.has(row.id) ? { ...row, is_registration: true } : row)
+  return { ...result, page: { ...page, rows }, state, owner, salesProfiles: people.data ?? [] }
 }
 
 /** Open leads that nobody owns, counted by the same function as the list. */

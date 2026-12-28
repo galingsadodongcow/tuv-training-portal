@@ -5,6 +5,7 @@ export const LEAD_CHANNELS: Record<LeadChannel, string> = {
   shared_mailbox: 'Shared mailbox',
   referral: 'Personal referral',
   social_media: 'Social media',
+  sales_form: 'Sales form',
 }
 
 export function isLeadChannel(value: string): value is LeadChannel {
@@ -136,12 +137,12 @@ export function displayNumber(prefix: 'INQ' | 'Q' | 'ORD' | 'SES', value: number
 /** The one next step of a record and who holds it. Shown at the top of the record page. */
 export interface NextStep { text: string; holder: 'Sales' | 'Sales Supervisor' | 'Manager' | 'Operations' | 'Customer' | null }
 
-export function leadNextStep(inquiry: Pick<Inquiry, 'status' | 'owner_id'>, facts: { isOrder: boolean; hasQuotation: boolean }): NextStep {
+export function leadNextStep(inquiry: Pick<Inquiry, 'status' | 'owner_id'>, facts: { isOrder: boolean; isRegistration?: boolean; hasQuotation: boolean }): NextStep {
   if (inquiry.status === 'won') return { text: 'Won. Follow the order.', holder: null }
   if (inquiry.status === 'lost') return { text: 'Lost. No step is open.', holder: null }
   if (inquiry.owner_id === null) return { text: 'Give this lead a Sales owner.', holder: 'Sales' }
   if (facts.hasQuotation || inquiry.status === 'quoted') return { text: 'Work on the quotation.', holder: 'Sales' }
-  if (inquiry.status === 'new' && !facts.isOrder) return { text: 'Qualify the lead.', holder: 'Sales' }
+  if (inquiry.status === 'new' && !facts.isOrder && !facts.isRegistration) return { text: 'Qualify the lead.', holder: 'Sales' }
   return { text: 'Create the quotation.', holder: 'Sales' }
 }
 

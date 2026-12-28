@@ -23,6 +23,8 @@ import { NextStepBar, RecordUnavailable } from '@/features/sales/RecordParts'
 import { APPROVAL_BASIS_TEXT, differsFromWebshop, DISCOUNT_LIMIT_PERCENT, displayNumber, lineDiscount, quotationNextStep, quotationPricing, quotationTotals, shownQuotationStatus, totalsByCurrency } from '@/features/sales/rules'
 import { MailboxImportPanel } from '@/features/mailbox/MailboxImportPanel'
 import { getMailboxImport } from '@/features/mailbox/queries'
+import { getFormRequests } from '@/features/salesForm/queries'
+import { SalesFormPanel } from '@/features/salesForm/SalesFormPanel'
 import { LEARNING_TYPES, LEARNING_TYPE_LABELS } from '@/features/training/types'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canApproveDiscount, canViewSales, canWriteSales } from '@/lib/permissions'
@@ -48,7 +50,7 @@ export default async function QuotationPage({
   const quotation = workspace.quotations.find((item) => item.id === id)
   if (!quotation) return <AppShell profile={profile} active={canWriteSales(profile) ? 'sales' : 'overview'}><RecordUnavailable what="quotation" backHref={canWriteSales(profile) ? '/sales?tab=quotations' : '/overview'} backLabel={canWriteSales(profile) ? 'Back to quotations' : 'Back to reports'} /></AppShell>
 
-  const [mailboxImport, rejection] = await Promise.all([getMailboxImport(quotation.inquiry_id), quotation.approval_status === 'rejected' ? getQuotationRejection(quotation.id) : null])
+  const [mailboxImport, formRequests, rejection] = await Promise.all([getMailboxImport(quotation.inquiry_id), getFormRequests(quotation.inquiry_id), quotation.approval_status === 'rejected' ? getQuotationRejection(quotation.id) : null])
   const webshopOrder = mailboxImport?.details.kind === 'order' ? mailboxImport.details : null
   const lines = workspace.quotationLines.filter((item) => item.quotation_id === id)
   const totals = quotationTotals(lines, Number(quotation.discount_percent))
@@ -130,6 +132,7 @@ export default async function QuotationPage({
         </aside>
       </div>
       {mailboxImport ? <MailboxImportPanel record={mailboxImport} /> : null}
+      <SalesFormPanel requests={formRequests} />
     </AppShell>
   )
 }

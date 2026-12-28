@@ -1,3 +1,4 @@
+import type { SalesFormPreview } from '@/features/salesForm/types'
 import type { WebshopEnquiry, WebshopOrder, WebshopOrderLine, WebshopParticipant } from './parseWebshopEmail'
 
 export type StoredOrderLine = Omit<WebshopOrderLine, 'participants'> & { courseId: string | null }
@@ -33,6 +34,10 @@ export interface MailboxPreview {
 export interface MailboxImportState {
   message: string
   preview: MailboxPreview | null
+  /** Set when the file is an alert of the sales form. */
+  form?: SalesFormPreview | null
+  /** The save did not reach the portal because the sign-in has ended. */
+  signedOut?: boolean
   /** The mark of the read or save this answers, sent by the page. */
   reading: string
 }
