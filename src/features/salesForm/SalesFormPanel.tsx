@@ -3,13 +3,12 @@ import { ActionForm } from '@/components/ui/ActionForm'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { formatCalendarDay } from '@/features/delivery/calendar'
 import { formatMoment } from '@/features/delivery/rules'
-import type { ParticipantStatus } from '@/features/delivery/types'
 import { LEARNING_TYPE_LABELS } from '@/features/training/types'
 import { registerFormNamesAction } from './actions'
-import { billingFieldNames, REQUEST_LABELS, type StoredFormRequest } from './types'
+import { billingFieldNames, REQUEST_LABELS, waitingNames, type FormNameState, type StoredFormRequest } from './types'
 
 const LONG_DATE = { day: 'numeric', month: 'short', year: 'numeric' } as const
-const STATES: Record<ParticipantStatus, string> = { registered: 'On the roster', confirmed: 'On the roster', waitlisted: 'Waiting list', cancelled: 'Cancelled', transferred: 'Moved to another session', completed: 'Completed', no_show: 'Did not attend' }
+const STATES: Record<FormNameState, string> = { session_cancelled: 'Session cancelled', registered: 'On the roster', confirmed: 'On the roster', waitlisted: 'Waiting list', cancelled: 'Cancelled', transferred: 'Moved to another session', completed: 'Completed', no_show: 'Did not attend' }
 const names = (count: number) => `${count} ${count === 1 ? 'name' : 'names'}`
 
 /** What the sales form brought: the request, the names and the remarks. On an order, Operations moves the names to the roster. */
@@ -22,7 +21,7 @@ export function SalesFormPanel({ requests, roster, comparesBilling = false }: {
 }) {
   return requests.map((request) => {
     const titleId = `sales-form-${request.id}`
-    const waiting = request.participants.filter((person) => !person.participant_id).length
+    const waiting = waitingNames(request)
     const session = roster?.sessions.find((item) => item.id === request.roster?.session_id)
     return <section className="workspace-section" aria-labelledby={titleId} key={request.id}>
       <div className="section-heading"><div><h2 id={titleId}>{request.order_line_id ? 'Names from the sales form' : `Sales form: ${REQUEST_LABELS[request.request_type].toLowerCase()}`}</h2><p>Checked by Sales on {formatMoment(request.created_at)}.</p></div></div>

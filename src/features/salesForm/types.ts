@@ -118,7 +118,14 @@ export interface StoredFormRequest {
   participants: StoredFormParticipant[]
   notes: { food_restrictions: string | null; other_requests: string | null } | null
   /** Where the names belong, and the state of each one there by its position. Null for a reader without the names. */
-  roster: { session_id: string | null; problem: string | null; states: Record<string, ParticipantStatus> } | null
+  roster: { session_id: string | null; problem: string | null; states: Record<string, FormNameState> } | null
+}
+
+/** A name whose session was cancelled waits for the next session of the order. */
+export type FormNameState = ParticipantStatus | 'session_cancelled'
+
+export function waitingNames(request: Pick<StoredFormRequest, 'participants' | 'roster'>): number {
+  return request.participants.filter((person) => !person.participant_id || request.roster?.states[person.position] === 'session_cancelled').length
 }
 
 export interface StoredBilling extends Record<keyof BillingDetails, string | null> {

@@ -582,6 +582,17 @@ end;
 $$;
 revoke all on function academy_v2_private.sales_form_target(uuid) from public, anon, authenticated;
 
+-- A name waits for a roster when it has no record yet, or when its session was cancelled and Operations has not recorded
+-- an outcome for the person. The order line then takes a new session, and the name follows.
+create function academy_v2_private.form_name_waits(p_participant_id uuid, p_target_session uuid)
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select p_participant_id is null or exists (
+    select 1 from academy_v2.participants x where x.id = p_participant_id and x.status = 'cancelled'
+      and x.release_reason = 'session_cancelled' and x.followup_status = 'open' and x.session_id is distinct from p_target_session);
+$$;
+revoke all on function academy_v2_private.form_name_waits(uuid, uuid) from public, anon, authenticated;
+
 -- What a person who reads the names sees next to them: the state of each one on the roster, and where the others go.
 create function academy_v2_private.sales_form_roster(p_request_id uuid)
 returns jsonb language plpgsql stable security definer set search_path = ''
@@ -592,7 +603,8 @@ begin
   if (select auth.uid()) is null or not academy_v2_private.may_read_form_names(p_request_id) then return null; end if;
   select * into target from academy_v2_private.sales_form_target(p_request_id);
   return jsonb_build_object('session_id', target.target_session, 'problem', target.problem, 'states', (
-    select coalesce(jsonb_object_agg(f.position, x.status), '{}'::jsonb)
+    select coalesce(jsonb_object_agg(f.position,
+      case when academy_v2_private.form_name_waits(x.id, target.target_session) then 'session_cancelled' else x.status end), '{}'::jsonb)
     from academy_v2.sales_form_participants f join academy_v2.participants x on x.id = f.participant_id where f.request_id = p_request_id));
 end;
 $$;
@@ -625,7 +637,7 @@ begin
 
   perform 1 from academy_v2.sessions s where s.id = target.target_session for update;
   for person in
-    select p.* from academy_v2.sales_form_participants p where p.request_id = p_request_id and p.participant_id is null order by p.position
+    select p.* from academy_v2.sales_form_participants p where p.request_id = p_request_id and academy_v2_private.form_name_waits(p.participant_id, target.target_session) order by p.position
   loop
     -- A person that Operations entered by hand, or that an earlier form brought, stays one record. The name decides on the
     -- seats of this order. Elsewhere the address has to fit too, because two people of one company can share a name.

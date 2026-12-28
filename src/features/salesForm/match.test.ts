@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { financeText, missingForFinance } from './financeText'
 import { formContent, formSummary, matchFormCourse } from './match'
 import { parseSalesFormAlert } from './parseAlert'
+import { waitingNames } from './types'
 
 // Made-up data. This repository is public.
 const courses = [
@@ -50,5 +51,15 @@ describe('text for Finance', () => {
     expect(missingForFinance(billing)).toEqual([])
     expect(missingForFinance({ ...billing, tin: null, tax_agency: null })).toEqual(['TIN', 'registering agency'])
     expect(missingForFinance({ ...billing, tax_classification: 'vat_liable', tax_agency: null, tax_certificate_number: null })).toEqual([])
+  })
+})
+
+describe('names that wait for a roster', () => {
+  const person = (position: number, participant_id: string | null) => ({ position, full_name: `Person ${position}`, email: null, participant_id })
+  const participants = [person(1, 'a'), person(2, 'b'), person(3, null)]
+  it('counts a name without a record, and a name whose session was cancelled', () => {
+    expect(waitingNames({ participants, roster: { session_id: 's', problem: null, states: { 1: 'registered', 2: 'cancelled' } } })).toBe(1)
+    expect(waitingNames({ participants, roster: { session_id: 's', problem: null, states: { 1: 'session_cancelled', 2: 'session_cancelled' } } })).toBe(3)
+    expect(waitingNames({ participants, roster: null })).toBe(1)
   })
 })

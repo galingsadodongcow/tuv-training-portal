@@ -7,7 +7,7 @@ declare
   admin uuid; rep uuid; ops uuid; manager uuid; auditor uuid := gen_random_uuid(); colleague uuid := gen_random_uuid(); supervisor uuid := gen_random_uuid();
   course uuid; room uuid; session_row uuid; answer jsonb; lead uuid; quote uuid; order_row uuid; line uuid; request uuid; late uuid;
   customer uuid; person uuid; refused boolean; message text; detail text; shown integer;
-  other_line uuid; lines uuid[]; onsite uuid; second uuid; roster jsonb;
+  other_line uuid; lines uuid[]; onsite uuid; second uuid; next_session uuid; roster jsonb;
   names jsonb := '[{"position":1,"full_name":"Juan Rule","email":"team@rule0032.example"},{"position":2,"full_name":"Maria Rule","email":"team@rule0032.example"},{"position":3,"full_name":"Pedro Rule","email":"team@rule0032.example"}]';
   billing jsonb := '{"registered_name":"Rule Form Holdings Inc.","tin":"123-456-789","branch_code":"00000","tax_classification":"zero_rated","tax_agency":"PEZA","tax_certificate_number":"RULE-CERT-1","address":"1 Rule Street","city":"Makati","postal_code":"1200","country":"Philippines"}';
   base jsonb;
@@ -294,6 +294,19 @@ begin
   assert (academy_v2.sales_form_roster(request)) ->> 'problem' = 'This order holds no seats on a session yet. Schedule the training first', 'the onsite line is not the one';
   update academy_v2.sales_form_requests set learning_type = 'classroom' where id = request;
   assert (academy_v2.sales_form_roster(request)) ->> 'session_id' = session_row::text, 'the classroom line is not the one';
+  -- The session is cancelled and Operations books the line again. The names follow, once, and without the person who declined.
+  perform academy_v2.transition_session(session_row, 'cancel', 'Trainer fell ill');
+  roster := academy_v2.sales_form_roster(request);
+  assert roster -> 'states' = '{"1":"session_cancelled","2":"session_cancelled","3":"session_cancelled"}', 'the names do not wait for a new session: ' || roster::text;
+  assert roster ->> 'problem' = 'This order holds no seats on a session yet. Schedule the training first', 'the cancelled session still takes the names';
+  insert into academy_v2.sessions(course_id, learning_type, venue_id, operations_owner_id, status, starts_at, ends_at, capacity, minimum_participants, created_by, offering_type, publication_status)
+    select course, 'classroom', s.venue_id, ops, 'open', '2031-04-14 09:00+08', '2031-04-15 17:00+08', 10, 1, ops, 'public', 'published' from academy_v2.sessions s where s.id = session_row returning id into next_session;
+  perform academy_v2_private.allocate_session_reservation(next_session, line, 3);
+  perform academy_v2.resolve_participant_followup((select participant_id from academy_v2.sales_form_participants where request_id = request and position = 3), 'customer_declined', 'Pedro does not come any more');
+  answer := academy_v2.register_sales_form_names(request);
+  assert answer @> '{"registered":2,"waitlisted":0,"already":0}' and (answer ->> 'session_id')::uuid = next_session, 'the names did not follow to the new session: ' || answer::text;
+  assert (academy_v2.sales_form_roster(request)) -> 'states' = '{"1":"registered","2":"registered","3":"cancelled"}', 'another state after the new session';
+  assert (academy_v2.register_sales_form_names(request)) @> '{"registered":0,"waitlisted":0,"already":0}', 'a second press added the names to the new session again';
   update academy_v2.orders set status = 'cancelled' where id = order_row;
   assert (academy_v2.sales_form_roster(request)) ->> 'problem' = 'This order is closed', 'a closed order takes names';
 

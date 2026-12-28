@@ -14,7 +14,7 @@ Customers fill in one online form, "Request a Proposal" or "Register for a Train
 | Lead | Portal | Source "Sales form". The same alert is saved once |
 | Quotation | Sales | A registration needs no Qualify step. Its quotation opens with the course, the seats, the approved list price and the matching public session. A proposal request stays a normal lead |
 | SAP number | Sales | Billing details sit on the customer. "Copy for Finance" copies the text without training details and records who copied it and when. Missing details are listed first |
-| Roster | Operations | One button on the order adds the checked names to the session. Names beyond the seats join the waiting list. A name that Operations entered by hand, or that an earlier form brought, is not added twice, and a note says when its email differs. The list shows the state of each person on the roster, and a note when the session starts on another day than the form asks for |
+| Roster | Operations | One button on the order adds the checked names to the session. Names beyond the seats join the waiting list. A name that Operations entered by hand, or that an earlier form brought, is not added twice, and a note says when its email differs. The list shows the state of each person on the roster, and a note when the session starts on another day than the form asks for. When the session is cancelled and the order gets a new one, the same button adds the names there, except people for whom Operations recorded an outcome |
 
 A roster holds each email address once. When colleagues share one address, the first person keeps it, the others join without it, and the message says so.
 
