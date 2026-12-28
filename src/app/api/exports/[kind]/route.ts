@@ -1,5 +1,5 @@
 import { getDeliveryWorkspace } from '@/features/delivery/queries'
-import { displayParticipantNumber, displaySessionNumber, sessionSeatSummary } from '@/features/delivery/rules'
+import { displayParticipantNumber, displaySessionNumber, manilaStamp, sessionSeatSummary } from '@/features/delivery/rules'
 import { toCsv } from '@/features/exports/csv'
 import { getCurrentProfile } from '@/lib/auth/profile'
 import { canViewCustomers, canViewDelivery, canViewSales } from '@/lib/permissions'
@@ -86,7 +86,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ kind
       { header: 'Trainer', value: (row) => row.trainer_id ? trainers.get(row.trainer_id)?.name : 'To be assigned' }, { header: 'Offering', value: (row) => row.offering_type },
       { header: 'Publication', value: (row) => row.publication_status }, { header: 'Go / No-Go', value: (row) => row.go_status },
       { header: 'Status', value: (row) => row.status },
-      { header: 'Starts at', value: (row) => row.starts_at }, { header: 'Ends at', value: (row) => row.ends_at },
+      { header: 'Starts at (Manila time)', value: (row) => manilaStamp(row.starts_at) }, { header: 'Ends at (Manila time)', value: (row) => manilaStamp(row.ends_at) },
       { header: 'Minimum participants', value: (row) => row.minimum_participants }, { header: 'Capacity', value: (row) => row.capacity },
       { header: 'Confirmed seats', value: (row) => sessionSeatSummary(row, workspace.participants, workspace.reservations).occupied },
       { header: 'Waitlisted seats', value: (row) => sessionSeatSummary(row, workspace.participants, workspace.reservations).waitlisted },
@@ -94,12 +94,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ kind
     ]), 'training-sessions.csv')
   }
   if (kind === 'certificates') {
-    const rows = workspace.participants.filter((item) => ['eligible', 'issued', 'revoked'].includes(item.certificate_status))
+    const rows = workspace.participants.filter((item) => ['eligible', 'issued', 'revoked'].includes(item.certificate_status)
+      && !(item.certificate_status === 'eligible' && sessions.get(item.session_id)?.status === 'cancelled'))
     return download(toCsv(rows, [
       { header: 'Certificate number', value: (row) => row.certificate_number }, { header: 'Participant', value: (row) => row.full_name },
       { header: 'Session number', value: (row) => displaySessionNumber(sessions.get(row.session_id)?.session_number ?? 0) },
       { header: 'Course', value: (row) => { const course = courses.get(sessions.get(row.session_id)?.course_id ?? ''); return `${course?.code ?? ''} ${course?.title ?? ''}`.trim() } },
-      { header: 'Status', value: (row) => row.certificate_status }, { header: 'Issued at', value: (row) => row.certificate_issued_at },
+      { header: 'Status', value: (row) => row.certificate_status }, { header: 'Issued at (Manila time)', value: (row) => manilaStamp(row.certificate_issued_at) },
       { header: 'Compliance note', value: (row) => row.certificate_note },
     ]), 'certificate-register.csv')
   }

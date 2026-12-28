@@ -158,7 +158,8 @@ export function quotationNextStep(quotation: Pick<Quotation, 'status' | 'approva
   return { text: `${quotation.status === 'declined' ? 'Declined' : 'Expired'}. No step is open.`, holder: null }
 }
 
-export function orderNextStep(order: Pick<SalesOrder, 'status'>): NextStep {
+export function orderNextStep(order: Pick<SalesOrder, 'status'>, lostSession = false): NextStep {
+  if (lostSession && ['with_operations', 'fulfillment'].includes(order.status)) return { text: 'The session was cancelled. Agree on new dates with the customer and book the line again.', holder: 'Operations' }
   if (order.status === 'draft') return { text: 'Fill in the handoff facts, then send to Operations.', holder: 'Sales' }
   if (order.status === 'returned') return { text: 'Correct what Operations asked for, then send again.', holder: 'Sales' }
   if (order.status === 'pending_operations') return { text: 'Accept the handoff or return the order with a reason.', holder: 'Operations' }

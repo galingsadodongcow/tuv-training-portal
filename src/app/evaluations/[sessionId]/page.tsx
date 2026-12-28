@@ -71,7 +71,7 @@ export default async function SessionEvaluationPage({
         <aside className="action-panel" aria-label="Evaluation actions">
           <h2>Next step</h2>
           {mayManage && state === 'collecting' && evaluation ? <>
-            <p className="action-note">The survey closes after {evaluation.closes_on}. {holders?.size ?? 0} of {eligible.length} participants have a link.</p>
+            <p className="action-note">The survey closes after {formatSessionDate(`${evaluation.closes_on}T00:00:00+08:00`)}. {holders?.size ?? 0} of {eligible.length} participants have a link.</p>
             {holders ? <SurveyLinks sessionId={session.id} origin={`${protocol}://${host}`} people={eligible.map((item) => ({ id: item.id, name: item.full_name, email: item.email, hasLink: holders.has(item.id) }))} /> : <p className="action-note">Personal links wait for a database update.</p>}
             <ActionForm name="evaluations-sessionid-1" action={setSurveyAction}><input type="hidden" name="session_id" value={session.id} /><input type="hidden" name="survey_action" value="close" /><SubmitButton className="button-secondary">Close survey</SubmitButton></ActionForm>
           </> : null}

@@ -27,6 +27,12 @@ async function requireAccess(path: string, allowed: (profile: Profile) => boolea
   if (!profile?.is_active || !allowed(profile)) finish(path, 'error', 'Your role does not allow this action.')
 }
 
+/** Before delivery a save is a forecast, so the message does not call it confirmed. */
+async function isDelivered(supabase: Awaited<ReturnType<typeof createClient>>, sessionId: string): Promise<boolean> {
+  const { data } = await supabase.from('sessions').select('status').eq('id', sessionId).maybeSingle()
+  return data?.status === 'completed'
+}
+
 function refresh(path: string) {
   revalidatePath('/pnl')
   revalidatePath('/my-work')
@@ -47,7 +53,7 @@ export async function confirmRevenueAction(formData: FormData) {
     : { p_session_id: sessionId, p_revenue: revenue })
   if (error) finish(path, 'error', databaseMessage(error.code, error.message))
   refresh(path)
-  finish(path, 'message', data === 'pending_approval' ? 'Revenue confirmed. The PnL is ready for sign-off.' : 'Revenue confirmed. Sign-off opens when both teams confirm the actual figures after delivery.')
+  finish(path, 'message', data === 'pending_approval' ? 'Revenue confirmed. The PnL is ready for sign-off.' : await isDelivered(supabase, sessionId) ? 'Revenue confirmed. Sign-off opens when both teams confirm the actual figures.' : 'Revenue forecast saved. Confirm the actual figures after delivery.')
 }
 
 export async function confirmCostsAction(formData: FormData) {
@@ -62,7 +68,7 @@ export async function confirmCostsAction(formData: FormData) {
   })
   if (error) finish(path, 'error', databaseMessage(error.code, error.message))
   refresh(path)
-  finish(path, 'message', data === 'pending_approval' ? 'Costs confirmed. The PnL is ready for sign-off.' : 'Costs confirmed. Sign-off opens when both teams confirm the actual figures after delivery.')
+  finish(path, 'message', data === 'pending_approval' ? 'Costs confirmed. The PnL is ready for sign-off.' : await isDelivered(supabase, sessionId) ? 'Costs confirmed. Sign-off opens when both teams confirm the actual figures.' : 'Cost forecast saved. Confirm the actual figures after delivery.')
 }
 
 export async function decidePnlAction(formData: FormData) {

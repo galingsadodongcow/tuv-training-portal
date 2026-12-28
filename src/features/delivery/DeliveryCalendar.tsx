@@ -17,6 +17,7 @@ import {
 import { CalendarControls } from './CalendarControls'
 import { layoutMonth, type WeekBar, type WeekLayout } from './monthLayout'
 import { CalendarAssist } from './CalendarAssist'
+import { isBookable } from './rules'
 import { SessionPanel, type PanelFailure } from './SessionPanel'
 import { buildSessionViews, kindLabel, matchesSearch, modeLabel, offeringLabel, statusLabel, type CourseKind, type SessionView } from './sessionView'
 import type { DeliveryWorkspace, SessionStatus } from './types'
@@ -318,7 +319,7 @@ export function DeliveryCalendar({ workspace, state, today, canManage, message, 
     && (!state.course || session.course_id === state.course)
     && (!state.offering || session.offering_type === state.offering)
     && (!state.mode || session.learning_type === state.mode)
-    && (!state.seats || seats.available > 0)
+    && (!state.seats || isBookable(session, seats.available))
   )).filter((view) => (!state.kind || view.kind === state.kind) && matchesSearch(view, state.q))
 
   // A search looks through every date, so it shows as a list whatever view was open.
@@ -347,7 +348,7 @@ export function DeliveryCalendar({ workspace, state, today, canManage, message, 
     <div className={`td-workbench${selected ? ' td-workbench-open' : ''}`}>
       <div className="td-main">
         <CalendarControls view={state.view} activeFilters={chips.length - (state.q ? 1 : 0)}>
-          <form className="td-filters" method="get" action="/training" role="search" aria-label="Find sessions">
+          <form key={FILTER_KEYS.map((key) => state[key]).join('|')} className="td-filters" method="get" action="/training" role="search" aria-label="Find sessions">
             <input type="hidden" name="view" value={state.view} />
             <input type="hidden" name="date" value={state.date} />
             <label className="td-search"><span className="sr-only">Search by course, customer or session number</span><input type="search" name="q" defaultValue={state.q} placeholder="Course, customer or number" /></label>
@@ -384,7 +385,7 @@ export function DeliveryCalendar({ workspace, state, today, canManage, message, 
                   <Link className="button button-quiet" href={calendarHref(state, { date: moveCalendarAnchor(state.date, view, -1), page: 1 })} aria-label="Previous period">‹</Link>
                   <Link className="button button-quiet" href={calendarHref(state, { date: today, page: 1 })}>Today</Link>
                   <Link className="button button-quiet" href={calendarHref(state, { date: moveCalendarAnchor(state.date, view, 1), page: 1 })} aria-label="Next period">›</Link>
-                  <form method="get" action="/training" className="td-jump">
+                  <form key={state.date} method="get" action="/training" className="td-jump">
                     <input type="hidden" name="view" value={state.view} />
                     {FILTER_KEYS.map((key) => state[key] ? <input type="hidden" name={key} value={state[key]} key={key} /> : null)}
                     <label><span className="sr-only">Go to date</span><input type="date" name="date" defaultValue={state.date} data-auto-submit required /></label>

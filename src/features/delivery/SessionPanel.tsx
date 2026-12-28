@@ -4,7 +4,7 @@ import { ActionForm } from '@/components/ui/ActionForm'
 import { Notice } from '@/components/ui/Notice'
 import { SubmitButton } from '@/components/ui/SubmitButton'
 import { assignTrainerAction, moveSessionAction, setVenueSeatsAction } from './actions'
-import { formatCalendarDay } from './calendar'
+import { formatCalendarDay, manilaDateKey } from './calendar'
 import { RoomFit } from './RoomFit'
 import { SeatFields } from './SeatFields'
 import { formatSessionTime, isConfirmedSession } from './rules'
@@ -44,8 +44,9 @@ export function SessionPanel({ view, all, workspace, canManage, closeHref, retur
   const first = view.days[0]
   const last = view.days[view.days.length - 1]
   const firstBlock = view.blocks[0]
-  const today = new Date()
-  const qualified = new Set(workspace.trainerCourses.filter((item) => item.course_id === session.course_id && (!item.qualified_until || new Date(item.qualified_until) >= today)).map((item) => item.trainer_id))
+  // A qualification counts when it still holds on the last training day.
+  const lastDay = manilaDateKey(session.ends_at)
+  const qualified = new Set(workspace.trainerCourses.filter((item) => item.course_id === session.course_id && (!item.qualified_until || item.qualified_until >= lastDay)).map((item) => item.trainer_id))
   const clashes = editable ? trainerClashes(view, all) : new Map()
   const trainers = [...workspace.trainers].sort((a, b) => Number(qualified.has(b.id)) - Number(qualified.has(a.id)) || a.name.localeCompare(b.name))
   const currentClash = session.trainer_id ? clashes.get(session.trainer_id) : undefined

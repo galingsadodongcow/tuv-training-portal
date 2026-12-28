@@ -90,8 +90,9 @@ export function rowMark(row: OutcomeRow): string {
  * refuse it when a colleague changed it after this sheet was opened, and save it otherwise.
  * An empty mark comes from a page that was opened before this check existed.
  */
-export function rowDecision(row: OutcomeRow, seen: string, now: string): 'skip' | 'refuse' | 'save' {
-  const sent = rowMark(row)
+export function rowDecision(row: OutcomeRow, seen: string, now: string, fullMinutes = 0): 'skip' | 'refuse' | 'save' {
+  // "Present" with less than the full time is stored as partial, so such a row is on file already.
+  const sent = rowMark(row.attendance === 'present' && row.minutes < fullMinutes ? { ...row, attendance: 'partial' } : row)
   if (sent === now || sent === seen) return 'skip'
   return seen && seen !== now ? 'refuse' : 'save'
 }

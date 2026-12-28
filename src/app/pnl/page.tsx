@@ -75,7 +75,7 @@ export default async function PnlPage({ searchParams }: { searchParams: Promise<
         <MetricCard label="Signed revenue" value={money(signedRevenue)} detail="Signed sessions only" />
         <MetricCard label="Signed margin" value={money(signedMargin)} detail="Revenue less costs" />
       </section>
-      <section className="workspace-section" aria-labelledby="pnl-waiting"><div className="section-heading"><div><h2 id="pnl-waiting">Waiting for sign-off</h2><p>{canSignPnl(profile) ? 'Open a session to sign or return its figures.' : 'The business owner or operations manager decides these.'}</p></div></div>{waiting.length ? table(waiting) : <EmptyState>No PnL waits for sign-off.</EmptyState>}</section>
+      <section className="workspace-section" aria-labelledby="pnl-waiting"><div className="section-heading"><div><h2 id="pnl-waiting">Waiting for sign-off</h2><p>{canSignPnl(profile) ? 'Open a session to sign or return its figures.' : 'A Manager decides these.'}</p></div></div>{waiting.length ? table(waiting) : <EmptyState>No PnL waits for sign-off.</EmptyState>}</section>
       <section className="workspace-section" aria-labelledby="pnl-all"><div className="section-heading"><div><h2 id="pnl-all">All sessions</h2><p>Open a session to confirm or review its figures.</p></div></div>
         <AutoFilters path={PATH} keep={{ sort: query.sort, dir: query.dir }} label="Find sessions">
           <label className="field"><span>Search</span><input name="q" type="search" defaultValue={query.q ?? ''} placeholder="Session number or course" /></label>
